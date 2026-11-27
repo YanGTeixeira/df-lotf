@@ -158,6 +158,19 @@ traduzida). `ferramentas/verificar_idiomas.py` confere catálogos, chaves usadas
 movia os outros); variável local `L` no mapa escondia a função de tradução; "Ações com nil" na diplomacia sem
 reino escolhido; botão "Minha capital" com largura fixa. Novo teste de fumaça abre todas as telas nos dois idiomas.
 
+### v0.6 — Pesquisa técnica II ✅
+Respostas em `pesquisa.md` (Fase 2), protótipos em `prototipos/fase2/`.
+**P-01 embarque automático — sim, com ressalvas:** título → mundo → "Fortaleza" → local → avisos → "Jogar agora"
+conduzidos por **clique simulado** (`gps.mouse_*` + `_MOUSE_L`; teclado simulado é ignorado nas telas novas);
+fortaleza criada no quadrado escolhido. **P-03 raças — sim, com ressalvas:** fortaleza de **elfos** criada
+(civ inserida na lista de origem e escolhida pela tela do DF); a entidade élfica vem sem reações, picareta e
+comida → cada reino terá entidade RAW própria + complemento em tempo de jogo. **P-04 reações em jogo — sim:**
+tirar uma reação da lista da entidade some com ela do menu da oficina na hora. **P-02 criador de unidades —
+não por ora:** `create-unit` segue quebrado; plano B D-19 até a v0.12. **P-05 online sem servidor — sim, com
+ressalvas:** código de convite, migração de host (tokens só como hash) e área de transferência testados; UPnP
+pelo Windows responde; teste real adiado para a v0.16 (D-23).
+**Correção:** a caixa "sugestão de embarque" cobria os avisos e o "Confirmar" do DF — foi para o canto inferior.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

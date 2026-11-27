@@ -55,6 +55,10 @@ ranking simples.
 tempo → ranking); simulação de 10 anos só com IAs sem valores inválidos; regras visíveis no lobby; partida
 em rede local com 2 jogadores + IAs (jogador falso na mesma máquina conta como teste automático).
 
+> **Consequências da v0.6 para a v0.8:** condutor de telas por clique simulado com conferência de cada tela
+> (plano B: um clique "Embarcar"); escolha de local que evita quadrado só de montanha/água; entidade RAW própria
+> por reino (TM_*) com `SITE_CONTROLLABLE`, e complemento em tempo de jogo (reações, picareta, comida/bebida).
+
 ## v0.8 — Início direto
 **Objetivo:** do título à fortaleza escolhendo só o reino.
 **Escopo:** MUN-01..06, RAC-01, RAC-02. **Depende de:** P-01, P-03.

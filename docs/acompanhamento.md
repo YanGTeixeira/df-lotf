@@ -3,9 +3,9 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-27.
 
 ## Onde estamos
-- **Versão estável:** v0.5 (fundação: documentação e localização PT/EN).
-- **Em desenvolvimento:** v0.6 — Pesquisa técnica II (P-01..P-05).
-- **Próxima:** v0.7 — Reino estratégico, regras da partida, modo offline, rede local e IA básica.
+- **Versão estável:** v0.6 (pesquisa técnica II: P-01..P-05 respondidas).
+- **Em desenvolvimento:** v0.7 — Reino estratégico, regras da partida, modo offline, rede local e IA básica.
+- **Próxima:** v0.8 — Início direto.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -51,7 +51,7 @@
 - [x] P-02 criador de unidades — não por ora (`create-unit` segue quebrado); plano B D-19; volta na v0.12
 - [x] P-04 receitas e oficinas em tempo de jogo — sim (lista de reações da entidade muda o menu na hora;
       cada reino precisa da própria entidade RAW; reaplicar ao carregar)
-- [ ] Atualizar limitações (L-xx) e roadmap conforme os resultados; fechar a versão
+- [x] Atualizar limitações (L-xx) e roadmap conforme os resultados; fechar a versão
 
 ## Problemas conhecidos
 - Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.13/v0.14.

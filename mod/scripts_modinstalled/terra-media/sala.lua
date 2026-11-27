@@ -547,7 +547,7 @@ SugestaoEmbarque = defclass(SugestaoEmbarque, overlay.OverlayWidget)
 SugestaoEmbarque.ATTRS{
     desc = 'Mostra o local de embarque sugerido para o seu reino (Terra-media).',
     -- canto inferior esquerdo: no topo ficam os avisos do DF (aquífero, selvagem...) e o botão Confirmar
-    default_pos = {x = 2, y = -4},
+    default_pos = {x = 6, y = -4},
     default_enabled = true,
     viewscreens = 'choose_start_site',
     frame = {w = 50, h = 7},

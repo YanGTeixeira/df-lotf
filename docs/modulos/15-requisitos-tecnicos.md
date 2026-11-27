@@ -44,24 +44,24 @@ Lista consolidada (detalhes no módulo indicado):
 
 | ID | Limitação | Alternativa | Módulo |
 |---|---|---|---|
-| L-01 | DF não cria fortaleza sem as telas de embarque | mod conduz as telas sozinho (P-01); plano B: um clique "Embarcar" | 03 |
-| L-02 | Elfos/homens do DF não são jogáveis em fortaleza | entidades RAW próprias controláveis (P-03); plano B: cultura por regras sobre anões | 02 |
+| L-01 | DF não cria fortaleza sem as telas de embarque | ✅ P-01: o mod conduz as telas por **clique simulado** (teclado é ignorado); posições dependem do tamanho da janela → conferir cada tela e cair no plano B (um clique "Embarcar") | 03 |
+| L-02 | Elfos/homens do DF não são jogáveis em fortaleza | ✅ P-03: civ de outra raça vira origem do embarque (fortaleza de elfos criada); a entidade vem incompleta (sem reações, picaretas, comida) → entidades RAW próprias por reino + complemento em tempo de jogo | 02 |
 | L-03 | Um DF = uma fortaleza; reinos da IA não têm fortaleza | simulação estratégica com as mesmas regras, calibrada por dados reais | 04, 05 |
 | L-04 | Geografia da Terra-média no gerador | world painter (pós-1.0); hoje mapa estratégico abstrato | 03 |
-| L-05 | `create-unit` quebrado no DF 53 | criador próprio (P-02); plano B: batalha estratégica com baixas reais | 07 |
+| L-05 | `create-unit` quebrado no DF 53 (confirmado de novo na P-02) | plano B (D-19) até a v0.12: batalha estratégica com baixas reais; criador próprio pesquisado no começo da v0.12 | 07 |
 | L-06 | Sem UDP/TLS; NAT bloqueia conexão direta | sala no PC do host + UPnP / túnel TCP gratuito / porta manual; migração de host (D-20) | 08 |
 | L-07 | Telas do DF são traduzidas pelo dfint, não pelo mod | dicionário complementar opcional + overlays | 09 |
 | L-08 | RAW tem um idioma só | RAW em EN + dicionário dfint + descrições do mod | 10 |
-| L-09 | Receitas liberadas em tempo de jogo não testado | reagente-chave concedido por tecnologia | 12 |
+| L-09 | Receitas em tempo de jogo | ✅ P-04: a lista de reações da entidade muda o menu das oficinas na hora; entidade é compartilhada por tipo (um RAW por reino) e a mudança precisa ser reaplicada ao carregar | 12 |
 | L-10 | Sprites de qualidade exigem artista | arte procedural no estilo atual (D-21) | 14 |
 | L-11 | `connect()` bloqueante (2–21 s) | espera crescente; contribuir connect não bloqueante ao DFHack | 08 |
 | L-12 | Mudança em RAW só vale em mundo novo | mundo da partida sempre gerado com o mod ativo | 03 |
 
-## Pesquisas técnicas abertas (Fase 2, versão 0.6)
+## Pesquisas técnicas (Fase 2, versão 0.6) — respondidas em 2026-11-27, ver `pesquisa.md`
 | ID | Pergunta | Bloqueia |
 |---|---|---|
-| P-01 | Dá para conduzir criação de mundo, escolha de local e preparação do embarque sem o jogador? | MUN-03..05 |
-| P-02 | Criador de unidades no DF 53 (atributos, habilidades, equipamento); tirar soldados da fortaleza com segurança | GUE-02, GUE-07 |
-| P-03 | Entidade RAW de elfos/homens/orcs controlável no modo fortaleza; embarque com civ específica | RAC-02 |
-| P-04 | Alterar reações/oficinas permitidas da entidade em tempo de jogo | PRO-03 |
-| P-05 | Online sem servidor pago (D-20): UPnP a partir do DFHack? túnel TCP gratuito que funcione com o luasocket? migração de host (outro jogador assume a sala com o último estado) | MP-05..07 |
+| P-01 | Dá para conduzir criação de mundo, escolha de local e preparação do embarque sem o jogador? | MUN-03..05 — **sim, com ressalvas** |
+| P-02 | Criador de unidades no DF 53 (atributos, habilidades, equipamento); tirar soldados da fortaleza com segurança | GUE-02, GUE-07 — **não por ora** |
+| P-03 | Entidade RAW de elfos/homens/orcs controlável no modo fortaleza; embarque com civ específica | RAC-02 — **sim, com ressalvas** |
+| P-04 | Alterar reações/oficinas permitidas da entidade em tempo de jogo | PRO-03 — **sim** |
+| P-05 | Online sem servidor pago (D-20): UPnP a partir do DFHack? túnel TCP gratuito que funcione com o luasocket? migração de host (outro jogador assume a sala com o último estado) | MP-05..07 — **sim, com ressalvas** |
