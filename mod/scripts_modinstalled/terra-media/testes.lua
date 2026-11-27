@@ -386,7 +386,7 @@ teste('mundo: download completo', function()
         for _, p in ipairs(pedidos) do
             local bytes = mundo.ler_parte(fs, 'save/', m, p.arquivo, p.offset)
             mundo.receber_parte(dl, p, bytes)
-            assert(not dl.erro, dl.erro)
+            assert(not dl.erro, reqscript('internal/terra-media/idioma').ler(dl.erro))
             -- world.dat só aparece no fim (o DF não lista o mundo incompleto)
             if not dl.concluido then assert(not fs.existe('save/r1-tm/world.dat')) end
         end
@@ -436,7 +436,7 @@ teste('sala: mundo compartilhado', function()
         sala.processar(S, i, msg('escolher_reino', {reino = rr}), 0)
         sala.processar(S, i, msg('pronto', {valor = true}), 0)
     end
-    assert(sala.motivo_nao_iniciar(S):find('mundo'), 'precisa do mundo')
+    igual(sala.motivo_nao_iniciar(S).k, 'motivo.sem_mundo', 'precisa do mundo')
     sala.processar(S, 2, msg('estado_mundo', {estado = 'baixando', progresso = 0.5}), 0)
     igual(S.jogadores[2].mundo_progresso, 50)
     sala.processar(S, 2, msg('estado_mundo', {estado = 'ok'}), 0)
@@ -648,7 +648,7 @@ if adaptador.jogo_carregado() then
                 mundo.receber_parte(dl, p, mundo.ler_parte(fs, base, m, p.arquivo, p.offset))
             end
         end
-        assert(not dl.erro, dl.erro)
+        assert(not dl.erro, reqscript('internal/terra-media/idioma').ler(dl.erro))
         for _, a in ipairs(m.arquivos) do
             local orig = fs.ler(base .. m.pasta .. '/' .. a.nome, 0, a.tamanho)
             local copia = fs.ler(base .. destino .. '/' .. a.nome, 0, a.tamanho)
@@ -665,6 +665,112 @@ if adaptador.jogo_carregado() then
         dfhack.persistent.deleteSiteData('terra-media/teste')
     end)
 end
+
+-- localização ------------------------------------------------------------------
+local idioma = reqscript('internal/terra-media/idioma')
+teste('catálogos: mesmas chaves e parâmetros', function()
+    local pt, en = idioma.catalogo('pt'), idioma.catalogo('en')
+    local n = 0
+    for k, v in pairs(pt) do
+        n = n + 1
+        assert(en[k] ~= nil, 'falta em en: ' .. k)
+        local a, b = idioma.parametros(v), idioma.parametros(en[k])
+        for p in pairs(a) do assert(b[p], k .. ': en sem {' .. p .. '}') end
+        for p in pairs(b) do assert(a[p], k .. ': pt sem {' .. p .. '}') end
+        if type(v) == 'table' then assert(v.um and v.varios and type(en[k]) == 'table', 'plural incompleto: ' .. k) end
+    end
+    for k in pairs(en) do assert(pt[k] ~= nil, 'falta em pt: ' .. k) end
+    assert(n > 400, 'catálogo pequeno demais')
+end)
+teste('catálogos: chaves geradas pelo código existem', function()
+    local pt = idioma.catalogo('pt')
+    local function existe(k) assert(pt[k] ~= nil, 'chave ausente: ' .. k) end
+    for _, id in ipairs(reinos.ORDEM) do
+        existe('reino.' .. id)
+        for _, campo in ipairs({'titulo', 'povo', 'descricao'}) do existe('reino.' .. id .. '.' .. campo) end
+    end
+    for _, r in ipairs(mapa.REGIOES) do existe('regiao.' .. r.id) end
+    for t in pairs(mapa.CUSTO_TERRENO) do existe('terreno.' .. t) end
+    for _, k in ipairs(censo.RECURSOS) do existe('recurso.' .. k) end
+    for _, m in ipairs({'lobby', 'aguardando_jogadores', 'aguardando_embarque', 'adiantado', 'desconectado'}) do
+        existe('sinc.' .. m)
+    end
+    for _, m in ipairs({'destino_invalido', 'guerra', 'sem_rota', 'proposta_recusada', 'proposta_expirada',
+                        'proposta_alheia', 'carga_insuficiente', 'proposta_cancelada', 'fora_da_partida'}) do
+        existe('devolucao.' .. m)
+    end
+    local diplo = reqscript('internal/terra-media/diplomacia')
+    for tipo in pairs(diplo.TIPOS_PROPOSTA) do existe('proposta.' .. tipo) end
+    for _, t in ipairs({'alianca', 'passagem'}) do existe('tratado.' .. t) end
+end)
+teste('idioma: parâmetros, plural, chaves aninhadas e troca', function()
+    local antes = idioma.atual()
+    idioma.definir('pt', true)
+    igual(idioma.L('geral.dias', {n = 1}), '1 dia')
+    igual(idioma.L('geral.dias', {n = 3}), '3 dias')
+    igual(idioma.L('geral.dias', {n = '1'}), '1 dia', 'número já formatado')
+    igual(idioma.L('noticia.guerra', {a = '@reino.mordor', b = '@reino.gondor'}), 'Mordor declarou guerra a Gondor!')
+    local m = idioma.M('aviso.ia_responde', {reino = '@reino.erebor', motivo = idioma.M('ia.reputacao_insuficiente')})
+    igual(idioma.ler(m), 'Erebor: Reputação insuficiente.')
+    igual(idioma.ler('texto antigo'), 'texto antigo', 'notícia de save antigo')
+    igual(idioma.L('chave.que.nao.existe'), 'chave.que.nao.existe')
+    igual(reinos.obter('erebor').povo, 'Anões')
+    igual(mapa.regiao('condado').nome, 'Condado')
+    idioma.definir('en', true)
+    igual(idioma.ler(m), 'Erebor: Reputation too low.')
+    igual(reinos.obter('erebor').povo, 'Dwarves')
+    igual(mapa.regiao('condado').nome, 'The Shire')
+    igual(mapa.NOMES_TERRENO.montanha, 'Mountains')
+    igual(idioma.proximo(), 'pt')
+    assert(not idioma.definir('xx', true), 'idioma inválido é recusado')
+    idioma.definir(antes, true)
+end)
+teste('sala: avisos e erros viajam como mensagens', function()
+    local S = sala.nova({mundo_id = 'M1', versao_mod = 'v', segredo_host = 's', reinos_validos = reinos.ORDEM,
+                         gerar_token = function() return 'tk' end})
+    local saidas = sala.processar(S, 1, msg('ola', {nome = 'Ana', versao_mod = 'v', mundo_id = 'M1'}), 0)
+    local av = tem(saidas, 'aviso')
+    igual(av.dados.msg.k, 'aviso.entrou'); igual(av.dados.msg.p.nome, 'Ana')
+    local e = tem(sala.processar(S, 2, msg('ola', {nome = 'B', versao_mod = 'x'}), 0), 'erro', 'versao_mod')
+    igual(e.dados.mensagem.k, 'erro.versao_mod')
+    -- a mensagem sobrevive à ida e volta pelo protocolo (JSON)
+    local volta = P.decodificar(P.codificar('aviso', av.dados))
+    igual(idioma.ler(volta.dados.msg):find('Ana', 1, true) ~= nil, true)
+end)
+
+-- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
+teste('telas abrem em todos os idiomas', function()
+    local telas = {'terra-media/sala'}
+    if dfhack.isMapLoaded() then
+        for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia'}) do
+            telas[#telas + 1] = s
+        end
+    end
+    local antes = idioma.atual()
+    local function fechar_telas_do_mod()
+        -- dismiss só tira a tela no próximo quadro: percorre a pilha e dispensa as do mod ainda vivas
+        local v = dfhack.gui.getCurViewscreen(true)
+        while v do
+            local f = dfhack.gui.getFocusStrings(v)[1] or ''
+            if not f:find('^dfhack/lua') then break end
+            if not dfhack.screen.isDismissed(v) then dfhack.screen.dismiss(v) end
+            v = v.parent
+        end
+    end
+    local ok_geral, erro = pcall(function()
+        for _, id in ipairs(idioma.IDIOMAS) do
+            idioma.definir(id, true)
+            for _, s in ipairs(telas) do
+                local ok, e = pcall(dfhack.run_script, s)
+                fechar_telas_do_mod()
+                -- qerror com texto do catálogo (ex.: "fora de uma partida") é aceitável; erro de Lua não
+                assert(ok or not tostring(e):find('attempt to', 1, true), ('%s [%s]: %s'):format(s, id, tostring(e)))
+            end
+        end
+    end)
+    idioma.definir(antes, true)
+    assert(ok_geral, erro)
+end)
 
 print(('Testes: %d ok, %d falha(s)'):format(ok_total, #falhas))
 for _, f in ipairs(falhas) do print('  FALHA ' .. f) end

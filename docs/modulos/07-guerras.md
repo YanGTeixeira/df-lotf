@@ -1,0 +1,60 @@
+# 07 — Guerras e conflitos territoriais
+
+## Objetivo
+Exércitos montados numa interface militar marcham pelo mapa (distância, terreno, clima, suprimentos, eventos) e,
+ao chegar, travam batalhas com consequências reais: cercos, invasões, defesa, conquista de territórios,
+destruição, saque e efeitos políticos e econômicos.
+
+## Estado atual
+- Mapa com tempos de marcha (Dijkstra por terreno), rotas evitando inimigos. ✅
+- Guerra declarada só muda a relação, a reputação e a janela de sincronia. 🟡
+- Nenhum exército existe ainda. ❌
+- Criar unidades pelo DFHack está quebrado no DF 53 (Fase 0). ❌
+
+## Requisitos
+| ID | Requisito | Estado | Versão |
+|---|---|---|---|
+| GUE-01 | Interface militar: escolher reino inimigo, quantidade de soldados, **quais** unidades, equipamentos e suprimentos | ⏳ | 0.10 |
+| GUE-02 | Soldados enviados **saem** da fortaleza do atacante (com os itens que levam) | ⏳ | 0.10 |
+| GUE-03 | Exército percorre o mapa: tempo por terreno, clima/estação, consumo de suprimentos | ⏳ | 0.10 |
+| GUE-04 | Eventos de jornada: emboscadas, criaturas, perda de suprimentos, deserções, atrasos | ⏳ | 0.10 |
+| GUE-05 | Ordens antes de partir: objetivo (saquear, sitiar, conquistar, destruir) e condição de recuo | ⏳ | 0.10 |
+| GUE-06 | Batalha considerando quantidade, qualidade, equipamento, habilidades, tecnologias, moral, terreno, fortificações e estratégia | ⏳ | 0.10 (abstrata) / 0.13 (no DF) |
+| GUE-07 | **Batalha real no DF do defensor humano**: os atacantes aparecem como um cerco e lutam com as unidades dele | 🔬 | 0.13 |
+| GUE-08 | Cercos, invasões, defesa de fortaleza | 🔬 | 0.13 |
+| GUE-09 | Conquista de territórios no mapa estratégico (ocupação de região) | ⏳ | 0.10 |
+| GUE-10 | Destruição de estruturas e captura de recursos (saque real: itens saem do defensor e voltam ao atacante) | ⏳ | 0.10 / 0.13 |
+| GUE-11 | Sobreviventes e saque voltam com a marcha de volta; relatório ao atacante | ⏳ | 0.10 |
+| GUE-12 | Defesa automática: reino reage a ameaças (inclusive IA) — guarnição, reforço de aliados | ⏳ | 0.12 |
+| GUE-13 | Consequências: reputação, economia (perdas), território, eliminação de reino (capital perdida) | ⏳ | 0.10 |
+| GUE-14 | Passagem diplomática afeta rotas | ⏳ | 0.10 |
+
+## Modelo de batalha
+- **Resolução estratégica (0.10)**: usada quando o defensor é IA, está ausente, ou o combate é em campo aberto
+  numa região. Força = Σ por soldado (habilidades reais lidas do DF, qualidade/material do equipamento, ferimentos)
+  × moral × terreno × fortificação × tecnologia × estratégia escolhida, em rodadas com aleatoriedade controlada.
+  **As baixas são reais**: soldados humanos mortos/feridos são mortos/feridos no DF quando o exército volta;
+  itens saqueados são removidos do defensor humano e entregues ao atacante.
+- **Batalha no DF (0.13)**: quando o defensor é humano e está jogando, o exército chega como **cerco** no mapa
+  dele, com unidades criadas pelo mod a partir dos soldados reais do atacante (atributos, habilidades,
+  equipamento). O resultado (quem morreu, o que foi pego) é medido no DF do defensor e devolvido ao atacante.
+
+## Reusar / adaptar / criar
+| Necessidade | Do DF | Como |
+|---|---|---|
+| Combate tático | **Reusar** (batalha no DF) | unidades criadas pelo mod entram como invasores |
+| Criar unidades | ⚠️ `modtools/create-unit` quebrado no 53 | **criador próprio** (pesquisa P-02) |
+| Tirar soldados da fortaleza | **Adaptar** missões de esquadrão (raid) ou remover unidades com segurança | pesquisa P-02 |
+| Marcha, eventos, resolução | **Criar** | `guerra.lua` puro |
+
+## Limitações
+- **L-05 Criador de unidades.** `create-unit` usa `world.arena_spawn`, que mudou no DF 53. Sem criador próprio
+  não há batalha no DF do defensor. **Alternativa** enquanto P-02 não for resolvida: resolução estratégica com
+  baixas e saques reais aplicados aos dois lados (as consequências continuam reais; só o combate não é visto).
+- Missões de *raid* nativas do DF mandam esquadrões para sites do mundo; interceptar isso para virar ataque
+  a outro jogador está na pesquisa P-02.
+- Os relógios dos jogadores diferem: a batalha acontece na data do defensor; a janela de sincronia do par em
+  guerra limita a diferença ao tempo de marcha.
+
+## Dependências
+Economia (04: suprimentos, saque), Diplomacia (06), IA (05), Tecnologias (12: bônus), Itens (11: equipamento).

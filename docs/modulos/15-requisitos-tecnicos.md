@@ -1,0 +1,67 @@
+# 15 — Requisitos técnicos e arquitetura
+
+## Plataforma
+| Item | Requisito |
+|---|---|
+| Jogo | Dwarf Fortress 53.x (validado 53.10; Steam, itch ou clássico) |
+| Extensão | DFHack da mesma versão (validado 53.10-r2) — o mod só usa a API do DFHack |
+| Tradução | Funciona com e sem dfint (CP437 sem dfint, CP850 com) |
+| Linguagem | Lua 5.3 (DFHack); RAW para conteúdo; Python só em ferramentas de desenvolvimento |
+| Rede | `plugins.luasocket` (TCP); JSON por linha; blocos binários para o mundo |
+
+## Camadas e módulos
+```
+mod/scripts_modinstalled/internal/terra-media/
+  df_adaptador.lua   ÚNICO acesso a df.* e arquivos (troca de versão do DF afeta só ele)
+  idioma.lua         localização (L, idioma atual, catálogos)           [0.5]
+  idiomas/pt.lua     catálogo PT (padrão)                               [0.5]
+  idiomas/en.lua     catálogo EN                                        [0.5]
+  texto.lua          UTF-8 → fonte do DF
+  reinos.lua         dados dos reinos
+  censo.lua          leitura da fortaleza → números
+  estado.lua         estado do reino no save
+  mapa.lua           mapa estratégico (regiões, marcha)
+  diplomacia.lua     relações, tratados, caravanas, eventos
+  sala.lua           lógica da sala (pura; roda no DF e, no futuro, no relay)
+  protocolo.lua      mensagens
+  rede.lua           TCP não bloqueante
+  multiplayer.lua    host/cliente, relógio, sincronia
+  mundo.lua          transferência do mundo
+  embarque.lua       local de embarque
+  tema.lua, mapa_arte.lua   interface
+  [futuros] regras.lua, simulacao.lua, ia.lua, guerra.lua, tecnologia.lua, eventos.lua, pontuacao.lua
+```
+Regras de arquitetura:
+1. Lógica nova vai em **módulo puro** (sem `df.*`), com testes em `testes.lua`.
+2. Telas só chamam módulos; não guardam regra de negócio.
+3. Todo texto exibido vem de `idioma.L` (LOC-01).
+4. Mensagens de rede e notícias guardadas são **dados** (chave + parâmetros), nunca texto pronto.
+5. A IA usa a mesma API de ações que um humano (IA-01).
+6. Mudanças de protocolo sobem `VERSAO_MOD`; a sala recusa versões diferentes.
+
+## Limitações
+Lista consolidada (detalhes no módulo indicado):
+
+| ID | Limitação | Alternativa | Módulo |
+|---|---|---|---|
+| L-01 | DF não cria fortaleza sem as telas de embarque | mod conduz as telas sozinho (P-01); plano B: um clique "Embarcar" | 03 |
+| L-02 | Elfos/homens do DF não são jogáveis em fortaleza | entidades RAW próprias controláveis (P-03); plano B: cultura por regras sobre anões | 02 |
+| L-03 | Um DF = uma fortaleza; reinos da IA não têm fortaleza | simulação estratégica com as mesmas regras, calibrada por dados reais | 04, 05 |
+| L-04 | Geografia da Terra-média no gerador | world painter (pós-1.0); hoje mapa estratégico abstrato | 03 |
+| L-05 | `create-unit` quebrado no DF 53 | criador próprio (P-02); plano B: batalha estratégica com baixas reais | 07 |
+| L-06 | Sem UDP/TLS; NAT bloqueia conexão direta | relay próprio em servidor gratuito/barato (D-P1) | 08 |
+| L-07 | Telas do DF são traduzidas pelo dfint, não pelo mod | dicionário complementar opcional + overlays | 09 |
+| L-08 | RAW tem um idioma só | RAW em EN + dicionário dfint + descrições do mod | 10 |
+| L-09 | Receitas liberadas em tempo de jogo não testado | reagente-chave concedido por tecnologia | 12 |
+| L-10 | Sprites de qualidade exigem artista | geração procedural para ícones; pacotes livres; artista (D-P2) | 14 |
+| L-11 | `connect()` bloqueante (2–21 s) | espera crescente; contribuir connect não bloqueante ao DFHack | 08 |
+| L-12 | Mudança em RAW só vale em mundo novo | mundo da partida sempre gerado com o mod ativo | 03 |
+
+## Pesquisas técnicas abertas (Fase 2, versão 0.6)
+| ID | Pergunta | Bloqueia |
+|---|---|---|
+| P-01 | Dá para conduzir criação de mundo, escolha de local e preparação do embarque sem o jogador? | MUN-03..05 |
+| P-02 | Criador de unidades no DF 53 (atributos, habilidades, equipamento); tirar soldados da fortaleza com segurança | GUE-02, GUE-07 |
+| P-03 | Entidade RAW de elfos/homens/orcs controlável no modo fortaleza; embarque com civ específica | RAC-02 |
+| P-04 | Alterar reações/oficinas permitidas da entidade em tempo de jogo | PRO-03 |
+| P-05 | Relay: sala pura rodando fora do DF (Lua 5.3 + luasocket); latência e custo | MP-05..07 |

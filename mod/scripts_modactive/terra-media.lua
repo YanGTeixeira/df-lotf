@@ -19,6 +19,7 @@ local censo = reqscript('internal/terra-media/censo')
 local estado_mod = reqscript('internal/terra-media/estado')
 local reinos = reqscript('internal/terra-media/reinos')
 local multiplayer = reqscript('internal/terra-media/multiplayer')
+local idioma = reqscript('internal/terra-media/idioma')
 local repeatUtil = require('repeat-util')
 
 local CHAVE = 'terra-media'
@@ -100,7 +101,7 @@ end
 if dfhack_flags.module then return end
 
 if dfhack_flags.enable then
-    if not adaptador.jogo_carregado() then qerror('Carregue uma fortaleza primeiro.') end
+    if not adaptador.jogo_carregado() then qerror(dfhack.utf2df(idioma.L('erro.carregue_fortaleza'))) end
     if not estado then carregar() end
     estado.ativo = dfhack_flags.enable_state
     if estado.ativo then ligar() else desligar() end
@@ -111,18 +112,19 @@ end
 local args = {...}
 if args[1] == 'censo' then
     local r = atualizar_censo()
-    if not r then qerror('Nenhuma fortaleza carregada.') end
+    if not r then qerror(dfhack.utf2df(idioma.L('console.sem_fortaleza'))) end
 end
 
 if not estado then
-    print('Terra-media: nenhuma fortaleza carregada.')
+    print(dfhack.utf2df(idioma.L('console.sem_fortaleza')))
     return
 end
 local r = obter_reino()
-print(('Terra-media: %s | reino: %s'):format(estado.ativo and 'ativo' or 'inativo',
-    r and dfhack.utf2df(r.nome) or ('nao escolhido (sugestao: ' .. tostring(estado.sugestao) .. ')')))
+local L = idioma.L
+print(dfhack.utf2df(L('console.estado', {estado = L(estado.ativo and 'console.ativo' or 'console.inativo'),
+    reino = r and r.nome or L('console.sem_reino', {sugestao = tostring(estado.sugestao)})})))
 local c = estado.ultimo_censo
 if c then
-    print(('  populacao %d (soldados %d) | abastecimento ~%s dias | registros no historico: %d'):format(
-        c.populacao.total, c.populacao.soldados, tostring(c.abastecimento_dias), #estado.historico))
+    print(dfhack.utf2df(L('console.censo', {pop = c.populacao.total, soldados = c.populacao.soldados,
+        dias = tostring(c.abastecimento_dias), historico = #estado.historico})))
 end

@@ -7,6 +7,11 @@
 local P = reqscript('internal/terra-media/protocolo')
 local mapa = reqscript('internal/terra-media/mapa')
 local diplo = reqscript('internal/terra-media/diplomacia')
+local idioma = reqscript('internal/terra-media/idioma')
+
+-- avisos e erros saem como MENSAGENS (chave + parâmetros): cada cliente mostra no próprio idioma
+local M = idioma.M
+local function R(id) return '@reino.' .. tostring(id) end
 
 REENVIO_EVENTOS_SEGUNDOS = 10   -- evento entregue e não confirmado é reenviado depois disso
 MAX_MERCADO = 80                -- linhas do resumo de mercadorias de cada jogador
@@ -145,7 +150,9 @@ function sincronia(S, j)
     return {bloqueado = false, limite_tick = limite, menor_tick = menor}
 end
 
+-- mensagem: chave do catálogo (string) ou mensagem pronta {k, p}
 local function erro(con, codigo, mensagem)
+    if type(mensagem) == 'string' then mensagem = M(mensagem) end
     return {para = con, tipo = 'erro', dados = {codigo = codigo, mensagem = mensagem}}
 end
 
@@ -153,8 +160,8 @@ local function difusao_sala(S, saidas)
     saidas[#saidas + 1] = {para = 'todos', tipo = 'sala', dados = snapshot(S)}
 end
 
-local function aviso(saidas, texto)
-    saidas[#saidas + 1] = {para = 'todos', tipo = 'aviso', dados = {texto = texto}}
+local function aviso(saidas, msg)
+    saidas[#saidas + 1] = {para = 'todos', tipo = 'aviso', dados = {msg = msg}}
 end
 
 local function limpar_nome(nome, id)
@@ -167,12 +174,12 @@ local H = {}  -- handlers por tipo
 
 function H.ola(S, con, d, agora, saidas)
     if d.versao_mod ~= S.versao_mod then
-        saidas[#saidas + 1] = erro(con, 'versao_mod', ('Versao do mod diferente (sala: %s, sua: %s)')
-            :format(tostring(S.versao_mod), tostring(d.versao_mod)))
+        saidas[#saidas + 1] = erro(con, 'versao_mod',
+            M('erro.versao_mod', {sala = tostring(S.versao_mod), sua = tostring(d.versao_mod)}))
         return
     end
     if S.mundo_id and d.mundo_id and d.mundo_id ~= S.mundo_id then
-        saidas[#saidas + 1] = erro(con, 'mundo', 'Seu mundo e diferente do mundo da sala.')
+        saidas[#saidas + 1] = erro(con, 'mundo', 'erro.mundo_diferente')
         return
     end
     local j
@@ -186,11 +193,11 @@ function H.ola(S, con, d, agora, saidas)
         j.conectado, j.ia = true, false
     else
         if S.fase ~= 'lobby' then
-            saidas[#saidas + 1] = erro(con, 'partida_em_andamento', 'A partida ja comecou.')
+            saidas[#saidas + 1] = erro(con, 'partida_em_andamento', 'erro.partida_comecou')
             return
         end
         if contar(S.jogadores) >= P.MAX_JOGADORES then
-            saidas[#saidas + 1] = erro(con, 'sala_cheia', 'A sala esta cheia.')
+            saidas[#saidas + 1] = erro(con, 'sala_cheia', 'erro.sala_cheia')
             return
         end
         local id = S.proximo_id
@@ -206,46 +213,46 @@ function H.ola(S, con, d, agora, saidas)
     saidas[#saidas + 1] = {para = con, tipo = 'bem_vindo', dados = {jogador_id = j.id, token = j.token,
                                                                     sala = snapshot(S)}}
     difusao_sala(S, saidas)
-    aviso(saidas, j.nome .. ' entrou na sala.')
+    aviso(saidas, M('aviso.entrou', {nome = j.nome}))
 end
 
 function H.escolher_reino(S, con, d, agora, saidas, j)
-    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'O reino so pode ser escolhido no lobby.') end
-    if not reino_valido(S, d.reino) then return saidas, erro(con, 'reino_invalido', 'Reino invalido.') end
-    if reino_ocupado(S, d.reino, j.id) then return saidas, erro(con, 'reino_ocupado', 'Reino ja escolhido.') end
+    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'erro.reino_so_lobby') end
+    if not reino_valido(S, d.reino) then return saidas, erro(con, 'reino_invalido', 'erro.reino_invalido') end
+    if reino_ocupado(S, d.reino, j.id) then return saidas, erro(con, 'reino_ocupado', 'erro.reino_ocupado') end
     j.reino, j.pronto = d.reino, false
     difusao_sala(S, saidas)
 end
 
 function H.pronto(S, con, d, agora, saidas, j)
-    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'A partida ja comecou.') end
-    if d.valor and not j.reino then return saidas, erro(con, 'sem_reino', 'Escolha um reino primeiro.') end
+    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'erro.partida_comecou') end
+    if d.valor and not j.reino then return saidas, erro(con, 'sem_reino', 'erro.escolha_reino') end
     j.pronto = d.valor and true or false
     difusao_sala(S, saidas)
 end
 
--- retorna nil se pode iniciar, ou mensagem do motivo
+-- retorna nil se pode iniciar, ou o motivo (mensagem)
 function motivo_nao_iniciar(S)
-    if S.fase ~= 'lobby' then return 'A partida ja comecou.' end
+    if S.fase ~= 'lobby' then return M('erro.partida_comecou') end
     local on = conectados(S)
-    if #on < P.MIN_JOGADORES then return ('Sao necessarios ao menos %d jogadores.'):format(P.MIN_JOGADORES) end
+    if #on < P.MIN_JOGADORES then return M('motivo.min_jogadores', {n = P.MIN_JOGADORES}) end
     for _, o in ipairs(on) do
-        if not o.reino then return o.nome .. ' ainda nao escolheu um reino.' end
-        if not o.pronto then return o.nome .. ' ainda nao esta pronto.' end
-        if S.mundo and o.mundo_estado ~= 'ok' then return o.nome .. ' ainda nao tem o mundo da sala.' end
+        if not o.reino then return M('motivo.sem_reino', {nome = o.nome}) end
+        if not o.pronto then return M('motivo.nao_pronto', {nome = o.nome}) end
+        if S.mundo and o.mundo_estado ~= 'ok' then return M('motivo.sem_mundo', {nome = o.nome}) end
     end
     return nil
 end
 
 function H.iniciar(S, con, d, agora, saidas, j)
-    if not j.host then return saidas, erro(con, 'nao_host', 'Somente o host pode iniciar a partida.') end
+    if not j.host then return saidas, erro(con, 'nao_host', 'erro.so_host_inicia') end
     local motivo = motivo_nao_iniciar(S)
     if motivo then return saidas, erro(con, 'nao_pode_iniciar', motivo) end
     S.fase = 'jogo'
     S.territorios = S.territorios or mapa.territorios_iniciais()
     for _, o in pairs(S.jogadores) do o.pronto = false end
     difusao_sala(S, saidas)
-    aviso(saidas, 'A partida comecou!')
+    aviso(saidas, M('aviso.partida_comecou'))
 end
 
 function H.relogio(S, con, d, agora, saidas, j)
@@ -253,7 +260,7 @@ function H.relogio(S, con, d, agora, saidas, j)
         if not S.mundo_id then
             S.mundo_id = d.mundo_id     -- o primeiro jogador a entrar numa fortaleza fixa o mundo da sala
         elseif d.mundo_id ~= S.mundo_id then
-            saidas[#saidas + 1] = erro(con, 'mundo', 'Sua fortaleza esta em outro mundo, diferente do mundo da sala.')
+            saidas[#saidas + 1] = erro(con, 'mundo', 'erro.fortaleza_outro_mundo')
             return
         end
     end
@@ -294,9 +301,9 @@ local function conexao_do_reino(S, reino)
     end
 end
 
-local function avisar_reino(S, saidas, reino, texto)
+local function avisar_reino(S, saidas, reino, msg)
     local con = conexao_do_reino(S, reino)
-    if con then saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {texto = texto}} end
+    if con then saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {msg = msg}} end
 end
 
 local function ticks_dos_reinos(S)
@@ -328,18 +335,18 @@ function processar_eventos_ia(S, saidas)
     for _, reino in ipairs(reinos_livres(S)) do
         for _, ev in ipairs(diplo.eventos_para(S.diplo, reino, menor)) do
             diplo.confirmar_evento(S.diplo, ev.id)
-            avisar_reino(S, saidas, ev.de, ('Sua caravana chegou a %s.'):format(reino))
+            avisar_reino(S, saidas, ev.de, M('aviso.caravana_chegou', {reino = R(reino)}))
         end
     end
 end
 
 local function exige_jogo(S, con, j)
-    if S.fase ~= 'jogo' then return erro(con, 'fase', 'So durante a partida.') end
-    if not j.reino then return erro(con, 'sem_reino', 'Voce nao tem reino.') end
+    if S.fase ~= 'jogo' then return erro(con, 'fase', 'erro.so_partida') end
+    if not j.reino then return erro(con, 'sem_reino', 'erro.sem_reino') end
 end
 
 local function reino_alvo(S, con, j, reino)
-    if not reino_valido(S, reino) or reino == j.reino then return erro(con, 'reino_invalido', 'Reino invalido.') end
+    if not reino_valido(S, reino) or reino == j.reino then return erro(con, 'reino_invalido', 'erro.reino_invalido') end
 end
 
 function H.declarar_guerra(S, con, d, agora, saidas, j)
@@ -373,10 +380,10 @@ function H.propor(S, con, d, agora, saidas, j)
         local res = diplo.responder(S.diplo, p.id, d.para, aceitar, nil, S.territorios, ticks_dos_reinos(S))
         if res and res.noticia then aviso(saidas, res.noticia) end
         if not aceitar and motivo then
-            saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {texto = d.para .. ': ' .. motivo}}
+            saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {msg = M('aviso.ia_responde', {reino = R(d.para), motivo = motivo})}}
         end
     else
-        avisar_reino(S, saidas, d.para, ('%s fez uma proposta de %s. Veja na tela de Diplomacia.'):format(j.reino, d.tipo))
+        avisar_reino(S, saidas, d.para, M('aviso.proposta_recebida', {de = R(j.reino), tipo = '@proposta.' .. d.tipo}))
     end
     difusao_sala(S, saidas)
 end
@@ -394,11 +401,10 @@ function H.responder_proposta(S, con, d, agora, saidas, j)
     if res.noticia then aviso(saidas, res.noticia) end
     for _, ev in ipairs(res.eventos) do
         if ev.tipo == 'caravana' then
-            avisar_reino(S, saidas, ev.para, ('Batedores: uma caravana de %s vem em sua direcao (%s dias).')
-                :format(ev.de, tostring(math.ceil(ev.dias))))
+            avisar_reino(S, saidas, ev.para, M('aviso.batedores', {de = R(ev.de), n = math.ceil(ev.dias)}))
         end
     end
-    if p then avisar_reino(S, saidas, p.de, ('%s respondeu a sua proposta de %s.'):format(j.reino, p.tipo)) end
+    if p then avisar_reino(S, saidas, p.de, M('aviso.proposta_respondida', {quem = R(j.reino), tipo = '@proposta.' .. p.tipo})) end
     difusao_sala(S, saidas)
 end
 
@@ -416,7 +422,7 @@ function H.enviar_caravana(S, con, d, agora, saidas, j)
         -- os itens já saíram da fortaleza: devolve
         if j.reino and type(d.itens) == 'table' and #d.itens > 0 then
             diplo.novo_evento(S.diplo, {tipo = 'devolucao', de = j.reino, para = j.reino, chegada_tick = 0,
-                                        itens = d.itens, motivo = 'fora da partida'})
+                                        itens = d.itens, motivo = 'fora_da_partida'})
         end
         return saidas, e
     end
@@ -425,8 +431,7 @@ function H.enviar_caravana(S, con, d, agora, saidas, j)
         difusao_sala(S, saidas)
         return saidas, erro(con, 'diplomacia', err)
     end
-    avisar_reino(S, saidas, d.para, ('Batedores: uma caravana de %s vem em sua direcao (%s dias).')
-        :format(j.reino, tostring(math.ceil(ev.dias))))
+    avisar_reino(S, saidas, d.para, M('aviso.batedores', {de = R(j.reino), n = math.ceil(ev.dias)}))
     difusao_sala(S, saidas)
 end
 
@@ -435,7 +440,7 @@ function H.evento_ok(S, con, d, agora, saidas, j)
     if ev and ev.para == j.reino then
         diplo.confirmar_evento(S.diplo, d.id)
         if ev.tipo == 'caravana' then
-            avisar_reino(S, saidas, ev.de, ('Sua caravana chegou a %s.'):format(ev.para))
+            avisar_reino(S, saidas, ev.de, M('aviso.caravana_chegou', {reino = R(ev.para)}))
             difusao_sala(S, saidas)
         end
     end
@@ -459,11 +464,11 @@ end
 
 -- host escolhe a pasta de mundo a compartilhar
 function H.definir_mundo(S, con, d, agora, saidas, j)
-    if not j.host then return saidas, erro(con, 'nao_host', 'Somente o host escolhe o mundo.') end
-    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'O mundo so pode ser trocado no lobby.') end
-    if not S.manifesto then return saidas, erro(con, 'sem_suporte', 'Este servidor nao compartilha mundos.') end
+    if not j.host then return saidas, erro(con, 'nao_host', 'erro.so_host_mundo') end
+    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'erro.mundo_so_lobby') end
+    if not S.manifesto then return saidas, erro(con, 'sem_suporte', 'erro.sem_suporte_mundo') end
     local m, err = S.manifesto(d.pasta)
-    if not m then return saidas, erro(con, 'mundo_invalido', err or 'Mundo invalido.') end
+    if not m then return saidas, erro(con, 'mundo_invalido', err or 'erro.mundo_invalido') end
     m.versao = ((S.mundo and S.mundo.versao) or 0) + 1
     S.mundo, S.mundo_id = m, nil
     for _, o in pairs(S.jogadores) do
@@ -472,20 +477,20 @@ function H.definir_mundo(S, con, d, agora, saidas, j)
     end
     j.mundo_estado = 'ok'
     difusao_sala(S, saidas)
-    aviso(saidas, 'Mundo da sala: ' .. m.pasta .. '. Os jogadores vao baixar uma copia.')
+    aviso(saidas, M('aviso.mundo_definido', {pasta = m.pasta}))
 end
 
 function H.pedir_manifesto(S, con, d, agora, saidas, j)
-    if not S.mundo then return saidas, erro(con, 'sem_mundo', 'A sala ainda nao tem mundo.') end
+    if not S.mundo then return saidas, erro(con, 'sem_mundo', 'erro.sem_mundo') end
     saidas[#saidas + 1] = {para = con, tipo = 'manifesto', dados = S.mundo}
 end
 
 function H.pedir_parte(S, con, d, agora, saidas, j)
     if not (S.mundo and S.ler_parte) or d.versao ~= S.mundo.versao then
-        return saidas, erro(con, 'mundo_mudou', 'O mundo da sala mudou; recomece o download.')
+        return saidas, erro(con, 'mundo_mudou', 'erro.mundo_mudou')
     end
     local bytes = S.ler_parte(S.mundo, d.arquivo, d.offset)
-    if not bytes then return saidas, erro(con, 'parte_invalida', 'Trecho invalido.') end
+    if not bytes then return saidas, erro(con, 'parte_invalida', 'erro.trecho_invalido') end
     saidas[#saidas + 1] = {para = con, tipo = 'mundo_parte', dados = {arquivo = d.arquivo, offset = d.offset},
                            blob = bytes}
 end
@@ -512,14 +517,14 @@ function processar(S, con, msg, agora)
     local saidas = {}
     local handler = H[msg.tipo]
     if not handler then
-        return {erro(con, 'tipo_desconhecido', 'Mensagem desconhecida: ' .. tostring(msg.tipo))}
+        return {erro(con, 'tipo_desconhecido', M('erro.tipo_desconhecido', {tipo = tostring(msg.tipo)}))}
     end
     if msg.tipo == 'ola' then
         handler(S, con, msg.dados, agora, saidas)
         return saidas
     end
     local j = jogador_da_conexao(S, con)
-    if not j then return {erro(con, 'nao_identificado', 'Envie ola primeiro.')} end
+    if not j then return {erro(con, 'nao_identificado', 'erro.nao_identificado')} end
     j.ultima_msg = agora
     local _, e = handler(S, con, msg.dados, agora, saidas, j)
     if e then saidas[#saidas + 1] = e end
@@ -535,12 +540,12 @@ function desconectar(S, con, agora)
     if S.fase == 'lobby' then
         S.jogadores[j.id] = nil
         for i, id in ipairs(S.ordem) do if id == j.id then table.remove(S.ordem, i) break end end
-        aviso(saidas, j.nome .. ' saiu da sala.')
+        aviso(saidas, M('aviso.saiu', {nome = j.nome}))
     else
         j.conectado, j.ia = false, true
-        aviso(saidas, j.nome .. ' desconectou. A IA assume o reino.')
+        aviso(saidas, M('aviso.desconectou', {nome = j.nome}))
         if #conectados(S) < P.MIN_JOGADORES then
-            aviso(saidas, 'Jogadores insuficientes: o jogo fica pausado ate alguem voltar.')
+            aviso(saidas, M('aviso.jogadores_insuficientes'))
         end
     end
     difusao_sala(S, saidas)

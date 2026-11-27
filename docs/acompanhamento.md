@@ -1,0 +1,50 @@
+# Acompanhamento do desenvolvimento
+
+> Atualizado a cada etapa. Última atualização: 2026-11-27.
+
+## Onde estamos
+- **Versão estável:** v0.5 (fundação: documentação e localização PT/EN).
+- **Em desenvolvimento:** v0.6 — Pesquisa técnica II (P-01..P-05).
+- **Próxima:** v0.7 — Reino estratégico, regras da partida, modo offline e IA básica.
+
+## Estado dos módulos
+| Módulo | Estado | Observação |
+|---|---|---|
+| 01 Visão geral | ✅ documentado | |
+| 02 Raças e reinos | 🟡 | 4 reinos com modificadores; todos jogam como anões do DF (L-02) |
+| 03 Geração do mundo / início | 🟡 | mundo compartilhado e sugestão de embarque; embarque ainda manual (L-01) |
+| 04 Economia | 🟡 | censo, caravanas e trocas entre humanos; IA sem economia |
+| 05 IA | 🟡 | só responde propostas |
+| 06 Diplomacia | ✅ base (v0.4) | faltam ameaças, tributos, acordos recorrentes |
+| 07 Guerras | ⏳ | só a declaração; exércitos a partir da v0.10 |
+| 08 Multiplayer / offline | 🟡 | sala por IP:porta; sem offline nem código de convite |
+| 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
+| 10 Localização | ✅ (v0.5) | PT/EN, 462 chaves; falta só LOC-09 (itens do mod, v0.14) |
+| 11 Itens | ⏳ | só mithril de teste |
+| 12 Progressão e eventos | ⏳ | |
+| 13 Vitória | ⏳ | |
+| 14 Arte | 🟡 | mapa, brasões, moldura; sem sprites de criaturas |
+| 15 Requisitos técnicos | ✅ documentado | 12 limitações e 5 pesquisas abertas |
+| 16 Testes | 🟡 | 49 testes automáticos (inclui fumaça das telas nos 2 idiomas) + jogador falso + `verificar_idiomas.py` |
+
+## v0.5 — progresso
+- [x] Ler a especificação e a documentação existente
+- [x] Especificação original salva (`docs/especificacao/`)
+- [x] Documentação por módulos (`docs/modulos/01..16`)
+- [x] Roadmap (`docs/roadmap.md`), decisões (`docs/decisoes.md`), histórico (`docs/historico.md`)
+- [x] Sistema de localização (`idioma.lua` + catálogos)
+- [x] Migrar textos de todas as telas e módulos para chaves
+- [x] Mensagens da sala como chave + parâmetros
+- [x] Seletor de idioma (título, sala, painel)
+- [x] Testes de catálogo + lint de literais
+- [x] Conferência visual PT e EN
+- [x] Fechar versão (docs, histórico, commit)
+
+## Problemas conhecidos
+- Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.14/v0.15.
+- O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.15.
+- Telas do DF com tradução quebrada (dfint) — v0.15.
+- Após baixar o mundo é preciso reiniciar o DF (L-01/P-01).
+
+## Decisões pendentes do autor
+D-P1 (hospedagem do relay), D-P2 (arte), D-P3 (reinos da 1.0) — ver `decisoes.md`.

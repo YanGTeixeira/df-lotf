@@ -57,7 +57,9 @@ function sugerir(mundo, ordem)
     return res
 end
 
-NOMES_TIPO = {
-    Swamp = 'Pântano', Desert = 'Deserto', Forest = 'Floresta', Mountains = 'Montanhas', Ocean = 'Oceano',
-    Lake = 'Lago', Glacier = 'Geleira', Tundra = 'Tundra', Grassland = 'Campos', Hills = 'Colinas',
-}
+-- nome do tipo de região do DF no idioma atual (chaves tipo_regiao.<Tipo>); desconhecido = o próprio token
+NOMES_TIPO = setmetatable({}, {__index = function(_, k)
+    local idioma = reqscript('internal/terra-media/idioma')
+    if idioma.bruto('tipo_regiao.' .. tostring(k), idioma.PADRAO) then return idioma.L('tipo_regiao.' .. k) end
+    return k
+end})

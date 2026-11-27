@@ -11,6 +11,8 @@ MAX_TOTAL = 512 * 1024 * 1024
 ARQUIVO_MUNDO = 'world.dat'      -- só pastas de mundo recém-gerado têm este arquivo (saves de fortaleza têm world.sav)
 SUFIXO_PARCIAL = '.parcial'
 
+local M = reqscript('internal/terra-media/idioma').M   -- erros são mensagens (chave + parâmetros)
+
 -- nome seguro de arquivo/pasta (sem caminhos)
 function nome_seguro(n)
     return type(n) == 'string' and #n > 0 and #n <= 120 and not n:find('[/\\:]') and n ~= '.' and n ~= '..'
@@ -37,7 +39,7 @@ end
 -- manifesto de uma pasta de mundo: {pasta, arquivos = {{nome, tamanho}}, total}. world.dat vai por último.
 function manifesto(fs, base, pasta)
     local dir = base .. pasta
-    if not eh_mundo(fs, dir) then return nil, 'A pasta nao e de um mundo recem-gerado (sem world.dat).' end
+    if not eh_mundo(fs, dir) then return nil, M('erro.pasta_sem_mundo') end
     local arquivos, total, mundo = {}, 0, nil
     for _, nome in ipairs(fs.listar(dir)) do
         if not ignorar(nome) then
@@ -48,7 +50,7 @@ function manifesto(fs, base, pasta)
         end
     end
     arquivos[#arquivos + 1] = mundo
-    if total > MAX_TOTAL then return nil, 'Mundo grande demais.' end
+    if total > MAX_TOTAL then return nil, M('erro.mundo_grande') end
     return {pasta = pasta, arquivos = arquivos, total = total}
 end
 
@@ -133,22 +135,22 @@ end
 function receber_parte(dl, d, bytes)
     local p = dl.pendentes[1]
     if not p or d.arquivo ~= p.arquivo or d.offset ~= p.offset then
-        dl.erro = 'Trecho fora de ordem.'
+        dl.erro = M('erro.trecho_fora_ordem')
         return false
     end
     table.remove(dl.pendentes, 1)
     local a = dl.m.arquivos[p.arquivo]
     local esperado = math.min(TAMANHO_PARTE, a.tamanho - p.offset)
-    if #bytes ~= esperado then dl.erro = 'Trecho com tamanho errado.' return false end
+    if #bytes ~= esperado then dl.erro = M('erro.trecho_tamanho') return false end
     if not dl.fs.gravar(caminho_local(dl, a), bytes, p.offset == 0) then
-        dl.erro = 'Nao foi possivel gravar ' .. a.nome
+        dl.erro = M('erro.gravar_arquivo', {arquivo = a.nome})
         return false
     end
     dl.recebidos = dl.recebidos + #bytes
     if dl.indice > #dl.m.arquivos and #dl.pendentes == 0 then
         local mundo = dl.dir .. '/' .. ARQUIVO_MUNDO
         dl.fs.renomear(mundo .. SUFIXO_PARCIAL, mundo)
-        if not confere(dl.fs, dl.dir, dl.m) then dl.erro = 'Arquivos incompletos.' return false end
+        if not confere(dl.fs, dl.dir, dl.m) then dl.erro = M('erro.arquivos_incompletos') return false end
         dl.concluido = true
         return true
     end

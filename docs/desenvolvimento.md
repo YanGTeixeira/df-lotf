@@ -15,6 +15,9 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     reinos.lua                             dados dos 4 reinos (balanceamento)
     estado.lua                             estado salvo no save (puro)
     texto.lua                              UTF-8 <-> fonte do DF (CP437 sem dfint, CP850 com dfint)
+    idioma.lua                             localização: L(chave, params), M(chave, params) = mensagem como dado,
+                                           ler(msg), idioma atual (preferencias.json), plural e chaves aninhadas
+    idiomas/pt.lua, idiomas/en.lua         catálogos (PT é o padrão; mesmas chaves e parâmetros nos dois)
     protocolo.lua                          mensagens JSON (uma por linha) e constantes da sala
     sala.lua                               lógica do servidor da sala (pura, testada)
     mundo.lua                              mundo compartilhado: manifesto, trechos, download (puro, testado)
@@ -36,7 +39,13 @@ scripts_modactive/                         só em mundos com o mod ativo
 Regras:
 - Telas novas usam `tema.Janela`, `tema.Secao`, `tema.Botao` (com `enabled`/`motivo` em vez de esconder ações) e
   os diálogos de `tema` (não os de `gui.dialogs`, exceto o campo de texto).
-- Código e textos em português. Strings exibidas na tela **sempre** passam por `texto.t()`.
+- Código e docs em português. **Nenhum texto visível escrito no código**: use `L('chave')` e acrescente a chave em
+  `idiomas/pt.lua` e `idiomas/en.lua`. Strings exibidas na tela passam por `texto.t()` (os widgets do tema já fazem).
+- O que viaja pela rede ou fica salvo (avisos, erros, notícias) é **mensagem** `M('chave', params)`, nunca texto
+  pronto: cada jogador lê no próprio idioma com `ler(msg)`. Parâmetro `'@reino.erebor'` = outra chave.
+- Dados com nome traduzível (reinos, regiões, terrenos) expõem o nome pelo catálogo (`r.nome`, `r.titulo` já vêm
+  no idioma atual). Larguras de botão são calculadas pelo texto; posicione botões em sequência, não em colunas fixas.
+- Antes de cada commit: `python3 ferramentas/verificar_idiomas.py` (catálogos iguais, chaves existentes, textos fixos).
 - Só `df_adaptador.lua` toca em `df.*`. Lógica nova vai em módulos puros e ganha teste em `testes.lua`.
 - Nunca comparar textos exibidos (o dfint traduz em memória) — use ids/tokens.
 
@@ -68,7 +77,8 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
 
 ## Arte (mapa, moldura, brasões)
 - `python3 ferramentas/gerar_arte.py` regenera `mod/arte/*.png` e `mapa_arte.lua` (precisa de Pillow, numpy, scipy
-  e das fontes Palatino do Windows — `--fontes` muda a pasta). Rode depois de mexer em regiões de `mapa.lua`.
+  e das fontes Palatino do Windows — `--fontes` muda a pasta). Rode depois de mexer em regiões de `mapa.lua` ou nos
+  nomes (`regiao.*`, `arte.*`, `mod.nome`) dos catálogos: mapa e estandarte saem **um arquivo por idioma**.
 - Cada PNG tem o hash do conteúdo no nome: o DFHack guarda texturas pelo caminho, então um arquivo novo com o
   mesmo nome não seria recarregado sem reiniciar o DF.
 - Peças em `marcadores-*.png`: escudos, rota, caravana, local, tintas de território, bordas (máscara de lados
@@ -99,6 +109,10 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
   que não são de teste.
 - `connect()` do luasocket é bloqueante: porta fechada trava ~2 s, endereço inalcançável ~21 s. Por isso a
   reconexão automática usa espera crescente e para após 5 falhas.
+- Widgets: valor padrão de tabela no `ATTRS` (ex.: `frame = {h = 1}`) é **uma tabela só** para todas as
+  instâncias — copie (`copyall`) antes de alterar em `init`.
+- `testes.lua` abre cada tela do mod nos dois idiomas (teste de fumaça); rode com a fortaleza de teste carregada
+  para cobrir painel, mapa e diplomacia.
 - Overlays: um `Label` sem largura fixa num OverlayWidget sem moldura não aparece; use `frame_style` e
   `updateLayout()` após `setText`. `overlay_onupdate` nem sempre é chamado — atualizamos também no `render`.
 - Mundo de teste com o mod: `region2` (fortaleza de teste nos slots de autosave).

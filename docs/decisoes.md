@@ -1,0 +1,42 @@
+# Decisões
+
+Registro das decisões de projeto e arquitetura. Novas decisões vão no fim, com data. Decisões substituídas
+ficam riscadas com a referência da nova.
+
+## Vigentes
+| ID | Data | Decisão | Motivo |
+|---|---|---|---|
+| D-01 | 2026-11-26 | Cada jogador roda o próprio DF; a fortaleza dele **é** o reino | aproveita toda a simulação do DF |
+| D-02 | 2026-11-26 | Rodadas só no lobby; depois tempo real em cada DF | o DF não é por turnos |
+| D-03 | 2026-11-26 | Tudo dentro do jogo (telas do DFHack), sem app externo obrigatório | experiência única |
+| D-04 | 2026-11-26 | Lua (DFHack) para o mod; RAW para conteúdo | única forma suportada |
+| D-05 | 2026-11-26 | Período: Terceira Era (~3018) | Guerra do Anel |
+| D-06 | 2026-11-26 | Alianças livres entre jogadores | liberdade estratégica |
+| D-07 | 2026-11-26 | Sincronia por **janela por par de reinos** (15 dias em paz; tempo de marcha em guerra/trânsito) | relógios independentes |
+| D-08 | 2026-11-26 | Interações entre reinos são **eventos datados** (data do remetente + marcha) | coerência temporal |
+| D-09 | 2026-11-26 | Atacante dá ordens antes de partir; soldados reais saem da fortaleza; sobreviventes voltam | fidelidade |
+| D-10 | 2026-11-26 | Só `df_adaptador.lua` toca em `df.*` | troca de versão do DF afeta um arquivo |
+| D-11 | 2026-11-26 | Nunca comparar texto exibido (o dfint traduz em memória); usar ids/tokens | dfint |
+| D-12 | 2026-11-26 | Mundo compartilhado é **transferido** pelo host (história não é determinística) | Fase 0 |
+| D-13 | 2026-11-26 | Projeto de fãs, sem fins lucrativos; nada de mapas/arte oficiais | licença |
+| D-14 | 2026-11-27 | Especificação de 2026-11-27 é a referência central (`especificacao/`) | pedido do autor |
+| D-15 | 2026-11-27 | **Duas camadas**: DF (local, reinos humanos) + camada estratégica (todos os reinos) | L-03 |
+| D-16 | 2026-11-27 | Reinos da IA são **simulados** na camada estratégica com as mesmas regras e custos, calibrados por dados reais; a IA age pela mesma API de ações do humano | L-03, IA-01 |
+| D-17 | 2026-11-27 | Localização por chaves; PT padrão; mensagens de rede e notícias como chave + parâmetros | LOC-05 |
+| D-18 | 2026-11-27 | Ordem do roadmap: fundação → pesquisa → offline/IA → online → início direto → guerra → raças → tecnologias → batalha no DF → conteúdo → interface DF → arte | dependências técnicas |
+| D-19 | 2026-11-27 | Batalha contra reino da IA/ausente é **estratégica com consequências reais**; batalha dentro do DF só entre humanos presentes | L-03, L-05 |
+
+## Substituídas
+| ID | Decisão antiga | Substituída por |
+|---|---|---|
+| D-A1 | "Guerra só por decisão do jogador que controla o reino atacante" | IA também declara guerra (IA-05); humanos continuam decidindo pelos seus reinos |
+| D-A2 | "Se sobrar só 1 jogador conectado, o jogo pausa" | vale só para salas **online**; offline nunca pausa por isso (MP-03) |
+| D-A3 | "2 a 4 jogadores; só inicia com no mínimo 2" | online: 2–4 humanos; offline: 1 humano + IAs (MP-02) |
+| D-A4 | Idioma: "Português (código, docs e conteúdo)" | código e docs em PT; **conteúdo em PT e EN** (D-17) |
+
+## Pendentes (precisam do autor)
+| ID | Pergunta | Bloqueia |
+|---|---|---|
+| D-P1 | Onde hospedar o relay do online (VM gratuita de nuvem, VPS barato, PC de alguém)? Quem paga/mantém? | v0.8 |
+| D-P2 | Quem faz a arte das criaturas (artista, pacote livre, procedural)? | v0.16 |
+| D-P3 | Lista de reinos da 1.0 além dos quatro atuais (Rohan? Valfenda? Isengard?) | v0.11 |

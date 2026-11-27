@@ -9,6 +9,11 @@
 --   {chave, tipo, subtipo, material, pilha, qualidade, nome (UTF-8), valor}
 
 local mapa = reqscript('internal/terra-media/mapa')
+local idioma = reqscript('internal/terra-media/idioma')
+
+-- erros e notícias são MENSAGENS (chave + parâmetros, ver idioma.lua): cada jogador lê no próprio idioma
+local M = idioma.M
+local function R(id) return '@reino.' .. tostring(id) end
 
 TICKS_POR_DIA = 1200
 REPUTACAO_INICIAL = 50
@@ -81,21 +86,21 @@ local function mudar_reputacao(D, reino, delta)
     D.reputacao[reino] = math.max(REPUTACAO_MIN, math.min(REPUTACAO_MAX, v))
 end
 
-local function noticia(D, texto)
-    table.insert(D.noticias, texto)
+local function noticia(D, msg)
+    table.insert(D.noticias, msg)
     while #D.noticias > 30 do table.remove(D.noticias, 1) end
-    return texto
+    return msg
 end
 
 -------------------------------------------------------------------------------
 -- Ações diretas
 -------------------------------------------------------------------------------
 
--- retorna texto da notícia, ou nil, erro
+-- retorna a notícia (mensagem), ou nil, erro (mensagem)
 function declarar_guerra(D, a, b)
-    if a == b then return nil, 'Um reino nao pode guerrear consigo mesmo.' end
+    if a == b then return nil, M('erro.guerra_si_mesmo') end
     local r = relacao(D, a, b)
-    if r.estado == 'guerra' then return nil, 'Ja estao em guerra.' end
+    if r.estado == 'guerra' then return nil, M('erro.ja_em_guerra') end
     if r.alianca then mudar_reputacao(D, a, REP.guerra_aliado)
     elseif r.passagem then mudar_reputacao(D, a, REP.guerra_passagem)
     else mudar_reputacao(D, a, REP.guerra) end
@@ -104,7 +109,7 @@ function declarar_guerra(D, a, b)
     for id, p in pairs(D.propostas) do
         if (p.de == a and p.para == b) or (p.de == b and p.para == a) then D.propostas[id] = nil end
     end
-    return noticia(D, ('%s declarou guerra a %s!'):format(a, b))
+    return noticia(D, M('noticia.guerra', {a = R(a), b = R(b)}))
 end
 
 function romper(D, a, b, tratado)
@@ -116,10 +121,10 @@ function romper(D, a, b, tratado)
         r.passagem = nil
         mudar_reputacao(D, a, REP.romper_passagem)
     else
-        return nil, 'Nao ha esse tratado.'
+        return nil, M('erro.sem_tratado')
     end
     definir_relacao(D, a, b, r)
-    return noticia(D, ('%s rompeu o tratado de %s com %s.'):format(a, tratado, b))
+    return noticia(D, M('noticia.romper', {a = R(a), tratado = '@tratado.' .. tratado, b = R(b)}))
 end
 
 -------------------------------------------------------------------------------
@@ -214,13 +219,13 @@ end
 -- caravana de mão única (presente/pagamento). Os itens já saíram da fortaleza do remetente.
 -- Retorna ev, nil  |  nil, erro, ev_devolucao
 function enviar_caravana(D, territorios, de, para, itens, partida_tick, eh_troca)
-    if not itens_validos(itens) then return nil, 'Carga invalida.' end
-    if de == para then return nil, 'Destino invalido.', devolver(D, de, itens, 'destino invalido') end
+    if not itens_validos(itens) then return nil, M('erro.carga_invalida') end
+    if de == para then return nil, M('erro.destino_invalido'), devolver(D, de, itens, 'destino_invalido') end
     if em_guerra(D, de, para) then
-        return nil, 'Nao se enviam caravanas a um reino em guerra.', devolver(D, de, itens, 'guerra')
+        return nil, M('erro.caravana_guerra'), devolver(D, de, itens, 'guerra')
     end
     local dias, caminho = rota_caravana(D, territorios, de, para)
-    if not dias then return nil, 'Nao ha rota segura ate o destino.', devolver(D, de, itens, 'sem rota') end
+    if not dias then return nil, M('erro.sem_rota'), devolver(D, de, itens, 'sem_rota') end
     local ev = novo_evento(D, {tipo = 'caravana', de = de, para = para, partida_tick = partida_tick or 0,
                                dias = dias, caminho = caminho, itens = itens})
     if not eh_troca and valor_total(itens) > 0 then mudar_reputacao(D, de, REP.presente) end
@@ -235,29 +240,29 @@ end
 -- Retorna proposta | nil, erro, ev_devolucao
 function propor(D, de, para, tipo, dados, tick)
     dados = dados or {}
-    if not TIPOS_PROPOSTA[tipo] then return nil, 'Proposta desconhecida.' end
-    if de == para then return nil, 'Destino invalido.' end
+    if not TIPOS_PROPOSTA[tipo] then return nil, M('erro.proposta_desconhecida') end
+    if de == para then return nil, M('erro.destino_invalido') end
     local r = relacao(D, de, para)
     local oferta = tipo == 'troca' and dados.oferta or nil
-    local function falha(msg) return nil, msg, devolver(D, de, oferta, 'proposta recusada') end
-    if tipo == 'paz' and r.estado ~= 'guerra' then return falha('Os reinos ja estao em paz.') end
-    if tipo ~= 'paz' and r.estado == 'guerra' then return falha('Primeiro faca as pazes.') end
-    if tipo == 'alianca' and r.alianca then return falha('Ja sao aliados.') end
-    if tipo == 'passagem' and (r.passagem or r.alianca) then return falha('Ja ha passagem livre.') end
+    local function falha(chave) return nil, M(chave), devolver(D, de, oferta, 'proposta_recusada') end
+    if tipo == 'paz' and r.estado ~= 'guerra' then return falha('erro.ja_em_paz') end
+    if tipo ~= 'paz' and r.estado == 'guerra' then return falha('erro.faca_paz') end
+    if tipo == 'alianca' and r.alianca then return falha('erro.ja_aliados') end
+    if tipo == 'passagem' and (r.passagem or r.alianca) then return falha('erro.ja_passagem') end
     if tipo == 'troca' then
-        if not itens_validos(oferta) then return nil, 'Oferta invalida.' end
+        if not itens_validos(oferta) then return nil, M('erro.oferta_invalida') end
         if type(dados.pedido) ~= 'table' or #dados.pedido == 0 or #dados.pedido > MAX_PEDIDO then
-            return falha('Pedido invalido.')
+            return falha('erro.pedido_invalido')
         end
         for _, l in ipairs(dados.pedido) do
             if type(l.chave) ~= 'string' or type(l.quantidade) ~= 'number' or l.quantidade < 1 then
-                return falha('Pedido invalido.')
+                return falha('erro.pedido_invalido')
             end
         end
     end
     for _, p in pairs(D.propostas) do
         if p.de == de and p.para == para and p.tipo == tipo and tipo ~= 'troca' then
-            return falha('Ja existe uma proposta igual aguardando resposta.')
+            return falha('erro.proposta_repetida')
         end
     end
     local p = {id = novo_id(D), de = de, para = para, tipo = tipo, tick = tick, oferta = oferta,
@@ -287,30 +292,30 @@ end
 function responder(D, id, quem, aceitar, dados, territorios, ticks)
     local p = D.propostas[id]
     local itens_resp = dados and dados.itens
-    if not p then return nil, 'Proposta nao existe mais.', devolver(D, quem, itens_resp, 'proposta expirada') end
-    if p.para ~= quem then return nil, 'A proposta nao e para voce.', devolver(D, quem, itens_resp, 'proposta alheia') end
+    if not p then return nil, M('erro.proposta_inexistente'), devolver(D, quem, itens_resp, 'proposta_expirada') end
+    if p.para ~= quem then return nil, M('erro.proposta_alheia'), devolver(D, quem, itens_resp, 'proposta_alheia') end
     local res = {eventos = {}}
     if not aceitar then
         D.propostas[id] = nil
-        local ev = devolver(D, p.de, p.oferta, 'proposta recusada')
+        local ev = devolver(D, p.de, p.oferta, 'proposta_recusada')
         if ev then res.eventos[#res.eventos + 1] = ev end
-        res.noticia = noticia(D, ('%s recusou a proposta de %s de %s.'):format(quem, p.tipo, p.de))
+        res.noticia = noticia(D, M('noticia.recusou', {quem = R(quem), tipo = '@proposta.' .. p.tipo, de = R(p.de)}))
         return res
     end
     if p.tipo == 'troca' then
         if not itens_validos(itens_resp) or not atende_pedido(p.pedido, itens_resp) then
-            return nil, 'A carga nao atende ao pedido.', devolver(D, quem, itens_resp, 'carga insuficiente')
+            return nil, M('erro.carga_nao_atende'), devolver(D, quem, itens_resp, 'carga_insuficiente')
         end
         local ida, erro_ida = enviar_caravana(D, territorios, p.de, p.para, p.oferta, (ticks or {})[p.de], true)
         if not ida then
             D.propostas[id] = nil
-            return nil, erro_ida, devolver(D, quem, itens_resp, 'sem rota')
+            return nil, erro_ida, devolver(D, quem, itens_resp, 'sem_rota')
         end
         local volta = enviar_caravana(D, territorios, p.para, p.de, itens_resp, (ticks or {})[p.para], true)
         res.eventos = {ida, volta}
         mudar_reputacao(D, p.de, REP.troca_concluida)
         mudar_reputacao(D, p.para, REP.troca_concluida)
-        res.noticia = noticia(D, ('%s e %s fecharam uma troca.'):format(p.de, p.para))
+        res.noticia = noticia(D, M('noticia.troca', {a = R(p.de), b = R(p.para)}))
     else
         local r = relacao(D, p.de, p.para)
         if p.tipo == 'paz' then
@@ -323,7 +328,7 @@ function responder(D, id, quem, aceitar, dados, territorios, ticks)
             r.passagem = true
         end
         definir_relacao(D, p.de, p.para, r)
-        res.noticia = noticia(D, ('%s aceitou a proposta de %s de %s.'):format(quem, p.tipo, p.de))
+        res.noticia = noticia(D, M('noticia.aceitou', {quem = R(quem), tipo = '@proposta.' .. p.tipo, de = R(p.de)}))
     end
     D.propostas[id] = nil
     return res
@@ -332,17 +337,17 @@ end
 -- quem propôs desiste; a oferta volta
 function cancelar(D, id, quem)
     local p = D.propostas[id]
-    if not p or p.de ~= quem then return nil, 'Proposta nao encontrada.' end
+    if not p or p.de ~= quem then return nil, M('erro.proposta_nao_encontrada') end
     D.propostas[id] = nil
-    return {eventos = {devolver(D, p.de, p.oferta, 'proposta cancelada')}}
+    return {eventos = {devolver(D, p.de, p.oferta, 'proposta_cancelada')}}
 end
 
--- decisão de um reino controlado pela IA (sem jogador). Retorna aceitar, motivo
+-- decisão de um reino controlado pela IA (sem jogador). Retorna aceitar, motivo (mensagem)
 function ia_decide(D, p)
-    if p.tipo == 'troca' then return false, 'A IA ainda nao negocia mercadorias.' end
+    if p.tipo == 'troca' then return false, M('ia.nao_negocia') end
     local minimo = IA_MIN_REPUTACAO[p.tipo]
     if minimo and reputacao(D, p.de) >= minimo then return true end
-    return false, 'Reputacao insuficiente.'
+    return false, M('ia.reputacao_insuficiente')
 end
 
 -------------------------------------------------------------------------------

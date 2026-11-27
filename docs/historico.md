@@ -1,6 +1,7 @@
-# Middle-earth: Realms of Dwarf Fortress — Plano de Ação
+# Histórico de versões
 
-> Documento vivo. Última revisão: 2026-11-26.
+> Antigo `plano.md`. Guarda as decisões originais (seção 1, consolidadas em `decisoes.md`), a arquitetura
+> inicial e o **resultado real de cada versão concluída**. O planejamento futuro está em `roadmap.md`.
 
 ## 1. Decisões já tomadas
 
@@ -143,16 +144,22 @@ balanço da troca), sala (estandarte, cartões de reino com "livre/ocupado", bot
 partida), botão da tela de título, indicador da sala (some fora de uma sala), barra de botões com aviso de
 propostas novas e sugestão de embarque com brasão.
 
-### v0.5 — Guerra
-Esquadrões enviados contra outro jogador chegam como cerco no DF dele; resultado volta ao atacante. Conquista de territórios.
+### v0.5 — Fundação: documentação e localização PT/EN ✅
+**Documentação**: especificação original guardada (`especificacao/`), 16 módulos com requisitos, limitações
+(L-01..L-12) e pesquisas abertas (P-01..P-05), `roadmap.md` até a 1.0, `decisoes.md`, `acompanhamento.md`.
+**Localização**: `idioma.lua` com `L(chave, params)`, `M(chave, params)` (mensagem como dado) e `ler(msg)`;
+catálogos `idiomas/pt.lua` e `idiomas/en.lua` (462 chaves, parâmetros, plural, chaves aninhadas). Nenhum texto
+visível fixo nas telas. Avisos, erros e notícias viajam pela rede e ficam salvos como `{k, p}` — cada jogador lê
+no próprio idioma; notícias em texto de saves antigos continuam aparecendo. Nomes de reinos, regiões, terrenos e
+tipos traduzidos pelos catálogos; mapa e estandarte gerados um arquivo por idioma. Seletor de idioma na tela de
+título, na sala e no painel (preferência em `preferencias.json`, vale para todos os mundos; a tela reabre já
+traduzida). `ferramentas/verificar_idiomas.py` confere catálogos, chaves usadas e textos fixos.
+**Correções achadas na conferência**: botões criados sem `frame` dividiam a mesma tabela do ATTRS (posicionar um
+movia os outros); variável local `L` no mapa escondia a função de tradução; "Ações com nil" na diplomacia sem
+reino escolhido; botão "Minha capital" com largura fixa. Novo teste de fumaça abre todas as telas nos dois idiomas.
 
-### v0.6 — IA
-Reinos sem jogador (e facções como Rohan, Isengard) agindo via IA estratégica + comportamento nativo das civs do DF.
-
-### v0.7 — Conteúdo completo
-RAWs: anões, elfos, homens, hobbits, orcs; fauna, flora, materiais, armas, armaduras, construções.
-
-### v0.8 — Integração e balanceamento → v1.0 — Release pública
+### Próximas versões
+Ver `roadmap.md`.
 
 ## 4. Estrutura do repositório
 
@@ -164,5 +171,5 @@ mod/                          # pasta que vai para Dwarf Fortress/mods/
   scripts_modinstalled/       # Lua disponível sempre (lobby, criar mundo)
   arte/                       # PNGs gerados (mapa, moldura, marcadores, brasões); nome leva hash do conteúdo
 docs/
-ferramentas/                  # scripts de dev (deploy, jogador falso, gerar_arte.py)
+ferramentas/                  # scripts de dev (deploy, jogador falso, gerar_arte.py, verificar_idiomas.py)
 ```

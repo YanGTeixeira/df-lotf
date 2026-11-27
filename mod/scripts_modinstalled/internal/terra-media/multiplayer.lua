@@ -17,6 +17,11 @@ local mundo = reqscript('internal/terra-media/mundo')
 local adaptador = reqscript('internal/terra-media/df_adaptador')
 local reinos = reqscript('internal/terra-media/reinos')
 local texto = reqscript('internal/terra-media/texto')
+local idioma = reqscript('internal/terra-media/idioma')
+
+-- mensagens (chave + parâmetros); `M` neste arquivo é o estado do multiplayer
+local Msg = idioma.M
+local function R(id) return '@reino.' .. tostring(id) end
 
 ARQUIVO_JOGADOR = 'jogador.json'   -- config deste jogador (papel, endereço, token)
 ARQUIVO_SALA = 'sala.json'         -- estado da sala (só no host)
@@ -76,13 +81,14 @@ local function gerar_token()
     return table.concat(t)
 end
 
+-- msg: mensagem {k, p} (traduzida na hora de mostrar) ou texto livre (ex.: conversa)
 local function registrar(msg, cor)
     if not M then return end
-    table.insert(M.log, {texto = msg, cor = cor or COLOR_WHITE})
+    table.insert(M.log, {msg = msg, cor = cor or COLOR_WHITE})
     while #M.log > MAX_LOG do table.remove(M.log, 1) end
 end
 
--- troca ids de reino ("gondor") pelos nomes ("Gondor") em textos vindos da sala
+-- troca ids de reino ("gondor") pelos nomes ("Gondor") em textos antigos (saves anteriores à v0.5)
 function com_nomes(msg)
     msg = tostring(msg)
     for _, id in ipairs(reinos.ORDEM) do
@@ -92,9 +98,9 @@ function com_nomes(msg)
 end
 
 local function anunciar(msg, cor)
-    msg = com_nomes(msg)
+    if not idioma.eh_mensagem(msg) then msg = com_nomes(msg) end
     registrar(msg, cor)
-    adaptador.anunciar(texto.t('[Sala] ' .. msg), cor)
+    adaptador.anunciar(texto.t(idioma.L('sala.prefixo_anuncio') .. idioma.ler(msg)), cor)
 end
 
 local function salvar_config()
@@ -111,7 +117,7 @@ local function config_sala()
         mundo_id = adaptador.id_mundo(), versao_mod = P.VERSAO_MOD, segredo_host = M.config.segredo,
         reinos_validos = reinos.ORDEM, gerar_token = gerar_token,
         manifesto = function(pasta)
-            if not mundo.nome_seguro(pasta) then return nil, 'Nome de pasta invalido.' end
+            if not mundo.nome_seguro(pasta) then return nil, Msg('erro.nome_pasta') end
             return mundo.manifesto(fs, base, pasta)
         end,
         ler_parte = function(m, indice, offset) return mundo.ler_parte(fs, base, m, indice, offset) end,
@@ -172,7 +178,7 @@ end
 
 local function iniciar_servidor(porta)
     local ok, srv = pcall(rede.Servidor, {porta = porta})
-    if not ok then return false, 'Nao foi possivel abrir a porta ' .. porta .. ': ' .. tostring(srv) end
+    if not ok then return false, Msg('erro.abrir_porta', {porta = porta, erro = tostring(srv)}) end
     M.servidor = srv
     M.S = sala.restaurar(adaptador.ler_json(caminho(ARQUIVO_SALA)), config_sala())
     return true
@@ -213,15 +219,14 @@ local function aplicar_sincronia(sinc)
     local motivo = sinc.bloqueado and sinc.motivo or nil
     if motivo ~= M.bloqueado_anunciado then
         if motivo == 'adiantado' then
-            anunciar(('Voce esta %s dias a frente de %s. Aguarde.'):format(tostring(sinc.janela_dias or '?'),
-                tostring(sinc.esperando or 'outro reino')), COLOR_YELLOW)
+            anunciar(Msg('sinc.aviso_adiantado', {n = sinc.janela_dias or '?',
+                quem = sinc.esperando or '@geral.outro_reino'}), COLOR_YELLOW)
         elseif motivo == 'aguardando_jogadores' then
-            anunciar('Jogadores insuficientes conectados. O jogo fica pausado.', COLOR_YELLOW)
+            anunciar(Msg('sinc.aviso_jogadores'), COLOR_YELLOW)
         elseif motivo == 'aguardando_embarque' then
-            anunciar(('Aguardando %s entrar na fortaleza.'):format(tostring(sinc.esperando or 'um jogador')),
-                COLOR_YELLOW)
+            anunciar(Msg('sinc.aviso_embarque', {quem = sinc.esperando or '@geral.um_jogador'}), COLOR_YELLOW)
         elseif motivo == nil and M.bloqueado_anunciado then
-            anunciar('Tempo liberado. Pode despausar o jogo.', COLOR_LIGHTGREEN)
+            anunciar(Msg('sinc.aviso_liberado'), COLOR_LIGHTGREEN)
         end
         M.bloqueado_anunciado = motivo
     end
@@ -249,7 +254,7 @@ end
 local function iniciar_download(m)
     if not mundo.manifesto_valido(m) then
         informar_mundo('erro')
-        anunciar('O host enviou um mundo invalido.', COLOR_LIGHTRED)
+        anunciar(Msg('mundo.invalido_host'), COLOR_LIGHTRED)
         return
     end
     local fs, base = adaptador.sistema_arquivos(), adaptador.pasta_saves()
@@ -257,13 +262,12 @@ local function iniciar_download(m)
     if ja_tem then
         M.mundo_local = pasta
         informar_mundo('ok', 1)
-        registrar('Voce ja tem o mundo da sala (save/' .. pasta .. ').', COLOR_LIGHTGREEN)
+        registrar(Msg('mundo.ja_tem', {pasta = pasta}), COLOR_LIGHTGREEN)
         return
     end
     M.dl = mundo.novo_download(fs, base, m, pasta)
     informar_mundo('baixando', 0)
-    anunciar(('Baixando o mundo da sala (%s MB) para save/%s...'):format(
-        texto.numero(math.ceil(m.total / 1048576)), pasta), COLOR_LIGHTCYAN)
+    anunciar(Msg('mundo.baixando', {mb = math.ceil(m.total / 1048576), pasta = pasta}), COLOR_LIGHTCYAN)
 end
 
 local function download_passo(agora)
@@ -285,15 +289,14 @@ local function receber_blob(bytes)
     if not (d and dl) then return end
     local fim = mundo.receber_parte(dl, d, bytes)
     if dl.erro then
-        anunciar('Erro no download do mundo: ' .. dl.erro, COLOR_LIGHTRED)
+        anunciar(Msg('mundo.erro_download', {erro = dl.erro}), COLOR_LIGHTRED)
         informar_mundo('erro')
         M.dl, M.mundo_versao = nil, nil    -- tenta de novo na próxima atualização da sala
     elseif fim then
         M.mundo_local, M.dl = dl.pasta, nil
         informar_mundo('ok', 1)
         -- o DF só lê a lista de mundos ao abrir: é preciso reiniciar (a sala reconecta sozinha)
-        anunciar('Mundo baixado em save/' .. dl.pasta .. '. Reinicie o Dwarf Fortress para ele aparecer em '
-            .. '"Iniciar jogo em mundo existente" (a sala reconecta sozinha).', COLOR_LIGHTGREEN)
+        anunciar(Msg('mundo.baixado', {pasta = dl.pasta}), COLOR_LIGHTGREEN)
     end
 end
 
@@ -309,10 +312,10 @@ local function aplicar_evento(ev, registro)
     if not ja then
         local n = adaptador.criar_itens(ev.itens or {})
         if ev.tipo == 'caravana' then
-            anunciar(('Chegou a caravana de %s: %d itens no deposito.'):format(ev.de, n), COLOR_LIGHTGREEN)
+            anunciar(Msg('evento.caravana', {de = R(ev.de), n = n}), COLOR_LIGHTGREEN)
         elseif ev.tipo == 'devolucao' then
-            anunciar(('Mercadorias devolvidas (%s): %d itens no deposito.'):format(tostring(ev.motivo or '-'), n),
-                COLOR_YELLOW)
+            local motivo = tostring(ev.motivo or 'desconhecido'):gsub(' ', '_')   -- saves antigos usavam espaços
+            anunciar(Msg('evento.devolucao', {motivo = '@devolucao.' .. motivo, n = n}), COLOR_YELLOW)
         end
         table.insert(registro.ids, ev.id)
         while #registro.ids > MAX_EVENTOS_LEMBRADOS do table.remove(registro.ids, 1) end
@@ -376,11 +379,11 @@ function TRATAR.eventos(d)
     for _, ev in ipairs(d.lista or {}) do aplicar_evento(ev, registro) end
 end
 function TRATAR.mercado(d) M.mercados[d.reino] = d.grupos or {} end
-function TRATAR.aviso(d) anunciar(tostring(d.texto), COLOR_LIGHTCYAN) end
+function TRATAR.aviso(d) anunciar(d.msg or tostring(d.texto), COLOR_LIGHTCYAN) end
 function TRATAR.conversa(d) registrar(('%s: %s'):format(tostring(d.de), tostring(d.texto)), COLOR_WHITE) end
 function TRATAR.erro(d)
-    M.ultimo_erro = tostring(d.mensagem)
-    anunciar('Erro: ' .. M.ultimo_erro, COLOR_LIGHTRED)
+    M.ultimo_erro = idioma.eh_mensagem(d.mensagem) and d.mensagem or tostring(d.mensagem)
+    anunciar(Msg('geral.erro', {erro = M.ultimo_erro}), COLOR_LIGHTRED)
     if d.codigo == 'mundo_mudou' then
         M.dl, M.mundo_versao = nil, nil
     end
@@ -400,18 +403,18 @@ local function tentar_conectar(agora)
     local con, err = rede.conectar(endereco, M.config.porta)
     if not con then
         M.falhas = (M.falhas or 0) + 1
-        M.ultimo_erro = 'Falha ao conectar em ' .. endereco .. ':' .. M.config.porta .. ' (' .. tostring(err) .. ')'
+        M.ultimo_erro = Msg('rede.falha_conectar', {endereco = endereco, porta = M.config.porta, erro = tostring(err)})
         registrar(M.ultimo_erro, COLOR_LIGHTRED)
         if M.falhas >= MAX_FALHAS_AUTO then
             M.config.auto = false
-            anunciar('Host inalcancavel. Use "Reconectar" na tela da sala quando ele voltar.', COLOR_LIGHTRED)
+            anunciar(Msg('rede.host_inalcancavel'), COLOR_LIGHTRED)
         end
         return
     end
     M.falhas = 0
     M.con, M.conectado, M.ultima_msg, M.seq = con, true, agora, 0
     M.dl, M.parte_pendente = nil, nil
-    registrar('Conectado a ' .. endereco .. ':' .. M.config.porta, COLOR_LIGHTGREEN)
+    registrar(Msg('rede.conectado', {endereco = endereco, porta = M.config.porta}), COLOR_LIGHTGREEN)
     enviar_ola()
 end
 
@@ -427,14 +430,14 @@ local function cliente_passo(agora)
             end
         end
         if agora - M.ultima_msg > P.TIMEOUT_SEGUNDOS then
-            registrar('Servidor sem resposta.', COLOR_LIGHTRED)
+            registrar(Msg('rede.sem_resposta'), COLOR_LIGHTRED)
             M.con:fechar()
         end
     end
     if M.con and not M.con.viva then
         M.con, M.conectado = nil, false
         M.dl, M.parte_pendente, M.mundo_versao = nil, nil, nil
-        anunciar('Conexao com a sala perdida.', COLOR_LIGHTRED)
+        anunciar(Msg('rede.conexao_perdida'), COLOR_LIGHTRED)
         -- sem conexão com a sala não há sincronia: fica bloqueado
         aplicar_sincronia({bloqueado = true, motivo = 'desconectado'})
     end
@@ -480,7 +483,7 @@ local function passo(minha_geracao)
     end)
     if not ok then
         dfhack.printerr('terra-media multiplayer: ' .. tostring(err))
-        registrar('Erro interno: ' .. tostring(err), COLOR_LIGHTRED)
+        registrar(Msg('geral.erro_interno', {erro = tostring(err)}), COLOR_LIGHTRED)
     end
     dfhack.timeout(1, 'frames', function() passo(minha_geracao) end)
 end
@@ -536,7 +539,7 @@ local function ja_em_sala()
 end
 
 function criar_sala(porta, nome)
-    if ja_em_sala() then return false, 'Voce ja esta em uma sala. Saia primeiro.' end
+    if ja_em_sala() then return false, Msg('erro.ja_em_sala') end
     definir_M(novo_estado())
     M.config = {papel = 'host', porta = porta or P.PORTA_PADRAO, nome = nome, segredo = gerar_token(), auto = true}
     M.papel = 'host'
@@ -549,7 +552,7 @@ function criar_sala(porta, nome)
 end
 
 function entrar(endereco, porta, nome)
-    if ja_em_sala() then return false, 'Voce ja esta em uma sala. Saia primeiro.' end
+    if ja_em_sala() then return false, Msg('erro.ja_em_sala') end
     definir_M(novo_estado())
     M.config = {papel = 'cliente', endereco = endereco, porta = porta or P.PORTA_PADRAO, nome = nome, auto = true}
     M.papel = 'cliente'
@@ -630,7 +633,7 @@ function estado()
         papel = M.papel, conectado = M.con ~= nil and M.con.viva, config = M.config,
         meu_id = M.meu_id, eu = eu, sala = M.snapshot, sincronia = M.sincronia,
         log = M.log, erro = M.ultimo_erro,
-        -- só para o host: nil = pode iniciar; texto = motivo de não poder
+        -- só para o host: nil = pode iniciar; mensagem = motivo de não poder (erro também é mensagem)
         motivo_nao_iniciar = M.S and sala.motivo_nao_iniciar(M.S) or nil,
         download = M.dl and {pasta = M.dl.pasta, progresso = mundo.progresso(M.dl)} or nil,
         mundo_local = M.mundo_local,

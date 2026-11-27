@@ -10,38 +10,38 @@ CUSTO_TERRENO = {
 }
 DIAS_POR_UNIDADE = 0.35   -- 1 unidade do quadro de referência ~ 0,35 dia de marcha em planície
 
-NOMES_TERRENO = {
-    planicie = 'Planície', colinas = 'Colinas', floresta = 'Floresta', montanha = 'Montanha',
-    pantano = 'Pântano', deserto = 'Deserto', cinzas = 'Terra de cinzas',
-}
+local idioma = reqscript('internal/terra-media/idioma')
+
+-- nomes no idioma atual (chaves terreno.<id>)
+NOMES_TERRENO = setmetatable({}, {__index = function(_, k) return idioma.L('terreno.' .. k) end})
 
 REGIOES = {
-    {id = 'condado', nome = 'Condado', x = 14, y = 34, terreno = 'planicie'},
-    {id = 'bri', nome = 'Bri', x = 24, y = 35, terreno = 'planicie'},
-    {id = 'valfenda', nome = 'Valfenda', x = 37, y = 33, terreno = 'colinas'},
-    {id = 'montanhas_sombrias', nome = 'Montanhas Sombrias', x = 44, y = 38, terreno = 'montanha'},
-    {id = 'moria', nome = 'Moria', x = 43, y = 49, terreno = 'montanha'},
-    {id = 'isengard', nome = 'Isengard', x = 40, y = 61, terreno = 'colinas'},
-    {id = 'lothlorien', nome = 'Lothlórien', x = 50, y = 51, terreno = 'floresta'},
-    {id = 'fangorn', nome = 'Fangorn', x = 46, y = 59, terreno = 'floresta'},
-    {id = 'rohan', nome = 'Rohan', x = 48, y = 67, terreno = 'planicie'},
-    {id = 'vales_anduin', nome = 'Vales do Anduin', x = 54, y = 40, terreno = 'planicie'},
-    {id = 'floresta_trevas', nome = 'Floresta das Trevas', x = 62, y = 34, terreno = 'floresta'},
-    {id = 'dol_guldur', nome = 'Dol Guldur', x = 58, y = 47, terreno = 'floresta'},
-    {id = 'valle', nome = 'Valle', x = 69, y = 27, terreno = 'planicie'},
-    {id = 'erebor', nome = 'Erebor', x = 72, y = 23, terreno = 'montanha'},
-    {id = 'colinas_ferro', nome = 'Colinas de Ferro', x = 84, y = 23, terreno = 'montanha'},
-    {id = 'emyn_muil', nome = 'Emyn Muil', x = 60, y = 61, terreno = 'colinas'},
-    {id = 'pantanos_mortos', nome = 'Pântanos Mortos', x = 65, y = 64, terreno = 'pantano'},
-    {id = 'minas_tirith', nome = 'Minas Tirith', x = 57, y = 78, terreno = 'planicie'},
-    {id = 'osgiliath', nome = 'Osgiliath', x = 61, y = 77, terreno = 'planicie'},
-    {id = 'ithilien', nome = 'Ithilien', x = 64, y = 73, terreno = 'floresta'},
-    {id = 'dol_amroth', nome = 'Dol Amroth', x = 45, y = 85, terreno = 'planicie'},
-    {id = 'minas_morgul', nome = 'Minas Morgul', x = 67, y = 78, terreno = 'montanha'},
-    {id = 'morannon', nome = 'Morannon', x = 70, y = 66, terreno = 'montanha'},
-    {id = 'gorgoroth', nome = 'Gorgoroth', x = 77, y = 75, terreno = 'cinzas'},
-    {id = 'harad', nome = 'Harad', x = 70, y = 94, terreno = 'deserto'},
-    {id = 'rhun', nome = 'Rhûn', x = 90, y = 50, terreno = 'planicie'},
+    {id = 'condado', x = 14, y = 34, terreno = 'planicie'},
+    {id = 'bri', x = 24, y = 35, terreno = 'planicie'},
+    {id = 'valfenda', x = 37, y = 33, terreno = 'colinas'},
+    {id = 'montanhas_sombrias', x = 44, y = 38, terreno = 'montanha'},
+    {id = 'moria', x = 43, y = 49, terreno = 'montanha'},
+    {id = 'isengard', x = 40, y = 61, terreno = 'colinas'},
+    {id = 'lothlorien', x = 50, y = 51, terreno = 'floresta'},
+    {id = 'fangorn', x = 46, y = 59, terreno = 'floresta'},
+    {id = 'rohan', x = 48, y = 67, terreno = 'planicie'},
+    {id = 'vales_anduin', x = 54, y = 40, terreno = 'planicie'},
+    {id = 'floresta_trevas', x = 62, y = 34, terreno = 'floresta'},
+    {id = 'dol_guldur', x = 58, y = 47, terreno = 'floresta'},
+    {id = 'valle', x = 69, y = 27, terreno = 'planicie'},
+    {id = 'erebor', x = 72, y = 23, terreno = 'montanha'},
+    {id = 'colinas_ferro', x = 84, y = 23, terreno = 'montanha'},
+    {id = 'emyn_muil', x = 60, y = 61, terreno = 'colinas'},
+    {id = 'pantanos_mortos', x = 65, y = 64, terreno = 'pantano'},
+    {id = 'minas_tirith', x = 57, y = 78, terreno = 'planicie'},
+    {id = 'osgiliath', x = 61, y = 77, terreno = 'planicie'},
+    {id = 'ithilien', x = 64, y = 73, terreno = 'floresta'},
+    {id = 'dol_amroth', x = 45, y = 85, terreno = 'planicie'},
+    {id = 'minas_morgul', x = 67, y = 78, terreno = 'montanha'},
+    {id = 'morannon', x = 70, y = 66, terreno = 'montanha'},
+    {id = 'gorgoroth', x = 77, y = 75, terreno = 'cinzas'},
+    {id = 'harad', x = 70, y = 94, terreno = 'deserto'},
+    {id = 'rhun', x = 90, y = 50, terreno = 'planicie'},
 }
 
 -- fronteiras (pares de regiões vizinhas)
@@ -70,8 +70,13 @@ TERRITORIOS_INICIAIS = {
 }
 
 -- índices auxiliares ----------------------------------------------------------
+-- r.nome vem da localização (chave regiao.<id>)
+local META_REGIAO = {__index = function(r, k) if k == 'nome' then return idioma.L('regiao.' .. r.id) end end}
 POR_ID = {}
-for _, r in ipairs(REGIOES) do POR_ID[r.id] = r end
+for _, r in ipairs(REGIOES) do
+    setmetatable(r, META_REGIAO)
+    POR_ID[r.id] = r
+end
 VIZINHOS = {}
 for _, r in ipairs(REGIOES) do VIZINHOS[r.id] = {} end
 for _, f in ipairs(FRONTEIRAS) do

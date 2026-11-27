@@ -16,8 +16,10 @@ local mapa = reqscript('internal/terra-media/mapa')
 local arte = reqscript('internal/terra-media/mapa_arte')
 local tema = reqscript('internal/terra-media/tema')
 local adaptador = reqscript('internal/terra-media/df_adaptador')
+local idioma = reqscript('internal/terra-media/idioma')
 
 local t, num = texto.t, texto.numero
+local L = idioma.L
 local dscreen = dfhack.screen
 
 local LARGURA_LATERAL = 40
@@ -56,7 +58,7 @@ end
 
 local function nome_reino(id)
     local r = id and reinos.obter(id)
-    return r and r.nome or 'Neutra'
+    return r and r.nome or L('mapa.neutra')
 end
 
 local CAPITAIS = {}
@@ -196,7 +198,7 @@ function Desenho:onRenderBody(dc)
     if not tema.graficos() then return self:desenhar_texto(dc) end
     local tm = arte.TAMANHOS[self.tamanho]
     local rec = tema.recorte(dc)
-    if not tema.pintar_bloco(tm.arquivo, self.w, 0, 0, dc.x1, dc.y1, self.w, self.h, rec) then
+    if not tema.pintar_bloco(tema.arquivo_do_idioma(tm), self.w, 0, 0, dc.x1, dc.y1, self.w, self.h, rec) then
         return self:desenhar_texto(dc)
     end
     local sel = self.selecionada and self.selecionada()
@@ -291,7 +293,7 @@ JanelaMapa = defclass(JanelaMapa, tema.Janela)
 JanelaMapa.ATTRS{resizable = false}
 
 function JanelaMapa:init()
-    self.frame_title = t('Mapa da Terra-média')
+    self.frame_title = t(L('mapa.titulo'))
     self.territorios = territorios_atuais()
     self.reino = meu_reino()
     local sw, sh = dscreen.getWindowSize()
@@ -308,8 +310,8 @@ function JanelaMapa:init()
     end
     table.sort(itens, function(a, b) return a.search_key < b.search_key end)
 
-    local L = tm.w + 1
-    local function lateral(v) v.frame.l = L; v.frame.w = LARGURA_LATERAL; return v end
+    local X0 = tm.w + 1
+    local function lateral(v) v.frame.l = X0; v.frame.w = LARGURA_LATERAL; return v end
     self:addviews{
         Desenho{
             view_id = 'desenho',
@@ -322,24 +324,24 @@ function JanelaMapa:init()
         },
         widgets.Label{view_id = 'status', frame = {t = tm.h, l = 0, w = tm.w, h = 1}, auto_height = false, text = ''},
         lateral(tema.Brasao{frame = {t = 0}, reino = function() return self.reino end}),
-        widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = L + 7, w = LARGURA_LATERAL - 7, h = 4},
+        widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = X0 + 7, w = LARGURA_LATERAL - 7, h = 4},
                       auto_height = false, text = self:texto_cabecalho()},
-        lateral(tema.Secao{frame = {t = 5}, texto = 'Região'}),
+        lateral(tema.Secao{frame = {t = 5}, texto = L('mapa.regiao')}),
         lateral(widgets.Label{view_id = 'detalhe', frame = {t = 6, h = 11}, auto_height = false, text = ''}),
-        lateral(tema.Secao{frame = {t = 18}, texto = 'Caravanas a caminho'}),
+        lateral(tema.Secao{frame = {t = 18}, texto = L('geral.caravanas_caminho')}),
         lateral(widgets.Label{view_id = 'caravanas', frame = {t = 19, h = 4}, auto_height = false, text = ''}),
-        lateral(tema.Secao{frame = {t = 24}, texto = 'Legenda'}),
+        lateral(tema.Secao{frame = {t = 24}, texto = L('mapa.legenda')}),
         lateral(widgets.Label{frame = {t = 25, h = 3}, auto_height = false, text = self:texto_legenda()}),
-        lateral(tema.Secao{frame = {t = 29}, texto = 'Regiões (digite para buscar)'}),
+        lateral(tema.Secao{frame = {t = 29}, texto = L('mapa.regioes_busca')}),
         lateral(widgets.FilteredList{
             view_id = 'lista',
             frame = {t = 30, b = 2},
             choices = itens,
             on_select = function(_, c) if c then self:selecionar(c.id, true) end end,
         }),
-        tema.Botao{frame = {b = 0, l = L, w = 20, h = 1}, key = 'CUSTOM_C', label = 'Minha capital',
+        tema.Botao{frame = {b = 0, l = X0, h = 1}, key = 'CUSTOM_C', label = L('mapa.minha_capital'),
             enabled = function() return mapa.capital(self.reino) ~= nil end,
-            motivo = function() return 'Escolha um reino primeiro (botão Reino).' end,
+            motivo = function() return L('mapa.sem_reino_motivo') end,
             on_activate = function() self:selecionar(mapa.capital(self.reino)) end},
     }
     self:selecionar(inicial)
@@ -348,13 +350,13 @@ end
 
 function JanelaMapa:texto_cabecalho()
     if not self.reino then
-        return tema.tokens({{'Sem reino escolhido', tema.COR.aviso}, NEWLINE, {'Use o botão Reino.', tema.COR.suave}})
+        return tema.tokens({{L('mapa.sem_reino'), tema.COR.aviso}, NEWLINE, {L('mapa.use_reino'), tema.COR.suave}})
     end
     local r = reinos.obter(self.reino)
     local n = 0
     for _, d in pairs(self.territorios) do if d == self.reino then n = n + 1 end end
     return tema.tokens({{r.nome, tema.cor_reino(self.reino)}, NEWLINE, {r.titulo, tema.COR.suave}, NEWLINE,
-                        {('%d regiões'):format(n), tema.COR.texto}})
+                        {L('mapa.n_regioes', {n = n}), tema.COR.texto}})
 end
 
 function JanelaMapa:texto_legenda()
@@ -365,7 +367,7 @@ function JanelaMapa:texto_legenda()
         if i == 2 then tk[#tk + 1] = NEWLINE end
     end
     tk[#tk + 1] = NEWLINE
-    tk[#tk + 1] = {text = t('Escudo: capital   ponto vermelho: rota'), pen = COLOR_DARKGREY}
+    tk[#tk + 1] = {text = t(L('mapa.legenda_texto')), pen = COLOR_DARKGREY}
     return tk
 end
 
@@ -376,7 +378,7 @@ function JanelaMapa:passar(id)
     local dono = self.territorios[id]
     self.subviews.status:setText(tema.tokens({{r.nome, tema.COR.titulo}, '  ',
         {mapa.NOMES_TERRENO[r.terreno] or r.terreno, tema.COR.suave}, '  ',
-        {nome_reino(dono), tema.cor_reino(dono)}, '   ', {'(clique para detalhes)', tema.COR.apagado}}))
+        {nome_reino(dono), tema.cor_reino(dono)}, '   ', {L('mapa.clique'), tema.COR.apagado}}))
 end
 
 -- quebra uma lista de nomes em linhas que cabem na lateral
@@ -410,27 +412,27 @@ function JanelaMapa:selecionar(id, da_lista)
     local tk = {
         {text = t(r.nome), pen = COLOR_YELLOW}, NEWLINE,
         {text = t(mapa.NOMES_TERRENO[r.terreno] or r.terreno), pen = COLOR_GREY},
-        {text = t((' (marcha x%.1f)'):format(mapa.CUSTO_TERRENO[r.terreno] or 1)), pen = COLOR_DARKGREY}, NEWLINE,
-        {text = t('Dono: '), pen = COLOR_GREY}, {text = t(nome_reino(dono)), pen = tema.cor_reino(dono)},
+        {text = t(' ' .. L('mapa.custo_marcha', {x = ('%.1f'):format(mapa.CUSTO_TERRENO[r.terreno] or 1)})), pen = COLOR_DARKGREY}, NEWLINE,
+        {text = t(L('mapa.dono') .. ' '), pen = COLOR_GREY}, {text = t(nome_reino(dono)), pen = tema.cor_reino(dono)},
     }
-    if CAPITAIS[id] then tk[#tk + 1] = {text = t(' (capital)'), pen = COLOR_GREY} end
+    if CAPITAIS[id] then tk[#tk + 1] = {text = t(' ' .. L('mapa.capital')), pen = COLOR_GREY} end
     tk[#tk + 1] = NEWLINE
     local viz = {}
     for _, v in ipairs(mapa.VIZINHOS[id]) do viz[#viz + 1] = mapa.regiao(v).nome end
-    quebrar(tk, 'Fronteiras: ', viz, ', ', COLOR_WHITE)
+    quebrar(tk, L('mapa.fronteiras') .. ' ', viz, ', ', COLOR_WHITE)
     local capital = mapa.capital(self.reino)
     if capital and capital ~= id then
         local dias, caminho = mapa.rota(capital, id)
-        tk[#tk + 1] = {text = t('Marcha da sua capital: '), pen = COLOR_GREY}
-        tk[#tk + 1] = {text = t(num(math.ceil(dias or 0)) .. ' dias'), pen = COLOR_LIGHTCYAN}
+        tk[#tk + 1] = {text = t(L('mapa.marcha_capital') .. ' '), pen = COLOR_GREY}
+        tk[#tk + 1] = {text = t(L('geral.dias', {n = math.ceil(dias or 0)})), pen = COLOR_LIGHTCYAN}
         tk[#tk + 1] = NEWLINE
         local nomes = {}
         for _, c in ipairs(caminho or {}) do nomes[#nomes + 1] = mapa.regiao(c).nome end
-        if #nomes > 1 then quebrar(tk, 'Rota: ', nomes, ' > ', COLOR_WHITE) end
+        if #nomes > 1 then quebrar(tk, L('mapa.rota') .. ' ', nomes, ' > ', COLOR_WHITE) end
     elseif capital then
-        tk[#tk + 1] = {text = t('Sua capital.'), pen = COLOR_LIGHTCYAN}
+        tk[#tk + 1] = {text = t(L('mapa.sua_capital')), pen = COLOR_LIGHTCYAN}
     else
-        tk[#tk + 1] = {text = t('Escolha um reino para ver as marchas.'), pen = COLOR_GREY}
+        tk[#tk + 1] = {text = t(L('mapa.escolha_reino_marchas')), pen = COLOR_GREY}
     end
     self.subviews.detalhe:setText(tk)
     self:atualizar_caravanas()
@@ -445,10 +447,10 @@ function JanelaMapa:atualizar_caravanas()
         tk[#tk + 1] = {text = t(nome_reino(c.de)), pen = tema.cor_reino(c.de)}
         tk[#tk + 1] = {text = ' > ', pen = COLOR_GREY}
         tk[#tk + 1] = {text = t(nome_reino(c.para)), pen = tema.cor_reino(c.para)}
-        tk[#tk + 1] = {text = t(dias and ('  ~' .. dias .. ' dias') or ''), pen = COLOR_GREY}
+        tk[#tk + 1] = {text = t(dias and ('  ~' .. L('geral.dias', {n = dias})) or ''), pen = COLOR_GREY}
         tk[#tk + 1] = NEWLINE
     end
-    if #tk == 0 then tk[1] = {text = t('Nenhuma.'), pen = COLOR_DARKGREY} end
+    if #tk == 0 then tk[1] = {text = t(L('geral.nenhuma')), pen = COLOR_DARKGREY} end
     self.subviews.caravanas:setText(tk)
 end
 
@@ -476,6 +478,6 @@ end
 if dfhack_flags.module then return end
 
 if not dfhack.isMapLoaded() or not dfhack.world.isFortressMode() then
-    qerror('Carregue uma fortaleza primeiro.')
+    qerror(t(L('erro.carregue_fortaleza')))
 end
 view = view and view:raise() or MapaTela{}:show()

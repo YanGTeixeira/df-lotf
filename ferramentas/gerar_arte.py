@@ -7,6 +7,9 @@ florestas), tudo desenhado proceduralmente.
 
 Uso:  python3 ferramentas/gerar_arte.py [--fontes /mnt/c/Windows/Fonts]
 Saída: mod/arte/*.png e mod/scripts_modinstalled/internal/terra-media/mapa_arte.lua
+
+Textos desenhados (nomes das regiões, mares, título) vêm dos catálogos de idioma do mod
+(idiomas/<id>.lua): o mapa e o estandarte saem uma vez por idioma.
 """
 import argparse
 import glob
@@ -25,6 +28,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAIDA_ARTE = os.path.join(RAIZ, 'mod', 'arte')
 SAIDA_LUA = os.path.join(RAIZ, 'mod', 'scripts_modinstalled', 'internal', 'terra-media', 'mapa_arte.lua')
 MAPA_LUA = os.path.join(RAIZ, 'mod', 'scripts_modinstalled', 'internal', 'terra-media', 'mapa.lua')
+PASTA_IDIOMAS = os.path.join(RAIZ, 'mod', 'scripts_modinstalled', 'internal', 'terra-media', 'idiomas')
+IDIOMAS = ['pt', 'en']
 
 # pixels por célula do DF nas texturas (2x a célula 10x16 de uma tela 2560x1080)
 CEL_W, CEL_H = 20, 32
@@ -50,9 +55,9 @@ AREIA = (222, 190, 120)
 COSTA_OESTE = [(0, 0), (5, 0), (4, 8), (5.5, 15), (4, 22), (6, 30), (5, 38), (7, 46), (10, 53), (12, 58),
                (16, 64), (20, 69), (25, 73), (29, 76), (34, 79), (39, 82), (43, 86.5), (48, 89), (53, 90.5),
                (57, 92), (60, 94), (61.5, 97), (62, 100), (0, 100)]
-LAGOS = [  # (cx, cy, rx, ry, nome)
-    (88, 40, 6.5, 4, 'Mar de Rhûn'),
-    (84.5, 82.5, 5, 2.4, 'Mar de Núrnen'),
+LAGOS = [  # (cx, cy, rx, ry, chave do nome no catálogo)
+    (88, 40, 6.5, 4, 'arte.mar_rhun'),
+    (84.5, 82.5, 5, 2.4, 'arte.mar_nurnen'),
     (70.6, 30.2, 0.9, 1.8, None),
     (58.5, 61.2, 0.8, 1.6, None),
 ]
@@ -104,7 +109,7 @@ ROTULOS_AREA = [  # (x, y, texto, tamanho relativo)
     (22, 42, 'ERIADOR', 1.25), (77, 47, 'RHOVANION', 1.15), (85.5, 75.5, 'MORDOR', 1.25),
     (24, 12, 'FORODWAITH', 0.9), (34, 60, 'ENEDWAITH', 0.9),
 ]
-ROTULOS_MAR = [(13, 86, 'Grande Mar', 1.2), (49.5, 95, 'Baía de Belfalas', 0.8)]
+ROTULOS_MAR = [(13, 86, 'arte.grande_mar', 1.2), (49.5, 95, 'arte.baia_belfalas', 0.8)]   # chaves do catálogo
 
 # ----------------------------------------------------------------------------- utilidades
 
@@ -125,12 +130,27 @@ def salvar(img, base, **kw):
 
 
 
+CATALOGOS = {}   # idioma -> {chave: texto} (só entradas simples de uma linha)
+
+
+def ler_catalogo(idioma):
+    if idioma not in CATALOGOS:
+        texto = open(os.path.join(PASTA_IDIOMAS, idioma + '.lua'), encoding='utf-8').read()
+        CATALOGOS[idioma] = {m.group(1): m.group(2).replace("\\'", "'")
+                             for m in re.finditer(r"\['([^']+)'\]\s*=\s*'((?:[^'\\]|\\.)*)',", texto)}
+    return CATALOGOS[idioma]
+
+
+def tr(chave, idioma):
+    cat = ler_catalogo(idioma)
+    return cat.get(chave) or ler_catalogo('pt')[chave]
+
+
 def ler_regioes():
     texto = open(MAPA_LUA, encoding='utf-8').read()
     regs = []
-    for m in re.finditer(r"\{id = '(\w+)', nome = '([^']+)', x = ([\d.]+), y = ([\d.]+), terreno = '(\w+)'\}", texto):
-        regs.append(dict(id=m.group(1), nome=m.group(2), x=float(m.group(3)), y=float(m.group(4)),
-                         terreno=m.group(5)))
+    for m in re.finditer(r"\{id = '(\w+)', x = ([\d.]+), y = ([\d.]+), terreno = '(\w+)'\}", texto):
+        regs.append(dict(id=m.group(1), x=float(m.group(2)), y=float(m.group(3)), terreno=m.group(4)))
     terr = {}
     bloco = re.search(r'TERRITORIOS_INICIAIS = \{(.*?)\n\}', texto, re.S).group(1)
     for m in re.finditer(r"(\w+) = \{([^}]*)\}", bloco):
@@ -327,7 +347,7 @@ def texto_espacado(d, x, y, txt, fonte, cor, espaco, contorno=None, sw=0):
         cx += d.textlength(c, font=fonte) + espaco
 
 
-def gerar_mapa(nome, tam, regioes, fontes, semente=1937):
+def gerar_mapa(nome, tam, regioes, fontes, idioma, semente=1937):
     q = Quadro(tam, SUPER)
     rng = random.Random(semente)
     W, H = q.W, q.H
@@ -506,13 +526,13 @@ def gerar_mapa(nome, tam, regioes, fontes, semente=1937):
     for x, y, txt, k in ROTULOS_AREA:
         f = fontes.obter('normal', q.u(1.55 * k))
         texto_espacado(d, *q.px(x, y), txt, f, (110, 76, 44), q.u(0.55 * k), PERGAMINHO, max(1, int(q.esc)))
-    for x, y, txt, k in ROTULOS_MAR:
+    for x, y, chave, k in ROTULOS_MAR:
         f = fontes.obter('italico', q.u(1.7 * k))
-        texto_espacado(d, *q.px(x, y), txt, f, (60, 80, 92), q.u(0.25 * k))
-    for cx, cy, rx, ry, nome_lago in LAGOS:
-        if nome_lago:
+        texto_espacado(d, *q.px(x, y), tr(chave, idioma), f, (60, 80, 92), q.u(0.25 * k))
+    for cx, cy, rx, ry, chave_lago in LAGOS:
+        if chave_lago:
             f = fontes.obter('italico', q.u(1.05))
-            texto_espacado(d, *q.px(cx, cy), nome_lago, f, (50, 70, 84), q.u(0.05))
+            texto_espacado(d, *q.px(cx, cy), tr(chave_lago, idioma), f, (50, 70, 84), q.u(0.05))
 
     # rótulos das regiões (abaixo do marcador; evita colisões)
     ocupado = []
@@ -531,7 +551,8 @@ def gerar_mapa(nome, tam, regioes, fontes, semente=1937):
     for r in regioes:
         cx, cy = q.cel(r['x'], r['y'])
         mx_, my_ = (int(cx) + 0.5) * q.cw, (int(cy) + 0.5) * q.ch
-        tl = d.textlength(r['nome'], font=f_reg)
+        nome_r = tr('regiao.' + r['id'], idioma)
+        tl = d.textlength(nome_r, font=f_reg)
         alt = q.ch * 0.75
         opcoes = [(mx_ - tl / 2, my_ + q.ch * 0.55), (mx_ - tl / 2, my_ - q.ch * 0.55 - alt),
                   (mx_ + q.cw * 0.8, my_ - alt / 2), (mx_ - q.cw * 0.8 - tl, my_ - alt / 2),
@@ -541,7 +562,7 @@ def gerar_mapa(nome, tam, regioes, fontes, semente=1937):
             if not colide(bb):
                 break
         ocupado.append(bb)
-        d.text((ox, oy + alt / 2), r['nome'], font=f_reg, fill=TINTA, anchor='lm',
+        d.text((ox, oy + alt / 2), nome_r, font=f_reg, fill=TINTA, anchor='lm',
                stroke_width=max(3, int(q.esc * 2.5)), stroke_fill=(236, 220, 180))
 
     # rosa dos ventos e cartela do título
@@ -549,13 +570,14 @@ def gerar_mapa(nome, tam, regioes, fontes, semente=1937):
     tx, ty = q.px(15, 4.2)
     ft = fontes.obter('negrito', q.u(2.6))
     fs = fontes.obter('italico', q.u(1.5))
-    larg = max(d.textlength('Terra-média', font=ft), d.textlength('Terceira Era', font=fs)) + q.u(4)
+    titulo, subtitulo = tr('arte.titulo', idioma), tr('arte.subtitulo', idioma)
+    larg = max(d.textlength(titulo, font=ft), d.textlength(subtitulo, font=fs)) + q.u(4)
     cart = [tx - larg / 2, ty - q.u(2.6), tx + larg / 2, ty + q.u(3.0)]
     d.rounded_rectangle(cart, radius=q.u(0.8), fill=(234, 216, 172), outline=TINTA, width=max(2, int(q.esc * 1.5)))
     d.rounded_rectangle([cart[0] + q.u(0.5), cart[1] + q.u(0.5), cart[2] - q.u(0.5), cart[3] - q.u(0.5)],
                         radius=q.u(0.6), outline=TINTA_CLARA, width=max(1, int(q.esc)))
-    d.text((tx, ty - q.u(0.6)), 'Terra-média', font=ft, fill=(120, 30, 20), anchor='mm')
-    d.text((tx, ty + q.u(1.7)), 'Terceira Era', font=fs, fill=TINTA, anchor='mm')
+    d.text((tx, ty - q.u(0.6)), titulo, font=ft, fill=(120, 30, 20), anchor='mm')
+    d.text((tx, ty + q.u(1.7)), subtitulo, font=fs, fill=TINTA, anchor='mm')
 
     # moldura: filete duplo e cantoneiras
     m1, m2 = q.cw * 0.35, q.cw * 0.6
@@ -574,7 +596,7 @@ def gerar_mapa(nome, tam, regioes, fontes, semente=1937):
     final = im.resize((tam['w'] * CEL_W, tam['h'] * CEL_H), Image.LANCZOS)
     # paleta de 256 cores com pontilhado: ~40% menor e sem diferença visível no pergaminho
     final = final.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
-    salvar(final, f'mapa_{nome}', optimize=True)
+    salvar(final, f'mapa_{nome}_{idioma}', optimize=True)
 
     # máscara por célula: '.' mar, letra = região mais próxima em terra (para tingir territórios)
     terra_red = np.asarray(Image.fromarray((terra * 255).astype(np.uint8)).resize(
@@ -819,7 +841,7 @@ def gerar_brasoes():
     return [f'{r or "neutro"}' for r in ordem]
 
 
-def gerar_estandarte(fontes):
+def gerar_estandarte(fontes, idioma):
     """Faixa de título (40x3 células) usada na sala e no painel."""
     wc, hc = 40, 3
     W, H = wc * CEL_W * SUPER, hc * CEL_H * SUPER
@@ -839,8 +861,8 @@ def gerar_estandarte(fontes):
     d.line([(p * 2.2, p * 1.6), (W - p * 2.2, p * 1.6)], fill=TINTA_CLARA + (255,), width=SUPER)
     d.line([(p * 2.2, H - p * 1.6), (W - p * 2.2, H - p * 1.6)], fill=TINTA_CLARA + (255,), width=SUPER)
     f = fontes.obter('negrito', H * 0.38)
-    texto_espacado(d, W / 2, H / 2, 'Terra-média: Reinos', f, (120, 30, 20, 255), H * 0.03)
-    salvar(im.resize((wc * CEL_W, hc * CEL_H), Image.LANCZOS), 'estandarte')
+    texto_espacado(d, W / 2, H / 2, tr('mod.nome', idioma), f, (120, 30, 20, 255), H * 0.03)
+    salvar(im.resize((wc * CEL_W, hc * CEL_H), Image.LANCZOS), f'estandarte_{idioma}')
     return wc, hc
 
 
@@ -854,8 +876,9 @@ def escrever_lua(regioes, mascaras, marcadores, brasoes, estandarte):
               f'CELULA_PX = {{w = {CEL_W}, h = {CEL_H}}}',
               'TAMANHOS = {']
     for nome, t in TAMANHOS.items():
+        arqs = ', '.join(f"{i} = '{ARQUIVOS[f'mapa_{nome}_{i}']}'" for i in IDIOMAS)
         linhas.append(f"    {nome} = {{w = {t['w']}, h = {t['h']}, mx = {t['mx']}, my = {t['my']}, "
-                      f"arquivo = '{ARQUIVOS['mapa_' + nome]}'}},")
+                      f"arquivos = {{{arqs}}}}},")
     linhas.append('}')
     linhas.append('-- ordem das letras da máscara (A = primeira região)')
     linhas.append('ORDEM_REGIOES = {' + ', '.join(f"'{r['id']}'" for r in regioes) + '}')
@@ -871,7 +894,8 @@ def escrever_lua(regioes, mascaras, marcadores, brasoes, estandarte):
     linhas.append('BRASOES = {' + ', '.join(f"'{b}'" for b in brasoes) + '}')
     linhas.append(f"ARQUIVO_BRASOES = '{ARQUIVOS['brasoes']}'")
     linhas.append('BRASAO_CELULAS = {w = 6, h = 4}')
-    linhas.append(f"ESTANDARTE = {{arquivo = '{ARQUIVOS['estandarte']}', w = {estandarte[0]}, h = {estandarte[1]}}}")
+    arqs = ', '.join(f"{i} = '{ARQUIVOS[f'estandarte_{i}']}'" for i in IDIOMAS)
+    linhas.append(f"ESTANDARTE = {{arquivos = {{{arqs}}}, w = {estandarte[0]}, h = {estandarte[1]}}}")
     linhas.append(f"ARQUIVO_MOLDURA = '{ARQUIVOS['moldura']}'")
     linhas += [
         '',
@@ -912,12 +936,14 @@ def main():
     regioes, _ = ler_regioes()
     mascaras = {}
     for nome, t in TAMANHOS.items():
-        mascaras[nome] = gerar_mapa(nome, t, regioes, fontes)
-        print('mapa', nome, 'ok')
+        for idioma in IDIOMAS:
+            mascaras[nome] = gerar_mapa(nome, t, regioes, fontes, idioma)   # a máscara não depende do idioma
+            print('mapa', nome, idioma, 'ok')
     gerar_moldura()
     marcadores = gerar_marcadores()
     brasoes = gerar_brasoes()
-    est = gerar_estandarte(fontes)
+    for idioma in IDIOMAS:
+        est = gerar_estandarte(fontes, idioma)
     escrever_lua(regioes, mascaras, marcadores, brasoes, est)
     print('arte gerada em', SAIDA_ARTE)
 

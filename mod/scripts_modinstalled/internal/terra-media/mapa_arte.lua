@@ -4,8 +4,8 @@
 
 CELULA_PX = {w = 20, h = 32}
 TAMANHOS = {
-    grande = {w = 96, h = 54, mx = 3, my = 2, arquivo = 'mapa_grande-3e193025.png'},
-    pequeno = {w = 64, h = 36, mx = 2, my = 1, arquivo = 'mapa_pequeno-5582a0c9.png'},
+    grande = {w = 96, h = 54, mx = 3, my = 2, arquivos = {pt = 'mapa_grande_pt-3e193025.png', en = 'mapa_grande_en-12bf9040.png'}},
+    pequeno = {w = 64, h = 36, mx = 2, my = 1, arquivos = {pt = 'mapa_pequeno_pt-5582a0c9.png', en = 'mapa_pequeno_en-5ebf376d.png'}},
 }
 -- ordem das letras da máscara (A = primeira região)
 ORDEM_REGIOES = {'condado', 'bri', 'valfenda', 'montanhas_sombrias', 'moria', 'isengard', 'lothlorien', 'fangorn', 'rohan', 'vales_anduin', 'floresta_trevas', 'dol_guldur', 'valle', 'erebor', 'colinas_ferro', 'emyn_muil', 'pantanos_mortos', 'minas_tirith', 'osgiliath', 'ithilien', 'dol_amroth', 'minas_morgul', 'morannon', 'gorgoroth', 'harad', 'rhun'}
@@ -110,7 +110,7 @@ ARQUIVO_MARCADORES = 'marcadores-a91ffcc7.png'
 BRASOES = {'erebor', 'gondor', 'lothlorien', 'mordor', 'neutro'}
 ARQUIVO_BRASOES = 'brasoes-e4e66b64.png'
 BRASAO_CELULAS = {w = 6, h = 4}
-ESTANDARTE = {arquivo = 'estandarte-1d4b31be.png', w = 40, h = 3}
+ESTANDARTE = {arquivos = {pt = 'estandarte_pt-1d4b31be.png', en = 'estandarte_en-b49ffc13.png'}, w = 40, h = 3}
 ARQUIVO_MOLDURA = 'moldura-4e393ddc.png'
 
 -- célula (0-based, dentro do desenho) de uma coordenada do quadro 0..100

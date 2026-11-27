@@ -6,8 +6,10 @@ local gui = require('gui')
 local widgets = require('gui.widgets')
 local arte = reqscript('internal/terra-media/mapa_arte')
 local texto = reqscript('internal/terra-media/texto')
+local idioma = reqscript('internal/terra-media/idioma')
 
 local t = texto.t
+local L = idioma.L
 local dscreen = dfhack.screen
 
 -- texturas carregadas sobrevivem a recarregar o script (o env é recriado, package.loaded não)
@@ -33,6 +35,12 @@ function cor_reino(id) return COR_REINO[id] or COR_NEUTRA end
 -------------------------------------------------------------------------------
 -- Texturas
 -------------------------------------------------------------------------------
+
+-- arte com texto desenhado (mapa, estandarte) tem um arquivo por idioma: {arquivos = {pt=, en=}}
+function arquivo_do_idioma(def)
+    local a = def.arquivos
+    return a and (a[idioma.atual()] or a[idioma.PADRAO]) or def.arquivo
+end
 
 function graficos()
     return dfhack.screen.inGraphicsMode()
@@ -173,7 +181,9 @@ Botao.ATTRS{
 }
 
 function Botao:init()
-    self.frame = self.frame or {}
+    -- cópia própria: o padrão do ATTRS é UMA tabela compartilhada por todas as instâncias
+    -- (sem isso, posicionar um botão move todos os outros criados sem frame)
+    self.frame = copyall(self.frame or {})
     if not self.frame.h and not (self.frame.t and self.frame.b) then self.frame.h = 1 end
     self.largura_tecla = 0
     if self.key then
@@ -212,7 +222,7 @@ end
 function Botao:onInput(keys)
     if keys._MOUSE_L and self:getMousePos() and not self:habilitado() and self.motivo then
         local m = self.motivo()
-        if m then mensagem('Indisponível', m, COLOR_YELLOW) end
+        if m then mensagem(L('geral.indisponivel'), idioma.ler(m), COLOR_YELLOW) end
         return true
     end
     return Botao.super.onInput(self, keys)
@@ -273,7 +283,7 @@ end
 Estandarte = defclass(Estandarte, Imagem)
 
 function Estandarte:init()
-    self.arquivo = arte.ESTANDARTE.arquivo
+    self.arquivo = arquivo_do_idioma(arte.ESTANDARTE)
     self.largura, self.altura, self.colunas = arte.ESTANDARTE.w, arte.ESTANDARTE.h, arte.ESTANDARTE.w
     self.frame = self.frame or {}
     self.frame.w, self.frame.h = self.largura, self.altura
@@ -281,7 +291,8 @@ end
 
 function Estandarte:onRenderBody(dc)
     if graficos() then return Estandarte.super.onRenderBody(self, dc) end
-    dc:seek(math.max(0, (self.largura - 19) // 2), 1):string(t('Terra-média: Reinos'), COLOR_YELLOW)
+    local nome = t(L('mod.nome'))
+    dc:seek(math.max(0, (self.largura - #nome) // 2), 1):string(nome, COLOR_YELLOW)
 end
 
 -- converte uma lista de partes {texto, cor} em tokens de Label (texto já em UTF-8)
@@ -349,7 +360,7 @@ end
 
 function mensagem(titulo, txt, cor)
     return TelaDialogo{titulo = titulo, texto = txt, cor = cor or COLOR_WHITE,
-                       botoes = {{label = 'Ok', key = 'SELECT'}}}:show()
+                       botoes = {{label = L('geral.ok'), key = 'SELECT'}}}:show()
 end
 
 -- botoes: lista de {label, key, cor, fn}; Esc fecha sem fazer nada
@@ -360,8 +371,8 @@ end
 
 function confirmar(titulo, txt, rotulo_sim, ao_confirmar, cor)
     return escolher(titulo, txt, {
-        {label = rotulo_sim or 'Confirmar', key = 'CUSTOM_S', cor = cor or COLOR_WHITE, fn = ao_confirmar},
-        {label = 'Cancelar', key = 'LEAVESCREEN'},
+        {label = rotulo_sim or L('geral.confirmar'), key = 'CUSTOM_S', cor = cor or COLOR_WHITE, fn = ao_confirmar},
+        {label = L('geral.cancelar'), key = 'LEAVESCREEN'},
     }, cor)
 end
 
@@ -408,4 +419,36 @@ function CartaoReino:onInput(keys)
         return true
     end
     return CartaoReino.super.onInput(self, keys)
+end
+
+-------------------------------------------------------------------------------
+-- Idioma
+-------------------------------------------------------------------------------
+
+-- alterna para o próximo idioma, recria os overlays (botões/indicadores) e chama `depois`
+-- (normalmente: a tela fecha e se reabre, já no idioma novo)
+function trocar_idioma(depois)
+    idioma.definir(idioma.proximo())
+    dfhack.timeout(1, 'frames', function()
+        pcall(function() require('plugins.overlay').rescan() end)
+        if depois then depois() end
+    end)
+end
+
+-- botão "Idioma: Português" (o rótulo já aparece no idioma atual)
+function BotaoIdioma(attrs)
+    attrs = attrs or {}
+    local depois = attrs.depois
+    attrs.depois = nil
+    attrs.label = attrs.label or function() return L('idioma.botao') end
+    attrs.on_activate = function() trocar_idioma(depois) end
+    attrs.cor = attrs.cor or COLOR_LIGHTCYAN
+    attrs.frame = attrs.frame or {}
+    if not attrs.frame.w then
+        -- largura do rótulo mais longo entre os idiomas, para nada mudar de lugar ao trocar
+        local w = 0
+        for _, id in ipairs(idioma.IDIOMAS) do w = math.max(w, #t(idioma.bruto('idioma.botao', id) or '')) end
+        attrs.frame.w = w + (attrs.key and 4 or 2)
+    end
+    return Botao(attrs)
 end

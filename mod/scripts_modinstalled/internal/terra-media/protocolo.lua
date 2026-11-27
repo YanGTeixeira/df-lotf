@@ -5,7 +5,7 @@
 local json = require('json')
 
 VERSAO = 1             -- versão do protocolo
-VERSAO_MOD = '0.4.1'   -- versão do mod; jogadores da mesma sala precisam ter a mesma
+VERSAO_MOD = '0.5.0'   -- versão do mod; jogadores da mesma sala precisam ter a mesma
 PORTA_PADRAO = 27016
 MAX_JOGADORES = 4
 MIN_JOGADORES = 2

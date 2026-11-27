@@ -353,7 +353,7 @@ function retirar_mercadorias(selecao, nome_utf8)
         end
     end
     for _, falta in pairs(quer) do
-        if falta > 0 then return nil, 'Faltam itens para a carga.' end
+        if falta > 0 then return nil, reqscript('internal/terra-media/idioma').M('erro.faltam_itens') end
     end
     local itens = {}
     for _, e in ipairs(escolhidos) do

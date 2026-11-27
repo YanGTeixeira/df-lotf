@@ -14,8 +14,10 @@ local texto = reqscript('internal/terra-media/texto')
 local reinos = reqscript('internal/terra-media/reinos')
 local estado_mod = reqscript('internal/terra-media/estado')
 local tema = reqscript('internal/terra-media/tema')
+local idioma = reqscript('internal/terra-media/idioma')
 
 local t, num = texto.t, texto.numero
+local L = idioma.L
 
 local function controle()
     return reqscript('terra-media')
@@ -23,29 +25,25 @@ end
 
 local function mp() return reqscript('internal/terra-media/multiplayer') end
 
-local ROTULOS_POP = {
-    {'trabalhadores', 'Trabalhadores'}, {'mineiros', 'Mineiros'}, {'metalurgicos', 'Metalúrgicos'},
-    {'artesaos', 'Artesãos'}, {'soldados', 'Soldados'}, {'nobres', 'Nobres'}, {'criancas', 'Crianças'},
-}
-local ROTULOS_REC = {
-    {'alimentos', 'Alimentos'}, {'bebida', 'Bebida'}, {'madeira', 'Madeira'}, {'pedra', 'Pedra'},
-    {'minerio', 'Minério'}, {'ferro', 'Ferro/aço'}, {'ouro', 'Ouro'}, {'mithril', 'Mithril'},
-    {'outros_metais', 'Outros metais'}, {'armas', 'Armas'}, {'armaduras', 'Armaduras'}, {'roupas', 'Roupas'},
-    {'tecido', 'Tecido'}, {'gemas', 'Gemas'},
-}
-local ROTULOS_IND = {
-    {'economia', 'Economia'}, {'militar', 'Poder militar'}, {'recrutamento', 'Recrutamento'},
-    {'mineracao', 'Mineração'}, {'metalurgia', 'Metalurgia'}, {'agricultura', 'Agricultura'},
-}
-local ROTULOS_MOD = {
-    {'mineracao', 'Mineração'}, {'metalurgia', 'Metalurgia'}, {'equipamento', 'Equipamento'},
-    {'agricultura', 'Agricultura'}, {'militar', 'Militar'}, {'recrutamento', 'Recrutamento'},
-    {'comercio', 'Comércio'},
-}
+-- {campo, chave do texto}
+local ROTULOS_POP, ROTULOS_REC, ROTULOS_IND, ROTULOS_MOD = {}, {}, {}, {}
+for _, k in ipairs({'trabalhadores', 'mineiros', 'metalurgicos', 'artesaos', 'soldados', 'nobres', 'criancas'}) do
+    ROTULOS_POP[#ROTULOS_POP + 1] = {k, 'pop.' .. k}
+end
+for _, k in ipairs({'alimentos', 'bebida', 'madeira', 'pedra', 'minerio', 'ferro', 'ouro', 'mithril', 'outros_metais',
+                    'armas', 'armaduras', 'roupas', 'tecido', 'gemas'}) do
+    ROTULOS_REC[#ROTULOS_REC + 1] = {k, 'recurso.' .. k}
+end
+for _, k in ipairs({'economia', 'militar', 'recrutamento', 'mineracao', 'metalurgia', 'agricultura'}) do
+    ROTULOS_IND[#ROTULOS_IND + 1] = {k, 'indice.' .. k}
+end
+for _, k in ipairs({'mineracao', 'metalurgia', 'equipamento', 'agricultura', 'militar', 'recrutamento', 'comercio'}) do
+    ROTULOS_MOD[#ROTULOS_MOD + 1] = {k, 'modificador.' .. k}
+end
 
 -- "rótulo ...... valor (+variação)"
 local function linha(tokens, rotulo, valor, variacao, largura)
-    local r = t(rotulo)
+    local r = t(L(rotulo))
     local v = num(math.floor((valor or 0) + 0.5))
     tokens[#tokens + 1] = {text = r, pen = COLOR_GREY}
     tokens[#tokens + 1] = {text = (' '):rep(math.max(1, largura - #r - #v)) .. v, pen = COLOR_WHITE}
@@ -67,7 +65,7 @@ PainelReino.ATTRS{
 }
 
 function PainelReino:init()
-    self.frame_title = t('Seu reino')
+    self.frame_title = t(L('painel.titulo'))
     local e = controle().obter_estado()
     self.escolhido = (e and e.sugestao) or reinos.ORDEM[1]
 
@@ -78,17 +76,31 @@ function PainelReino:init()
             ao_clicar = function(rid) self:mostrar_descricao(rid) end}
     end
 
+    -- botões do rodapé (lado a lado; a largura depende do idioma)
+    local botoes, x = {
+        tema.Botao{key = 'CUSTOM_R', label = L('painel.atualizar'),
+            on_activate = function() controle().atualizar_censo(); self:atualizar() end},
+        tema.Botao{key = 'CUSTOM_M', label = L('botao.mapa'),
+            on_activate = function() dfhack.run_script('terra-media/mapa') end},
+        tema.Botao{key = 'CUSTOM_D', label = L('botao.diplomacia'),
+            on_activate = function() dfhack.run_script('terra-media/diplomacia') end},
+        tema.BotaoIdioma{key = 'CUSTOM_SHIFT_L', depois = reabrir},
+    }, 0
+    for _, bt in ipairs(botoes) do
+        bt.frame.t, bt.frame.l = 0, x
+        x = x + bt.frame.w + 1
+    end
+
     local escolha = {
-        tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = 'Escolha seu reino'},
+        tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = L('painel.escolha')},
         widgets.WrappedLabel{frame = {t = 1, l = 0, r = 0},
-            text_to_wrap = t('Esta fortaleza será a capital do reino escolhido. Cada povo tem forças e fraquezas. '
-                .. 'Clique num brasão (ou use as setas).'),
+            text_to_wrap = t(L('painel.escolha_texto')),
             text_pen = COLOR_GREY},
     }
     for _, c in ipairs(cartoes) do escolha[#escolha + 1] = c end
     escolha[#escolha + 1] = widgets.Label{view_id = 'descricao', frame = {t = 13, l = 0, r = 0, b = 2},
                                           auto_height = false, text = ''}
-    escolha[#escolha + 1] = tema.Botao{frame = {b = 0, l = 0}, key = 'SELECT', label = 'Confirmar reino',
+    escolha[#escolha + 1] = tema.Botao{frame = {b = 0, l = 0}, key = 'SELECT', label = L('painel.confirmar'),
                                        on_activate = function() self:confirmar(self.escolhido) end}
 
     self:addviews{
@@ -103,21 +115,16 @@ function PainelReino:init()
             subviews = {
                 tema.Brasao{frame = {t = 0, l = 0}, reino = function() return (controle().obter_estado() or {}).reino end},
                 widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = 8, r = 0, h = 4}, auto_height = false},
-                tema.Secao{frame = {t = 5, l = 0, w = 34}, texto = function() return self.titulo_pop or 'População' end},
+                tema.Secao{frame = {t = 5, l = 0, w = 34}, texto = function() return self.titulo_pop or L('painel.populacao') end},
                 widgets.Label{view_id = 'pop', frame = {t = 6, l = 0, w = 34, h = 8}, auto_height = false},
-                tema.Secao{frame = {t = 5, l = 37, r = 0}, texto = 'Recursos'},
+                tema.Secao{frame = {t = 5, l = 37, r = 0}, texto = L('painel.recursos')},
                 widgets.Label{view_id = 'rec', frame = {t = 6, l = 37, r = 0, h = 15}, auto_height = false},
-                tema.Secao{frame = {t = 15, l = 0, w = 34}, texto = 'Índices estratégicos'},
+                tema.Secao{frame = {t = 15, l = 0, w = 34}, texto = L('painel.indices')},
                 widgets.Label{view_id = 'ind', frame = {t = 16, l = 0, w = 34, h = 7}, auto_height = false},
-                tema.Secao{frame = {t = 23, l = 0, r = 0}, texto = 'Abastecimento'},
+                tema.Secao{frame = {t = 23, l = 0, r = 0}, texto = L('painel.abastecimento')},
                 widgets.Label{view_id = 'abast', frame = {t = 24, l = 0, r = 0, h = 2}, auto_height = false},
                 widgets.Label{view_id = 'vazio', frame = {t = 6, l = 0, r = 0, h = 2}, auto_height = false},
-                tema.Botao{frame = {b = 0, l = 0}, key = 'CUSTOM_R', label = 'Atualizar censo',
-                    on_activate = function() controle().atualizar_censo(); self:atualizar() end},
-                tema.Botao{frame = {b = 0, l = 21}, key = 'CUSTOM_M', label = 'Mapa',
-                    on_activate = function() dfhack.run_script('terra-media/mapa') end},
-                tema.Botao{frame = {b = 0, l = 31}, key = 'CUSTOM_D', label = 'Diplomacia',
-                    on_activate = function() dfhack.run_script('terra-media/diplomacia') end},
+                widgets.Panel{frame = {b = 0, l = 0, r = 0, h = 1}, subviews = botoes},
             },
         },
     }
@@ -147,7 +154,7 @@ function PainelReino:mostrar_descricao(id)
     for i, par in ipairs(ROTULOS_MOD) do
         local v = math.floor(((r.modificadores[par[1]] or 1.0) - 1) * 100 + 0.5)
         local cor = v > 0 and COLOR_LIGHTGREEN or v < 0 and COLOR_RED or COLOR_GREY
-        tk[#tk + 1] = {text = ('%-14s'):format(t(par[2])), pen = COLOR_GREY}
+        tk[#tk + 1] = {text = ('%-14s'):format(t(L(par[2]))), pen = COLOR_GREY}
         tk[#tk + 1] = {text = ('%+4d%%   '):format(v), pen = cor}
         if i % 3 == 0 then tk[#tk + 1] = NEWLINE end
     end
@@ -189,18 +196,18 @@ function PainelReino:atualizar()
     if c and c.fortaleza then
         cab[#cab + 1] = {text = t(('%s, %s'):format(c.fortaleza.site_nome, c.fortaleza.mundo)), pen = COLOR_WHITE}
         cab[#cab + 1] = NEWLINE
-        cab[#cab + 1] = {text = t(('Ano %d, dia %d'):format(c.data.ano, c.data.tick // 1200 + 1)), pen = COLOR_GREY}
+        cab[#cab + 1] = {text = t(L('geral.data', {ano = c.data.ano, dia = c.data.tick // 1200 + 1})), pen = COLOR_GREY}
     end
     self.subviews.cabecalho:setText(cab)
     local tem = c ~= nil
     for _, id in ipairs({'pop', 'rec', 'ind', 'abast'}) do self.subviews[id].visible = tem end
     if not c then
-        self.subviews.vazio:setText({{text = t('Ainda sem censo. Ele roda todo dia de jogo, ou use "Atualizar censo".'),
+        self.subviews.vazio:setText({{text = t(L('painel.sem_censo')),
                                       pen = COLOR_GREY}})
         return
     end
     self.subviews.vazio:setText('')
-    self.titulo_pop = ('População: %d'):format(c.populacao.total)
+    self.titulo_pop = L('painel.populacao_n', {n = c.populacao.total})
     local W = 26
     local tk = {}
     for _, p in ipairs(ROTULOS_POP) do linha(tk, p[2], c.populacao[p[1]], estado_mod.variacao(e, 'populacao', p[1]), W) end
@@ -213,15 +220,22 @@ function PainelReino:atualizar()
     self.subviews.ind:setText(tk)
     local dias = c.abastecimento_dias
     self.subviews.abast:setText({
-        {text = t('Comida e bebida para '), pen = COLOR_GREY},
-        {text = t(dias and (num(dias) .. ' dias') or '-'), pen = (dias or 0) < 30 and COLOR_RED or COLOR_LIGHTGREEN},
-        {text = t(dias and dias < 30 and '  — estoque baixo!' or ''), pen = COLOR_RED},
+        {text = t(L('painel.comida_para') .. ' '), pen = COLOR_GREY},
+        {text = t(dias and L('geral.dias', {n = num(dias)}) or '-'), pen = (dias or 0) < 30 and COLOR_RED or COLOR_LIGHTGREEN},
+        {text = t(dias and dias < 30 and ('  ' .. L('painel.estoque_baixo')) or ''), pen = COLOR_RED},
     })
 end
 
 -------------------------------------------------------------------------------
 -- Tela
 -------------------------------------------------------------------------------
+
+-- fecha e reabre o painel (depois de trocar o idioma)
+function reabrir()
+    if view then view:dismiss() end
+    view = nil
+    dfhack.run_script('terra-media/painel')
+end
 
 PainelTela = defclass(PainelTela, gui.ZScreen)
 PainelTela.ATTRS{focus_path = 'terra-media/painel'}
@@ -263,21 +277,24 @@ BotaoReino.ATTRS{
 }
 
 function BotaoReino:init()
-    self:addviews{
-        tema.Botao{frame = {t = 0, l = 0, w = 7}, label = 'Reino',
-                   on_activate = function() dfhack.run_script('terra-media/painel') end},
-        tema.Botao{frame = {t = 0, l = 8, w = 6}, label = 'Sala',
-                   on_activate = function() dfhack.run_script('terra-media/sala') end},
-        tema.Botao{frame = {t = 0, l = 15, w = 6}, label = 'Mapa',
-                   on_activate = function() dfhack.run_script('terra-media/mapa') end},
-        tema.Botao{frame = {t = 0, l = 22, w = 24},
-                   label = function()
-                       local n = propostas_pendentes()
-                       return n > 0 and ('Diplomacia (' .. n .. ' nova' .. (n > 1 and 's' or '') .. ')') or 'Diplomacia'
-                   end,
-                   cor = function() return propostas_pendentes() > 0 and COLOR_YELLOW or COLOR_WHITE end,
-                   on_activate = function() dfhack.run_script('terra-media/diplomacia') end},
-    }
+    local function diplomacia()
+        local n = propostas_pendentes()
+        return n > 0 and L('barra.diplomacia_novas', {n = n}) or L('botao.diplomacia')
+    end
+    local bts, x = {}, 0
+    for _, def in ipairs({{'barra.reino', 'terra-media/painel'}, {'barra.sala', 'terra-media/sala'},
+                          {'botao.mapa', 'terra-media/mapa'}}) do
+        local bt = tema.Botao{frame = {t = 0, l = x}, label = L(def[1]),
+                              on_activate = function() dfhack.run_script(def[2]) end}
+        bts[#bts + 1] = bt
+        x = x + bt.frame.w + 1
+    end
+    -- o rótulo da diplomacia muda ("(2 novas)"): espaço para o mais longo
+    bts[#bts + 1] = tema.Botao{frame = {t = 0, l = x, w = #t(L('barra.diplomacia_novas', {n = 9})) + 2},
+                               label = diplomacia,
+                               cor = function() return propostas_pendentes() > 0 and COLOR_YELLOW or COLOR_WHITE end,
+                               on_activate = function() dfhack.run_script('terra-media/diplomacia') end}
+    self:addviews(bts)
 end
 
 OVERLAY_WIDGETS = {botao = BotaoReino}
@@ -285,9 +302,9 @@ OVERLAY_WIDGETS = {botao = BotaoReino}
 if dfhack_flags.module then return end
 
 if not dfhack.isMapLoaded() or not dfhack.world.isFortressMode() then
-    qerror('Carregue uma fortaleza primeiro.')
+    qerror(texto.t(L('erro.carregue_fortaleza')))
 end
 if not controle().obter_estado() then
-    qerror('O mod Terra-media nao esta ativo nesta fortaleza.')
+    qerror(texto.t(L('erro.mod_inativo')))
 end
 view = view and view:raise() or PainelTela{}:show()
