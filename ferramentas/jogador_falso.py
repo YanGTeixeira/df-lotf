@@ -10,6 +10,7 @@ Exemplo (do WSL, com o host no Windows):
 
 Baixar o mundo da sala (testa a transferência): --baixar-mundo /tmp/pasta
 Simular um jogador ainda na tela de título (sem data): --sem-tick
+Jogar de verdade (a data anda sozinha, como um DF despausado): --ticks-por-segundo 100
 Diplomacia/comércio: --roteiro "5:propor:{\"para\":\"erebor\",\"tipo\":\"paz\"};20:dias:-30"
     (segundos:tipo:json; o tipo especial "dias" muda o deslocamento da data), --aceitar-propostas
     (aceita tudo que chegar; numa troca, fabrica a carga pedida) e --mercado (publica mercadorias falsas).
@@ -43,13 +44,15 @@ def main():
     ap.add_argument('--aceitar-propostas', action='store_true')
     ap.add_argument('--mercado', action='store_true')
     ap.add_argument('--janela', type=int, default=4, help='pedidos de trechos em voo')
-    ap.add_argument('--versao-mod', default='0.5.0')
+    ap.add_argument('--versao-mod', default='0.7.0')
     ap.add_argument('--nome', default='Falso')
     ap.add_argument('--token')
     ap.add_argument('--reino')
     ap.add_argument('--pronto', action='store_true')
     ap.add_argument('--tick-base', type=int, help='tick absoluto inicial (padrão: o do host)')
     ap.add_argument('--dia-offset', type=float, default=0.0, help='dias à frente/atrás do tick base')
+    ap.add_argument('--ticks-por-segundo', type=float, default=0.0,
+                    help='avança a própria data sozinho (o DF roda ~100 ticks/s); 0 = data parada')
     ap.add_argument('--duracao', type=float, default=30.0)
     ap.add_argument('--interativo', action='store_true')
     a = ap.parse_args()
@@ -243,13 +246,24 @@ def main():
         if a.embarcar_apos is not None and not estado['com_tick'] and time.time() - inicio > a.embarcar_apos:
             estado['com_tick'] = True
             print('** embarcou (enviando data)', flush=True)
+        if estado['com_tick'] and time.time() - estado.get('ultimo_censo', 0) >= 10.0:
+            # censo falso (a sala usa para o placar e o histórico): 7 anões, estoque e riqueza de um embarque
+            estado['ultimo_censo'] = time.time()
+            enviar('censo', {'populacao': {'total': 7, 'trabalhadores': 3, 'mineiros': 2, 'metalurgicos': 1,
+                                           'artesaos': 1, 'soldados': 0},
+                             'recursos': {'alimentos': 60, 'bebida': 80, 'madeira': 20, 'ferro': 20},
+                             'indices': {'militar': 3, 'economia': 30}, 'riqueza': 7000,
+                             'abastecimento_dias': 60})
         if time.time() - ultimo_relogio >= 1.0:
             ultimo_relogio = time.time()
             base = a.tick_base if a.tick_base is not None else (estado['tick'] or 0)
             rel = {'pausado': False}
             if estado['com_tick']:
                 estado['base_fixa'] = True
-                rel['tick'] = int(base + estado['dias'] * TICKS_POR_DIA)
+                if 'inicio_tick' not in estado:
+                    estado['inicio_tick'] = time.time()
+                andou = (time.time() - estado['inicio_tick']) * a.ticks_por_segundo
+                rel['tick'] = int(base + estado['dias'] * TICKS_POR_DIA + andou)
                 if a.mundo:
                     rel['mundo_id'] = a.mundo
             s.sendall((json.dumps({'v': 1, 'tipo': 'relogio', 'seq': 0, 'dados': rel}) + '\n').encode())

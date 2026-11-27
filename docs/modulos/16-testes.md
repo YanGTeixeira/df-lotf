@@ -23,3 +23,14 @@
 - IA: mundos sintéticos (estado de entrada → ação esperada); simulação de anos sem recursos negativos.
 - Guerra: marcha (tempo por terreno), eventos com semente fixa, resolução determinística com semente.
 - Vitória: pontuação com casos de empate, conquista total.
+
+## Situação (v0.7)
+- **63 testes automáticos** (`terra-media/testes`), todos passando com a fortaleza de teste carregada; sem
+  fortaleza, os de integração são pulados.
+- v0.7 acrescentou: regras (padrão e validação), simulação de 10 anos por reino, paridade humano × IA,
+  mercadorias reais (retirar/receber/classificar/renda), pontuação com empates, IA em mundos sintéticos, rede em
+  memória (offline), sala offline, humano negociando com a IA pela mesma API, acordos (parcelas, fim e quebra),
+  IA respondendo pelo humano ausente, simulação longa de 10 anos só com IAs, partida offline completa acelerada
+  e — na fortaleza — o catálogo da IA virando itens de verdade (chave, valor e recipiente conferidos).
+- Jogador falso: `--ticks-por-segundo 100` faz a data dele andar sozinha (sem isso ele segura o relógio da
+  partida, que segue o humano mais lento); ele também manda um censo falso a cada 10 s.

@@ -26,12 +26,14 @@ REP = {
     guerra_aliado = -25, guerra_passagem = -10, guerra = -5,
     romper_alianca = -10, romper_passagem = -3,
     troca_concluida = 2, presente = 1, paz = 2,
+    acordo_quebrado = -5, acordo_cumprido = 1,
 }
 
 -- decisões da IA (reinos sem jogador) por reputação de quem propõe
 IA_MIN_REPUTACAO = {paz = 0, passagem = 40, alianca = 70}
 
-TIPOS_PROPOSTA = {paz = true, alianca = true, passagem = true, troca = true}
+TIPOS_PROPOSTA = {paz = true, alianca = true, passagem = true, troca = true, acordo = true}
+MESES_ACORDO = {3, 6, 12}      -- duração possível de um acordo comercial recorrente (DIP-04)
 
 local function chave_par(a, b)
     a, b = tostring(a), tostring(b)
@@ -40,7 +42,7 @@ local function chave_par(a, b)
 end
 
 function nova()
-    return {relacoes = {}, reputacao = {}, propostas = {}, eventos = {}, proximo_id = 1, noticias = {}}
+    return {relacoes = {}, reputacao = {}, propostas = {}, eventos = {}, acordos = {}, proximo_id = 1, noticias = {}}
 end
 
 -- garante campos (estado vindo de um save antigo)
@@ -56,6 +58,7 @@ function normalizar(D)
     end
     D.propostas = por_id(D.propostas)
     D.eventos = por_id(D.eventos)
+    D.acordos = por_id(D.acordos)
     D.noticias = D.noticias or {}
     D.proximo_id = D.proximo_id or 1
     return D
@@ -108,6 +111,10 @@ function declarar_guerra(D, a, b)
     -- propostas pendentes entre os dois caem
     for id, p in pairs(D.propostas) do
         if (p.de == a and p.para == b) or (p.de == b and p.para == a) then D.propostas[id] = nil end
+    end
+    -- e os acordos comerciais entre eles também
+    for id, ac in pairs(D.acordos) do
+        if (ac.de == a and ac.para == b) or (ac.de == b and ac.para == a) then D.acordos[id] = nil end
     end
     return noticia(D, M('noticia.guerra', {a = R(a), b = R(b)}))
 end
@@ -236,7 +243,24 @@ end
 -- Propostas
 -------------------------------------------------------------------------------
 
+local function linhas_validas(l)
+    if type(l) ~= 'table' or #l == 0 or #l > MAX_PEDIDO then return false end
+    for _, x in ipairs(l) do
+        if type(x) ~= 'table' or type(x.chave) ~= 'string' or type(x.quantidade) ~= 'number' or x.quantidade < 1 then
+            return false
+        end
+    end
+    return true
+end
+
+local function meses_validos(n)
+    for _, m in ipairs(MESES_ACORDO) do if m == n then return true end end
+    return false
+end
+
 -- dados: troca = {oferta = itens (já retirados), pedido = {{chave, nome, quantidade}}}
+--        acordo = {entrega = {{chave, nome, quantidade}} (o que quem propõe manda por mês),
+--                  recebe = {{...}} (o que recebe por mês), meses = 3|6|12} — nada sai da fortaleza agora
 -- Retorna proposta | nil, erro, ev_devolucao
 function propor(D, de, para, tipo, dados, tick)
     dados = dados or {}
@@ -260,6 +284,10 @@ function propor(D, de, para, tipo, dados, tick)
             end
         end
     end
+    if tipo == 'acordo' then
+        if not (linhas_validas(dados.entrega) and linhas_validas(dados.recebe)) then return falha('erro.pedido_invalido') end
+        if not meses_validos(dados.meses) then return falha('erro.acordo_meses') end
+    end
     for _, p in pairs(D.propostas) do
         if p.de == de and p.para == para and p.tipo == tipo and tipo ~= 'troca' then
             return falha('erro.proposta_repetida')
@@ -267,6 +295,7 @@ function propor(D, de, para, tipo, dados, tick)
     end
     local p = {id = novo_id(D), de = de, para = para, tipo = tipo, tick = tick, oferta = oferta,
                pedido = tipo == 'troca' and dados.pedido or nil}
+    if tipo == 'acordo' then p.entrega, p.recebe, p.meses = dados.entrega, dados.recebe, dados.meses end
     D.propostas[p.id] = p
     return p
 end
@@ -316,6 +345,12 @@ function responder(D, id, quem, aceitar, dados, territorios, ticks)
         mudar_reputacao(D, p.de, REP.troca_concluida)
         mudar_reputacao(D, p.para, REP.troca_concluida)
         res.noticia = noticia(D, M('noticia.troca', {a = R(p.de), b = R(p.para)}))
+    elseif p.tipo == 'acordo' then
+        local ac = {id = novo_id(D), de = p.de, para = p.para, entrega = p.entrega, recebe = p.recebe,
+                    meses = p.meses, restantes = p.meses}
+        D.acordos[ac.id] = ac
+        res.acordo = ac
+        res.noticia = noticia(D, M('noticia.acordo', {a = R(p.de), b = R(p.para), n = p.meses}))
     else
         local r = relacao(D, p.de, p.para)
         if p.tipo == 'paz' then
@@ -342,12 +377,46 @@ function cancelar(D, id, quem)
     return {eventos = {devolver(D, p.de, p.oferta, 'proposta_cancelada')}}
 end
 
--- decisão de um reino controlado pela IA (sem jogador). Retorna aceitar, motivo (mensagem)
-function ia_decide(D, p)
-    if p.tipo == 'troca' then return false, M('ia.nao_negocia') end
-    local minimo = IA_MIN_REPUTACAO[p.tipo]
-    if minimo and reputacao(D, p.de) >= minimo then return true end
-    return false, M('ia.reputacao_insuficiente')
+-------------------------------------------------------------------------------
+-- Acordos comerciais recorrentes (DIP-04)
+-------------------------------------------------------------------------------
+-- Uma vez por mês cada lado manda a sua parte (por caravana). Quem não consegue mandar quebra o acordo
+-- e perde reputação; ao fim dos meses o acordo termina e os dois ganham um pouco de reputação.
+
+-- o que `reino` deve mandar neste mês e para quem
+function parte_de(ac, reino)
+    if ac.de == reino then return ac.entrega, ac.para end
+    if ac.para == reino then return ac.recebe, ac.de end
+end
+
+-- uma parcela mensal foi cumprida pelos dois lados (ou o mês passou): conta o mês.
+-- Retorna a notícia quando o acordo termina.
+function mes_cumprido(D, id)
+    local ac = D.acordos[id]
+    if not ac then return nil end
+    ac.restantes = ac.restantes - 1
+    if ac.restantes > 0 then return nil end
+    D.acordos[id] = nil
+    mudar_reputacao(D, ac.de, REP.acordo_cumprido)
+    mudar_reputacao(D, ac.para, REP.acordo_cumprido)
+    return noticia(D, M('noticia.acordo_fim', {a = R(ac.de), b = R(ac.para)}))
+end
+
+-- `culpado` não mandou a sua parte: acordo desfeito, reputação cai
+function quebrar_acordo(D, id, culpado)
+    local ac = D.acordos[id]
+    if not ac then return nil end
+    D.acordos[id] = nil
+    if culpado then mudar_reputacao(D, culpado, REP.acordo_quebrado) end
+    local outro = culpado == ac.de and ac.para or ac.de
+    return noticia(D, M('noticia.acordo_quebrado', {a = R(culpado or ac.de), b = R(outro)}))
+end
+
+-- um dos lados desiste (com o mesmo custo de não cumprir)
+function cancelar_acordo(D, id, quem)
+    local ac = D.acordos[id]
+    if not ac or (ac.de ~= quem and ac.para ~= quem) then return nil, M('erro.acordo_inexistente') end
+    return quebrar_acordo(D, id, quem)
 end
 
 -------------------------------------------------------------------------------
@@ -361,7 +430,7 @@ function publico(D)
     for _, p in pairs(D.propostas) do
         propostas[#propostas + 1] = {id = p.id, de = p.de, para = p.para, tipo = p.tipo,
                                      oferta = p.oferta and resumo_itens(p.oferta), valor_oferta = valor_total(p.oferta),
-                                     pedido = p.pedido}
+                                     pedido = p.pedido, entrega = p.entrega, recebe = p.recebe, meses = p.meses}
     end
     table.sort(propostas, function(a, b) return a.id < b.id end)
     local caravanas = {}
@@ -373,8 +442,11 @@ function publico(D)
         end
     end
     table.sort(caravanas, function(a, b) return a.id < b.id end)
+    local acordos = {}
+    for _, ac in pairs(D.acordos) do acordos[#acordos + 1] = ac end
+    table.sort(acordos, function(a, b) return a.id < b.id end)
     return {relacoes = relacoes, reputacao = D.reputacao, propostas = propostas, caravanas = caravanas,
-            noticias = D.noticias}
+            acordos = acordos, noticias = D.noticias}
 end
 
 -- relação vista de fora (para a interface), a partir da visão pública
@@ -387,6 +459,8 @@ function para_salvar(D)
     local propostas, eventos = {}, {}
     for _, p in pairs(D.propostas) do propostas[#propostas + 1] = p end
     for _, ev in pairs(D.eventos) do eventos[#eventos + 1] = ev end
+    local acordos = {}
+    for _, ac in pairs(D.acordos) do acordos[#acordos + 1] = ac end
     return {relacoes = D.relacoes, reputacao = D.reputacao, propostas = propostas, eventos = eventos,
-            proximo_id = D.proximo_id, noticias = D.noticias}
+            acordos = acordos, proximo_id = D.proximo_id, noticias = D.noticias}
 end

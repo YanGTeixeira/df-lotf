@@ -56,6 +56,7 @@ Lista consolidada (detalhes no módulo indicado):
 | L-10 | Sprites de qualidade exigem artista | arte procedural no estilo atual (D-21) | 14 |
 | L-11 | `connect()` bloqueante (2–21 s) | espera crescente; contribuir connect não bloqueante ao DFHack | 08 |
 | L-12 | Mudança em RAW só vale em mundo novo | mundo da partida sempre gerado com o mod ativo | 03 |
+| L-13 | O Lua do DFHack não descobre o IP local da máquina (sem `popen`; o luasocket não expõe as interfaces) | a sala mostra a dica de rodar `ipconfig` e usar o "Endereço IPv4"; pesquisar um jeito automático (ex.: `getsockname` de uma conexão UDP/TCP de saída) na v0.16 | 08 |
 
 ## Pesquisas técnicas (Fase 2, versão 0.6) — respondidas em 2026-11-27, ver `pesquisa.md`
 | ID | Pergunta | Bloqueia |

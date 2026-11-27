@@ -8,6 +8,9 @@ local P = reqscript('internal/terra-media/protocolo')
 local mapa = reqscript('internal/terra-media/mapa')
 local diplo = reqscript('internal/terra-media/diplomacia')
 local idioma = reqscript('internal/terra-media/idioma')
+local regras = reqscript('internal/terra-media/regras')
+local partida = reqscript('internal/terra-media/partida')
+local simulacao = reqscript('internal/terra-media/simulacao')
 
 -- avisos e erros saem como MENSAGENS (chave + parâmetros): cada cliente mostra no próprio idioma
 local M = idioma.M
@@ -19,6 +22,7 @@ MAX_MERCADO = 80                -- linhas do resumo de mercadorias de cada jogad
 local function contar(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 
 -- config = {mundo_id, versao_mod, segredo_host, reinos_validos = {ids}, gerar_token = function() end,
+--           regras = tabela de regras.lua (padrão: offline),
 --           manifesto = function(pasta) -> m | nil, erro,      (mundo compartilhado; opcionais)
 --           ler_parte = function(m, arquivo, offset) -> bytes | nil}
 function nova(config)
@@ -32,6 +36,8 @@ function nova(config)
         manifesto = config.manifesto,
         ler_parte = config.ler_parte,
         mundo = nil,        -- manifesto do mundo compartilhado (definido pelo host)
+        regras = regras.normalizar(config.regras or regras.padrao('lan'), config.reinos_validos),
+        est = partida.novo(),   -- camada estratégica (IA, histórico, placar)
         diplo = diplo.nova(),
         jogadores = {},     -- [id] = jogador
         ordem = {},         -- ids na ordem de entrada
@@ -66,18 +72,22 @@ local function reino_ocupado(S, reino, exceto_id)
 end
 
 local function reino_valido(S, reino)
-    for _, r in ipairs(S.reinos_validos) do if r == reino then return true end end
+    for _, r in ipairs(S.reinos_validos) do
+        if r == reino then return regras.participa(S.regras, reino) end
+    end
     return false
 end
 
--- reinos sem jogador (controlados pela IA quando a partida começa)
+-- reinos da partida sem jogador (controlados pela IA quando a partida começa)
 function reinos_livres(S)
     local livres = {}
     for _, r in ipairs(S.reinos_validos) do
-        if not reino_ocupado(S, r) then livres[#livres + 1] = r end
+        if regras.participa(S.regras, r) and not reino_ocupado(S, r) then livres[#livres + 1] = r end
     end
     return livres
 end
+
+local function min_jogadores(S) return regras.min_jogadores(S.regras) end
 
 -- resumo do mundo compartilhado (o manifesto completo vai só por pedido)
 function resumo_mundo(S)
@@ -95,9 +105,11 @@ function snapshot(S)
                        ia = j.ia, host = j.host, tick = j.tick, fortaleza = j.fortaleza,
                        mundo_estado = j.mundo_estado, mundo_progresso = j.mundo_progresso}
     end
-    return {fase = S.fase, jogadores = js, reinos_ia = S.fase == 'jogo' and reinos_livres(S) or {},
+    local em_jogo = S.fase ~= 'lobby'
+    return {fase = S.fase, jogadores = js, reinos_ia = em_jogo and reinos_livres(S) or {},
             versao_mod = S.versao_mod, territorios = S.territorios, janelas = S.janelas,
-            mundo = resumo_mundo(S), diplomacia = S.fase == 'jogo' and diplo.publico(S.diplo) or nil}
+            mundo = resumo_mundo(S), diplomacia = em_jogo and diplo.publico(S.diplo) or nil,
+            regras = S.regras, partida = em_jogo and partida.publico(S) or nil}
 end
 
 -- janela de sincronia (em dias) entre dois reinos. Padrão: P.DIAS_SINCRONIA (paz).
@@ -130,8 +142,11 @@ function sincronia(S, j)
     if S.fase == 'lobby' then
         return {bloqueado = true, motivo = 'lobby'}
     end
+    if S.fase == 'fim' then
+        return {bloqueado = false, fim = true}     -- a partida acabou: cada um segue livre na sua fortaleza
+    end
     local on = conectados(S)
-    if #on < P.MIN_JOGADORES then
+    if #on < min_jogadores(S) then
         return {bloqueado = true, motivo = 'aguardando_jogadores'}
     end
     local limite, menor, quem
@@ -196,7 +211,7 @@ function H.ola(S, con, d, agora, saidas)
             saidas[#saidas + 1] = erro(con, 'partida_em_andamento', 'erro.partida_comecou')
             return
         end
-        if contar(S.jogadores) >= P.MAX_JOGADORES then
+        if contar(S.jogadores) >= math.min(P.MAX_JOGADORES, S.regras.max_jogadores) then
             saidas[#saidas + 1] = erro(con, 'sala_cheia', 'erro.sala_cheia')
             return
         end
@@ -235,10 +250,11 @@ end
 function motivo_nao_iniciar(S)
     if S.fase ~= 'lobby' then return M('erro.partida_comecou') end
     local on = conectados(S)
-    if #on < P.MIN_JOGADORES then return M('motivo.min_jogadores', {n = P.MIN_JOGADORES}) end
+    if #on < min_jogadores(S) then return M('motivo.min_jogadores', {n = min_jogadores(S)}) end
+    local offline = S.regras.modo == 'offline'
     for _, o in ipairs(on) do
         if not o.reino then return M('motivo.sem_reino', {nome = o.nome}) end
-        if not o.pronto then return M('motivo.nao_pronto', {nome = o.nome}) end
+        if not o.pronto and not offline then return M('motivo.nao_pronto', {nome = o.nome}) end
         if S.mundo and o.mundo_estado ~= 'ok' then return M('motivo.sem_mundo', {nome = o.nome}) end
     end
     return nil
@@ -249,7 +265,11 @@ function H.iniciar(S, con, d, agora, saidas, j)
     local motivo = motivo_nao_iniciar(S)
     if motivo then return saidas, erro(con, 'nao_pode_iniciar', motivo) end
     S.fase = 'jogo'
-    S.territorios = S.territorios or mapa.territorios_iniciais()
+    S.territorios = S.territorios or partida.territorios_iniciais(S)
+    S.est = partida.novo()
+    -- identifica a partida: os ids de eventos recomeçam a cada sala e a fortaleza guarda os já aplicados
+    S.est.id = S.gerar_token and S.gerar_token() or tostring(agora)
+    partida.iniciar(S)
     for _, o in pairs(S.jogadores) do o.pronto = false end
     difusao_sala(S, saidas)
     aviso(saidas, M('aviso.partida_comecou'))
@@ -267,10 +287,78 @@ function H.relogio(S, con, d, agora, saidas, j)
     if type(d.tick) == 'number' then j.tick = d.tick end
     j.pausado = d.pausado and true or false
     saidas[#saidas + 1] = {para = con, tipo = 'sincronia', dados = sincronia(S, j)}
-    if S.fase == 'jogo' then
+    if S.fase ~= 'lobby' then
         entregar_eventos(S, con, j, agora, saidas)
         processar_eventos_ia(S, saidas)
     end
+    if S.fase == 'jogo' then
+        local fase_antes = S.fase
+        for _, msg in ipairs(partida.avancar(S, executor(S, agora, saidas))) do aviso(saidas, msg) end
+        if S.fase ~= fase_antes then difusao_sala(S, saidas) end
+    end
+end
+
+-- host altera as regras no lobby (o modo da partida não muda: offline continua offline)
+function H.definir_regras(S, con, d, agora, saidas, j)
+    if not j.host then return saidas, erro(con, 'nao_host', 'erro.so_host_regras') end
+    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'erro.regras_so_lobby') end
+    local novo = regras.normalizar(d.regras, S.reinos_validos)
+    novo.modo = S.regras.modo
+    if novo.modo == 'offline' then novo.max_jogadores = 1 end
+    S.regras = novo
+    -- quem escolheu um reino que saiu da partida volta a escolher
+    for _, o in pairs(S.jogadores) do
+        if o.reino and not regras.participa(S.regras, o.reino) then o.reino, o.pronto = nil, false end
+    end
+    difusao_sala(S, saidas)
+    aviso(saidas, M('aviso.regras_mudaram'))
+end
+
+-- resumo do censo da fortaleza de um humano (para a IA, o placar e o histórico)
+local function numeros(t, max)
+    local r, n = {}, 0
+    for k, v in pairs(type(t) == 'table' and t or {}) do
+        n = n + 1
+        if n > (max or 40) then break end
+        if type(k) == 'string' and type(v) == 'number' and v == v then r[k] = v end
+    end
+    return r
+end
+
+function H.censo(S, con, d, agora, saidas, j)
+    if S.fase == 'lobby' or not j.reino then return end
+    S.est.censos[j.reino] = {populacao = numeros(d.populacao), recursos = numeros(d.recursos),
+                             indices = numeros(d.indices), riqueza = tonumber(d.riqueza) or 0,
+                             abastecimento_dias = tonumber(d.abastecimento_dias), tick = j.tick}
+    -- o placar mostra logo os números do censo (sem esperar o fim do mês); o histórico continua mensal
+    if S.fase == 'jogo' then S.est.placar = partida.calcular_placar(S) end
+end
+
+function H.pedir_historico(S, con, d, agora, saidas, j)
+    saidas[#saidas + 1] = {para = con, tipo = 'historico', dados = {historico = S.est.historico or {}}}
+end
+
+-- log das decisões da IA (IA-12): só o host vê (revela o raciocínio da IA)
+function H.pedir_log_ia(S, con, d, agora, saidas, j)
+    if not j.host then return saidas, erro(con, 'nao_host', 'erro.so_host') end
+    saidas[#saidas + 1] = {para = con, tipo = 'log_ia', dados = {log = S.est.log or {}}}
+end
+
+-- o cliente não conseguiu mandar a sua parte de um acordo (faltam itens)
+function H.acordo_falhou(S, con, d, agora, saidas, j)
+    local ac = S.diplo.acordos[d.id]
+    if not ac or (ac.de ~= j.reino and ac.para ~= j.reino) then return end
+    local txt = diplo.quebrar_acordo(S.diplo, d.id, j.reino)
+    if txt then aviso(saidas, txt) end
+    difusao_sala(S, saidas)
+end
+
+function H.cancelar_acordo(S, con, d, agora, saidas, j)
+    if S.fase ~= 'jogo' then return saidas, erro(con, 'fase', 'erro.so_partida') end
+    local txt, err = diplo.cancelar_acordo(S.diplo, d.id, j.reino)
+    if not txt then return saidas, erro(con, 'diplomacia', err) end
+    aviso(saidas, txt)
+    difusao_sala(S, saidas)
 end
 
 function H.conversa(S, con, d, agora, saidas, j)
@@ -309,6 +397,8 @@ end
 local function ticks_dos_reinos(S)
     local t = {}
     for _, j in pairs(S.jogadores) do if j.reino then t[j.reino] = j.tick end end
+    local relogio_ia = S.est and S.est.tick or partida.relogio(S)
+    for _, r in ipairs(reinos_livres(S)) do t[r] = relogio_ia end
     return t
 end
 
@@ -322,7 +412,9 @@ function entregar_eventos(S, con, j, agora, saidas)
             lista[#lista + 1] = ev
         end
     end
-    if #lista > 0 then saidas[#saidas + 1] = {para = con, tipo = 'eventos', dados = {lista = lista}} end
+    if #lista > 0 then
+        saidas[#saidas + 1] = {para = con, tipo = 'eventos', dados = {lista = lista, partida = S.est and S.est.id}}
+    end
 end
 
 -- caravanas para reinos da IA chegam quando o relógio do jogador mais lento alcança a data
@@ -335,9 +427,41 @@ function processar_eventos_ia(S, saidas)
     for _, reino in ipairs(reinos_livres(S)) do
         for _, ev in ipairs(diplo.eventos_para(S.diplo, reino, menor)) do
             diplo.confirmar_evento(S.diplo, ev.id)
-            avisar_reino(S, saidas, ev.de, M('aviso.caravana_chegou', {reino = R(reino)}))
+            partida.receber_evento(S, reino, ev)
+            if ev.tipo == 'caravana' and ev.de ~= reino then
+                avisar_reino(S, saidas, ev.de, M('aviso.caravana_chegou', {reino = R(reino)}))
+            end
         end
     end
+end
+
+-------------------------------------------------------------------------------
+-- Ações da IA: os MESMOS handlers de um jogador (IA-01)
+-------------------------------------------------------------------------------
+
+ACOES_IA = {propor = true, responder_proposta = true, cancelar_proposta = true, enviar_caravana = true,
+            declarar_guerra = true, romper_tratado = true, cancelar_acordo = true}
+
+-- executa uma ação em nome de um reino da IA. As saídas endereçadas à "conexão" da IA voltam como resposta;
+-- as demais (avisos para todos, para humanos) seguem em `saidas`.
+function acao_ia(S, reino, tipo, dados, agora, saidas)
+    local handler = H[tipo]
+    if not (handler and ACOES_IA[tipo]) then return {erro('ia:' .. reino, 'acao', 'erro.tipo_desconhecido')} end
+    local con = 'ia:' .. tostring(reino)
+    local j = {id = con, nome = con, reino = reino, ia = true, conectado = true,
+               tick = (S.est and S.est.tick) or partida.relogio(S) or 0}
+    local antes = #saidas
+    local _, e = handler(S, con, dados or {}, agora, saidas, j)
+    local resposta = {}
+    for i = #saidas, antes + 1, -1 do
+        if saidas[i].para == con then table.insert(resposta, 1, table.remove(saidas, i)) end
+    end
+    if e then resposta[#resposta + 1] = e end
+    return resposta
+end
+
+function executor(S, agora, saidas)
+    return function(reino, tipo, dados) return acao_ia(S, reino, tipo, dados, agora, saidas) end
 end
 
 local function exige_jogo(S, con, j)
@@ -376,9 +500,8 @@ function H.propor(S, con, d, agora, saidas, j)
         return saidas, erro(con, 'diplomacia', err)
     end
     if reino_da_ia(S, d.para) then
-        local aceitar, motivo = diplo.ia_decide(S.diplo, p)
-        local res = diplo.responder(S.diplo, p.id, d.para, aceitar, nil, S.territorios, ticks_dos_reinos(S))
-        if res and res.noticia then aviso(saidas, res.noticia) end
+        -- o agente da IA decide na hora e responde pela mesma API (responder_proposta)
+        local aceitar, motivo = partida.responder(S, p, executor(S, agora, saidas))
         if not aceitar and motivo then
             saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {msg = M('aviso.ia_responde', {reino = R(d.para), motivo = motivo})}}
         end
@@ -405,6 +528,9 @@ function H.responder_proposta(S, con, d, agora, saidas, j)
         end
     end
     if p then avisar_reino(S, saidas, p.de, M('aviso.proposta_respondida', {quem = R(j.reino), tipo = '@proposta.' .. p.tipo})) end
+    if p and not d.aceitar and S.est.memorias[p.de] then
+        reqscript('internal/terra-media/ia').lembrar_recusa(S.est.memorias[p.de], j.reino, p.tipo, S.est.dia)
+    end
     difusao_sala(S, saidas)
 end
 
@@ -426,11 +552,13 @@ function H.enviar_caravana(S, con, d, agora, saidas, j)
         end
         return saidas, e
     end
-    local ev, err = diplo.enviar_caravana(S.diplo, S.territorios, j.reino, d.para, d.itens, j.tick)
+    local ac = d.acordo and S.diplo.acordos[d.acordo]
+    local ev, err = diplo.enviar_caravana(S.diplo, S.territorios, j.reino, d.para, d.itens, j.tick, ac ~= nil)
     if not ev then
         difusao_sala(S, saidas)
         return saidas, erro(con, 'diplomacia', err)
     end
+    if ac and ac.pendente then ac.pendente[j.reino] = nil end
     avisar_reino(S, saidas, d.para, M('aviso.batedores', {de = R(j.reino), n = math.ceil(ev.dias)}))
     difusao_sala(S, saidas)
 end
@@ -459,6 +587,8 @@ function H.pedir_mercado(S, con, d, agora, saidas, j)
     for _, o in pairs(S.jogadores) do
         if o.reino == d.reino then grupos = o.mercado or {} end
     end
+    local m = S.est and S.est.modelos[d.reino]
+    if m then grupos = simulacao.mercado(m) end
     saidas[#saidas + 1] = {para = con, tipo = 'mercado', dados = {reino = d.reino, grupos = grupos}}
 end
 
@@ -544,7 +674,7 @@ function desconectar(S, con, agora)
     else
         j.conectado, j.ia = false, true
         aviso(saidas, M('aviso.desconectou', {nome = j.nome}))
-        if #conectados(S) < P.MIN_JOGADORES then
+        if regras.pausa_por_ausencia(S.regras) and #conectados(S) < min_jogadores(S) then
             aviso(saidas, M('aviso.jogadores_insuficientes'))
         end
     end
@@ -571,7 +701,7 @@ function para_salvar(S)
     end
     return {fase = S.fase, mundo_id = S.mundo_id, versao_mod = S.versao_mod, ordem = S.ordem, jogadores = js,
             proximo_id = S.proximo_id, janelas = S.janelas, territorios = S.territorios, mundo = S.mundo,
-            diplo = diplo.para_salvar(S.diplo)}
+            diplo = diplo.para_salvar(S.diplo), regras = S.regras, est = partida.para_salvar(S.est)}
 end
 
 function restaurar(dados, config)
@@ -584,9 +714,11 @@ function restaurar(dados, config)
     S.territorios = dados.territorios or S.territorios
     S.mundo = dados.mundo
     S.diplo = diplo.normalizar(dados.diplo)
+    if dados.regras then S.regras = regras.normalizar(dados.regras, S.reinos_validos) end
+    S.est = partida.normalizar(dados.est)
     for _, j in ipairs(dados.jogadores or {}) do
         j.conectado, j.pronto = false, false
-        j.ia = S.fase == 'jogo'
+        j.ia = S.fase ~= 'lobby'
         S.jogadores[j.id] = j
     end
     for _, id in ipairs(dados.ordem or {}) do

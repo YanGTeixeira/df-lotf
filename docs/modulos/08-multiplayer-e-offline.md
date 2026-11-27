@@ -19,16 +19,16 @@
 ## Requisitos
 | ID | Requisito | Estado | Versão |
 |---|---|---|---|
-| MP-01 | Sala com regras: nº de reinos, limite de jogadores, dificuldade e agressividade da IA, duração (anos), condições de vitória | ⏳ | 0.7 |
-| MP-02 | **Modo offline**: mesma sala, local, sem rede; demais reinos da IA | ⏳ | 0.7 |
-| MP-03 | Offline sem pausa por "só 1 jogador" (regra de ausência vale só online) | ⏳ | 0.7 |
+| MP-01 | Sala com regras: nº de reinos, limite de jogadores, dificuldade e agressividade da IA, duração (anos), condições de vitória | ✅ (v0.7; condição "conquista" chega na v0.9) | 0.7 |
+| MP-02 | **Modo offline**: mesma sala, local, sem rede; demais reinos da IA | ✅ (v0.7: sala em memória, sem rede) | 0.7 |
+| MP-03 | Offline sem pausa por "só 1 jogador" (regra de ausência vale só online) | ✅ (v0.7) | 0.7 |
 | MP-04 | **Código de convite** único gerado ao criar a sala; tela "Entrar com código" | ⏳ | 0.16 |
 | MP-05 | Funciona pela internet **sem abrir porta no roteador** | 🔬 | 0.16 |
 | MP-06 | Infraestrutura gratuita: PC do host + UPnP/túnel gratuito (D-20) | 🔬 | 0.16 |
 | MP-07 | Sala sobrevive à queda do host: **migração de host** a partir da cópia do estado nos clientes (D-20) | ⏳ | 0.16 |
 | MP-08 | Sincronização de eventos, recursos, guerras, movimentos e decisões | 🟡 | contínuo |
 | MP-09 | Reconexão, abandono (IA assume), prevenção de ações duplicadas, validação no servidor | 🟡 | 0.16 |
-| MP-10 | IAs preenchem reinos livres em partidas mistas | 🟡 | 0.7 |
+| MP-10 | IAs preenchem reinos livres em partidas mistas | ✅ (v0.7) | 0.7 |
 | MP-11 | Anfitrião inicia quando todos estão prontos | ✅ | 0.2 |
 
 > **Ordem (D-23):** offline e rede local (LAN) na v0.7; internet de verdade só na v0.16.

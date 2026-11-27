@@ -16,7 +16,7 @@ IDIOMAS = os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 
 PREFIXOS = ('mod', 'idioma', 'geral', 'botao', 'console', 'reino', 'regiao', 'terreno', 'arte', 'tipo_regiao',
             'painel', 'pop', 'recurso', 'indice', 'modificador', 'barra', 'mapa', 'titulo', 'sala', 'sinc', 'aviso',
             'motivo', 'rede', 'mundo', 'evento', 'devolucao', 'embarque', 'proposta', 'tratado', 'relacao',
-            'noticia', 'ia', 'diplo', 'carga', 'erro')
+            'noticia', 'ia', 'diplo', 'carga', 'erro', 'regras', 'placar', 'mercadoria')
 # telas e widgets: onde texto visível não pode estar escrito direto
 TELAS = [
     os.path.join(RAIZ, 'scripts_modactive', 'terra-media', 'painel.lua'),
@@ -24,11 +24,16 @@ TELAS = [
     os.path.join(RAIZ, 'scripts_modactive', 'terra-media', 'diplomacia.lua'),
     os.path.join(RAIZ, 'scripts_modactive', 'terra-media.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'terra-media', 'sala.lua'),
+    os.path.join(RAIZ, 'scripts_modinstalled', 'terra-media', 'nova-partida.lua'),
+    os.path.join(RAIZ, 'scripts_modinstalled', 'terra-media', 'placar.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'tema.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'multiplayer.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'sala.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'diplomacia.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'mundo.lua'),
+    os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'ia.lua'),
+    os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'partida.lua'),
+    os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 'regras.lua'),
 ]
 # literais permitidos nas telas (não são texto para o jogador)
 PERMITIDOS = {'Enter', 'Tab', 'Jogador ', 'aliança'}   # 'aliança': conserto de notícias antigas

@@ -171,6 +171,26 @@ ressalvas:** código de convite, migração de host (tokens só como hash) e ár
 pelo Windows responde; teste real adiado para a v0.16 (D-23).
 **Correção:** a caixa "sugestão de embarque" cobria os avisos e o "Confirmar" do DF — foi para o canto inferior.
 
+### v0.7 — Reino estratégico, regras da partida, modo offline e rede local ✅
+Primeira versão jogável **sozinho contra a IA** e em **rede local**. **Regras** (`regras.lua`): modo, duração
+(1–10 anos), dificuldade e agressividade da IA, reinos participantes, limite de jogadores, pesos da pontuação;
+tela **"Nova partida"** (Jogar sozinho / Criar partida em rede local), regras visíveis no lobby e editáveis pelo
+host. **Offline**: a mesma sala, em memória (`ServidorLocal`/`ConexaoLocal`), sem porta, sem "pronto" e sem pausa
+por falta de jogadores. **Economia estratégica** (`simulacao.lua`): modelo de reino comum a humanos (censo) e IA
+(população por função, estoques, produção e consumo por dia, migrantes, fome), renda mensal das regiões
+controladas — para o humano, em itens de verdade no depósito. **IA** (`ia.lua`, `partida.lua`): age pelos mesmos
+handlers da sala; propõe trocas pelo que falta, paz, passagem e aliança, avalia propostas por valor e
+necessidade, responde pela diplomacia do humano ausente e registra cada decisão com motivo legível. Mercadorias
+da IA viram itens reais (catálogo de 14 categorias, bebida em barril; valores calibrados com `getValue`).
+**Acordos comerciais** de 3/6/12 meses com parcelas automáticas (o cliente retira e envia sozinho). **Fim por
+tempo** com placar 0–100 por categoria (população, riqueza, território, militar, economia), histórico mensal e
+tela de placar (ranking, evolução, decisões da IA para o host), que abre sozinha no fim.
+**Testado**: 63 testes (10 anos só com IAs sem valores inválidos; partida offline acelerada; catálogo criado na
+fortaleza), roteiro offline e LAN com jogador falso (registrado em `acompanhamento.md`).
+**Correções do roteiro:** riqueza do DF defasada → soma de `getValue`; ids de eventos repetidos entre salas
+faziam a fortaleza ignorar a renda (registro agora por partida); `deploy.sh` atômico (o título lia arquivos pela
+metade); placar recalculado a cada censo; "1º" ilegível com o dfint.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

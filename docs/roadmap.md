@@ -21,7 +21,8 @@
 
 ## Versões concluídas
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
-v0.4.1 tema e UX — detalhes em `historico.md`.
+v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
+e LAN — detalhes em `historico.md`.
 
 ---
 

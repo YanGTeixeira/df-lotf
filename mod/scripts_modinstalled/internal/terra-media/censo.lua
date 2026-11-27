@@ -65,7 +65,35 @@ function classificar_unidade(u)
     return 'trabalhadores'
 end
 
--- dados = {data={ano,tick}, unidades={...}, itens={...}}; reino = tabela de reinos.REINOS (ou nil)
+-- índices estratégicos a partir de população e recursos. Usado pelo censo (humanos) E pela simulação (IA):
+-- a mesma fórmula para todos garante a paridade (ECO-03).
+function calcular_indices(pop, rec, reino)
+    local function m(chave) return reinos.modificador(reino, chave) end
+    local function r(k) return rec[k] or 0 end
+    local adultos = (pop.total or 0) - (pop.criancas or 0)
+    local indices = {
+        mineracao = ((pop.mineiros or 0) * 10 + r('minerio') * 0.5 + r('pedra') * 0.05) * m('mineracao'),
+        metalurgia = ((pop.metalurgicos or 0) * 10 + r('ferro') + r('ouro') + r('mithril') * 3 + r('outros_metais') * 0.5)
+                     * m('metalurgia'),
+        agricultura = ((pop.trabalhadores or 0) * 3 + r('alimentos') * 0.1 + r('madeira') * 0.05 * m('floresta'))
+                      * m('agricultura'),
+        militar = ((pop.soldados or 0) * 10 + (r('armas') + r('armaduras')) * 2 * m('equipamento')) * m('militar'),
+        recrutamento = math.max(0, adultos - (pop.soldados or 0)) * 0.25 * m('recrutamento'),
+    }
+    indices.economia = (indices.mineracao + indices.metalurgia + indices.agricultura + (pop.artesaos or 0) * 8)
+                       * m('comercio')
+    return indices
+end
+
+-- dias de comida/bebida (o menor dos dois), ou nil sem população
+function calcular_abastecimento(pop, rec)
+    if (pop.total or 0) <= 0 then return nil end
+    local dias_comida = (rec.alimentos or 0) / (pop.total * CONSUMO_DIARIO.alimentos)
+    local dias_bebida = (rec.bebida or 0) / (pop.total * CONSUMO_DIARIO.bebida)
+    return math.floor(math.min(dias_comida, dias_bebida))
+end
+
+-- dados = {data={ano,tick}, unidades={...}, itens={...}, riqueza?}; reino = tabela de reinos.REINOS (ou nil)
 function resumir(dados, reino)
     local pop = {total = 0, trabalhadores = 0, mineiros = 0, metalurgicos = 0, artesaos = 0, soldados = 0,
                  nobres = 0, criancas = 0}
@@ -82,26 +110,8 @@ function resumir(dados, reino)
         if c then rec[c] = rec[c] + (it.qtd or 1) end
     end
 
-    local function m(chave) return reinos.modificador(reino, chave) end
-    local adultos = pop.total - pop.criancas
-    local indices = {
-        mineracao = (pop.mineiros * 10 + rec.minerio * 0.5 + rec.pedra * 0.05) * m('mineracao'),
-        metalurgia = (pop.metalurgicos * 10 + rec.ferro + rec.ouro + rec.mithril * 3 + rec.outros_metais * 0.5)
-                     * m('metalurgia'),
-        agricultura = (pop.trabalhadores * 3 + rec.alimentos * 0.1 + rec.madeira * 0.05 * m('floresta'))
-                      * m('agricultura'),
-        militar = (pop.soldados * 10 + (rec.armas + rec.armaduras) * 2 * m('equipamento')) * m('militar'),
-        recrutamento = math.max(0, adultos - pop.soldados) * 0.25 * m('recrutamento'),
-    }
-    indices.economia = (indices.mineracao + indices.metalurgia + indices.agricultura + pop.artesaos * 8)
-                       * m('comercio')
-
-    local abastecimento
-    if pop.total > 0 then
-        local dias_comida = rec.alimentos / (pop.total * CONSUMO_DIARIO.alimentos)
-        local dias_bebida = rec.bebida / (pop.total * CONSUMO_DIARIO.bebida)
-        abastecimento = math.floor(math.min(dias_comida, dias_bebida))
-    end
+    local indices = calcular_indices(pop, rec, reino)
+    local abastecimento = calcular_abastecimento(pop, rec)
 
     return {
         data = dados.data,
@@ -109,5 +119,6 @@ function resumir(dados, reino)
         recursos = rec,
         indices = indices,
         abastecimento_dias = abastecimento,
+        riqueza = dados.riqueza,    -- riqueza criada da fortaleza (medida pelo DF), se o adaptador informar
     }
 end

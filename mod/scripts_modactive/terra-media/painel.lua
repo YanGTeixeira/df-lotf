@@ -84,6 +84,8 @@ function PainelReino:init()
             on_activate = function() dfhack.run_script('terra-media/mapa') end},
         tema.Botao{key = 'CUSTOM_D', label = L('botao.diplomacia'),
             on_activate = function() dfhack.run_script('terra-media/diplomacia') end},
+        tema.Botao{key = 'CUSTOM_P', label = L('botao.placar'),
+            on_activate = function() dfhack.run_script('terra-media/placar') end},
         tema.BotaoIdioma{key = 'CUSTOM_SHIFT_L', depois = reabrir},
     }, 0
     for _, bt in ipairs(botoes) do

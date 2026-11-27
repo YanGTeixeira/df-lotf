@@ -57,6 +57,9 @@ local function no_lobby()
 end
 
 local function sou_host() return mp().estado().papel == 'host' end
+local function offline() return mp().estado().modo == 'offline' end
+
+local function regras_mod() return reqscript('internal/terra-media/regras') end
 
 -- fecha e reabre a tela da sala (depois de trocar o idioma, para os textos fixos mudarem)
 local function reabrir()
@@ -96,10 +99,11 @@ function JanelaSala:init()
     local botoes_partida, x = {}, 0
     for _, def in ipairs({{'CUSTOM_SHIFT_M', 'botao.mapa', 'terra-media/mapa'},
                           {'CUSTOM_D', 'botao.diplomacia', 'terra-media/diplomacia'},
-                          {'CUSTOM_SHIFT_R', 'botao.seu_reino', 'terra-media/painel'}}) do
+                          {'CUSTOM_SHIFT_R', 'botao.seu_reino', 'terra-media/painel'},
+                          {'CUSTOM_SHIFT_P', 'botao.placar', 'terra-media/placar', true}}) do
         local bt = tema.Botao{frame = {t = 0, l = x}, key = def[1], label = L(def[2]),
             on_activate = function() dfhack.run_script(def[3]) end,
-            enabled = function() return dfhack.isMapLoaded() end,
+            enabled = function() return def[4] or dfhack.isMapLoaded() end,
             motivo = function() return L('sala.entre_fortaleza') end}
         botoes_partida[#botoes_partida + 1] = bt
         x = x + bt.frame.w + 1
@@ -107,7 +111,7 @@ function JanelaSala:init()
     -- botões do lobby (pronto / iniciar / escolher mundo)
     local botoes_lobby = {
         tema.Botao{frame = {t = 0, l = 0, w = 4 + math.max(#t(L('sala.pronto')), #t(L('sala.cancelar_pronto')))},
-            key = 'CUSTOM_P', visible = no_lobby,
+            key = 'CUSTOM_P', visible = function() return no_lobby() and not offline() end,
             label = function()
                 local eu = mp().estado().eu
                 return (eu and eu.pronto) and L('sala.cancelar_pronto') or L('sala.pronto')
@@ -130,12 +134,19 @@ function JanelaSala:init()
                 return L('sala.ainda_nao_inicia', {motivo = mp().estado().motivo_nao_iniciar or '?'})
             end,
             on_activate = function() mp().iniciar_partida() end},
-        tema.Botao{key = 'CUSTOM_M', label = L('sala.escolher_mundo'), visible = no_lobby,
+        tema.Botao{key = 'CUSTOM_M', label = L('sala.escolher_mundo'), visible = function() return no_lobby() and not offline() end,
             enabled = function() return sou_host() and no_lobby() end,
             motivo = function()
                 return not sou_host() and L('erro.so_host_mundo') or L('erro.partida_comecou')
             end,
             on_activate = function() self:escolher_mundo() end},
+        tema.Botao{key = 'CUSTOM_SHIFT_E', label = L('sala.alterar_regras'), visible = no_lobby,
+            enabled = function() return sou_host() and no_lobby() end,
+            motivo = function() return L('erro.so_host_regras') end,
+            on_activate = function()
+                local e = mp().estado()
+                reqscript('terra-media/nova-partida').abrir(e.modo, {editar = true, regras = e.sala and e.sala.regras})
+            end},
     }
     local xl = 0
     for _, bt in ipairs(botoes_lobby) do
@@ -172,12 +183,12 @@ function JanelaSala:init()
                 widgets.EditField{view_id = 'nome', frame = {t = 1, l = 0, w = 40}, key = 'CUSTOM_ALT_N',
                                   label_text = t(L('sala.campo_nome')), text = ''},
                 tema.BotaoIdioma{frame = {t = 1, l = 44}, key = 'CUSTOM_SHIFT_L', depois = reabrir},
-                tema.Secao{frame = {t = 3, l = 0, w = meio - 2}, texto = L('sala.criar_secao')},
-                widgets.EditField{view_id = 'porta_host', frame = {t = 4, l = 0, w = 30}, key = 'CUSTOM_ALT_P',
-                                  label_text = t(L('sala.campo_porta')), text = tostring(P.PORTA_PADRAO)},
-                tema.Botao{frame = {t = 6, l = 0}, key = 'CUSTOM_C', label = L('sala.criar'), cor = COLOR_YELLOW,
-                           on_activate = function() self:criar() end},
-                tema.Secao{frame = {t = 3, l = meio, r = 0}, texto = L('sala.entrar_secao')},
+                tema.Secao{frame = {t = 3, l = 0, w = meio - 2}, texto = L('sala.nova_partida')},
+                tema.Botao{frame = {t = 4, l = 0}, key = 'CUSTOM_O', label = L('sala.jogar_sozinho'), cor = COLOR_YELLOW,
+                           on_activate = function() self:nova_partida('offline') end},
+                tema.Botao{frame = {t = 6, l = 0}, key = 'CUSTOM_C', label = L('sala.criar_lan'), cor = COLOR_YELLOW,
+                           on_activate = function() self:nova_partida('lan') end},
+                tema.Secao{frame = {t = 3, l = meio, r = 0}, texto = L('sala.entrar_lan')},
                 widgets.EditField{view_id = 'endereco', frame = {t = 4, l = meio, r = 0}, key = 'CUSTOM_ALT_E',
                                   label_text = t(L('sala.campo_endereco')), text = ''},
                 widgets.EditField{view_id = 'porta_cliente', frame = {t = 5, l = meio, w = 30}, key = 'CUSTOM_ALT_O',
@@ -205,8 +216,12 @@ function JanelaSala:init()
                 tema.Secao{frame = {t = 5, l = 0, r = 0}, texto = L('sala.jogadores')},
                 widgets.Label{view_id = 'jogadores', frame = {t = 6, l = 0, r = 0, h = 6}, text = '',
                               auto_height = false},
-                tema.Secao{frame = {t = 12, l = 0, r = 0}, texto = L('sala.mundo_compartilhado')},
-                widgets.Label{view_id = 'mundo', frame = {t = 13, l = 0, r = 0, h = 2}, text = '', auto_height = false},
+                tema.Secao{frame = {t = 12, l = 0, w = meio - 2}, texto = L('sala.mundo_compartilhado'),
+                           visible = function() return not offline() end},
+                widgets.Label{view_id = 'mundo', frame = {t = 13, l = 0, w = meio - 2, h = 2}, text = '',
+                              auto_height = false, visible = function() return not offline() end},
+                tema.Secao{frame = {t = 12, l = meio, r = 0}, texto = L('sala.regras')},
+                widgets.Label{view_id = 'regras', frame = {t = 13, l = meio, r = 0, h = 3}, text = '', auto_height = false},
                 widgets.Panel{frame = {t = 16, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
                 widgets.Panel{
                     frame = {t = 16, l = 0, r = 0, h = 9},
@@ -266,11 +281,11 @@ local function ler_nome(self)
     return texto.para_utf8(self.subviews.nome.text or '')
 end
 
-function JanelaSala:criar()
-    local porta = tonumber(self.subviews.porta_host.text)
-    if not porta then return self:mostrar_erro(L('sala.porta_invalida')) end
-    local ok, err = mp().criar_sala(porta, ler_nome(self))
-    if not ok then self:mostrar_erro(err) end
+-- abre a tela de regras; ela cria a sala (offline: sem rede) e reabre esta tela
+function JanelaSala:nova_partida(modo)
+    local nome = ler_nome(self)
+    self.parent_view:dismiss()
+    reqscript('terra-media/nova-partida').abrir(modo, {nome = nome})
 end
 
 function JanelaSala:entrar()
@@ -309,16 +324,20 @@ function JanelaSala:atualizar()
     if not e.papel then return end
     local cab = {}
     local fase = e.sala and e.sala.fase or '?'
-    cab[#cab + 1] = {text = t(L(e.papel == 'host' and 'sala.voce_host' or 'sala.voce_jogador')), pen = COLOR_LIGHTCYAN}
-    cab[#cab + 1] = {text = t(e.papel == 'host' and L('sala.na_porta', {porta = tostring(e.config.porta)})
-                              or L('sala.no_endereco', {endereco = tostring(e.config.endereco), porta = tostring(e.config.porta)})),
-                     pen = COLOR_GREY}
+    if e.modo == 'offline' then
+        cab[#cab + 1] = {text = t(L('sala.modo_offline')), pen = COLOR_LIGHTCYAN}
+    else
+        cab[#cab + 1] = {text = t(L(e.papel == 'host' and 'sala.voce_host' or 'sala.voce_jogador')), pen = COLOR_LIGHTCYAN}
+        cab[#cab + 1] = {text = t(e.papel == 'host' and L('sala.na_porta', {porta = tostring(e.config.porta)})
+                                  or L('sala.no_endereco', {endereco = tostring(e.config.endereco), porta = tostring(e.config.porta)})),
+                         pen = COLOR_GREY}
+    end
     cab[#cab + 1] = '   '
     cab[#cab + 1] = e.conectado and {text = t(L('sala.conectado')), pen = COLOR_LIGHTGREEN}
                                  or {text = t(L('sala.desconectado')), pen = COLOR_RED}
     cab[#cab + 1] = '   '
     cab[#cab + 1] = {text = t(fase == 'lobby' and L('sala.fase_lobby') or fase == 'jogo' and L('sala.fase_jogo')
-                                or fase), pen = COLOR_YELLOW}
+                                or fase == 'fim' and L('sala.fase_fim') or fase), pen = COLOR_YELLOW}
     cab[#cab + 1] = NEWLINE
     local s = e.sincronia
     if s and s.bloqueado then
@@ -331,6 +350,10 @@ function JanelaSala:atualizar()
         cab[#cab + 1] = NEWLINE
         cab[#cab + 1] = {text = t(L(pasta and 'sala.partida_iniciada_pasta' or 'sala.partida_iniciada', {pasta = pasta})),
                          pen = COLOR_LIGHTCYAN}
+    end
+    if e.papel == 'host' and fase == 'lobby' and e.modo ~= 'offline' then
+        cab[#cab + 1] = NEWLINE
+        cab[#cab + 1] = {text = t(L('sala.dica_ip', {porta = tostring(e.config.porta)})), pen = COLOR_GREY}
     end
     if e.papel == 'host' and fase == 'lobby' and e.motivo_nao_iniciar then
         cab[#cab + 1] = NEWLINE
@@ -393,6 +416,13 @@ function JanelaSala:atualizar()
         end
     end
     self.subviews.mundo:setText(mu)
+
+    local rg = {}
+    for _, linha in ipairs(regras_mod().descricao(e.sala and e.sala.regras)) do
+        rg[#rg + 1] = {text = t(ler(linha)), pen = COLOR_GREY}
+        rg[#rg + 1] = NEWLINE
+    end
+    self.subviews.regras:setText(rg)
 
     local lg = {}
     local inicio = math.max(1, #e.log - 14)

@@ -106,6 +106,22 @@ function info_fortaleza_opcional()
     return info_fortaleza()
 end
 
+-- riqueza da fortaleza: soma do valor (dfhack.items.getValue) dos itens que são dela.
+-- (plotinfo.tasks.wealth só é atualizado de tempos em tempos pelo DF e fica defasado)
+function riqueza()
+    local ok, v = pcall(function()
+        local soma = 0
+        for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+            local f = it.flags
+            if not (f.foreign or f.trader or f.removed or f.garbage_collect or f.murder or f.hostile) then
+                soma = soma + dfhack.items.getValue(it)
+            end
+        end
+        return soma
+    end)
+    return ok and v or nil
+end
+
 -- pacote completo de dados brutos para o censo
 function coletar()
     return {
@@ -114,6 +130,7 @@ function coletar()
         fortaleza = info_fortaleza(),
         unidades = coletar_unidades(),
         itens = coletar_itens(),
+        riqueza = riqueza(),
     }
 end
 
@@ -277,8 +294,13 @@ end
 -- Mercadorias (comércio entre reinos)
 -------------------------------------------------------------------------------
 
--- tipos de item que podem ir numa caravana (sem comida/bebida em recipientes, por enquanto)
+-- tipos de item que podem ir numa caravana. Comida pode ir solta; bebida só dentro de um recipiente (ECO-05)
+TIPOS_COMIDA = {FOOD = true, MEAT = true, FISH = true, CHEESE = true, EGG = true, PLANT = true, PLANT_GROWTH = true}
+TIPOS_CONTEUDO = {DRINK = true, FOOD = true, MEAT = true, FISH = true, CHEESE = true, EGG = true, PLANT = true,
+                  PLANT_GROWTH = true, SEEDS = true, POWDER_MISC = true, GLOB = true, LIQUID_MISC = true}
+RECIPIENTES = {BARREL = true, BIN = true, BOX = true, BAG = true, FLASK = true, BUCKET = true}
 TIPOS_COMERCIO = {
+    FOOD = true, MEAT = true, FISH = true, CHEESE = true, EGG = true, PLANT = true, PLANT_GROWTH = true,
     BAR = true, BLOCKS = true, WOOD = true, BOULDER = true, ROUGH = true, SMALLGEM = true,
     CLOTH = true, THREAD = true, SKIN_TANNED = true,
     WEAPON = true, ARMOR = true, HELM = true, SHOES = true, GLOVES = true, PANTS = true, SHIELD = true,
@@ -287,16 +309,41 @@ TIPOS_COMERCIO = {
     BARREL = true, BIN = true, BUCKET = true, BOX = true, BAG = true, FLASK = true, CAGE = true,
 }
 
+local function livre(it)
+    local f = it.flags
+    if f.artifact or f.in_job or f.owned or f.forbid or f.dump or f.melt then return false end
+    return item_disponivel(it)
+end
+
+-- recipiente com coisas dentro: só vai se tudo for do MESMO tipo de mercadoria (ex.: barril de vinho)
+local function conteudo_comerciavel(it)
+    local dentro = dfhack.items.getContainedItems(it)
+    if #dentro == 0 then return true, dentro end
+    if not RECIPIENTES[df.item_type[it:getType()]] then return false end
+    local tipo
+    for _, c in ipairs(dentro) do
+        local tc = df.item_type[c:getType()]
+        if not TIPOS_CONTEUDO[tc] or not livre(c) then return false end
+        if tipo and tc ~= tipo then return false end
+        tipo = tc
+    end
+    return true, dentro
+end
+
 local function item_comerciavel(it)
     local f = it.flags
-    if f.artifact or f.in_job or f.owned or f.in_inventory or f.forbid or f.dump or f.melt then return false end
-    if not item_disponivel(it) then return false end
-    if not TIPOS_COMERCIO[df.item_type[it:getType()]] then return false end
-    if #dfhack.items.getContainedItems(it) > 0 then return false end   -- recipiente com coisas dentro
+    if f.in_inventory or f.in_building then return false end
+    if not livre(it) then return false end
+    local tipo = df.item_type[it:getType()]
+    if not TIPOS_COMERCIO[tipo] then return false end
+    if f.container then return (conteudo_comerciavel(it)) end
+    -- comida dentro de um recipiente vai com o recipiente (não sozinha)
+    if TIPOS_COMIDA[tipo] and dfhack.items.getContainer(it) then return false end
     return true
 end
 
--- identificação do item igual em todos os computadores (tokens, não índices)
+-- identificação do item igual em todos os computadores (tokens, não índices).
+-- Recipiente com conteúdo: conteudo = {itens}; a chave é a do conteúdo + '@' + tipo do recipiente
 local function serializar(it)
     local t = it:getType()
     local tipo = df.item_type[t]
@@ -304,16 +351,31 @@ local function serializar(it)
     local mi = dfhack.matinfo.decode(it)
     local material = mi and mi:getToken() or '?'
     local subtipo = def and def.id or nil
-    return {
+    local s = {
         chave = tipo .. ':' .. (subtipo or '') .. ':' .. material,
         tipo = tipo, subtipo = subtipo, material = material,
         pilha = it:getStackSize(), qualidade = it:getQuality(),
         valor = dfhack.items.getValue(it),
     }
+    if it.flags.container then
+        local dentro = dfhack.items.getContainedItems(it)
+        if #dentro > 0 then
+            s.conteudo = {}
+            for _, c in ipairs(dentro) do
+                local sc = serializar(c)
+                s.conteudo[#s.conteudo + 1] = sc
+                s.valor = s.valor + sc.valor
+            end
+            s.chave = s.conteudo[1].chave .. '@' .. tipo
+        end
+    end
+    return s
 end
 
 local function descricao(it)
-    return dfhack.items.getReadableDescription(it)   -- já na fonte do DF
+    -- já na fonte do DF; tira os espaços que o DF deixa no lugar do material/qualidade vazios
+    local d = dfhack.items.getReadableDescription(it) or ''
+    return (d:gsub('^%s+', ''):gsub('%(%s+', '('):gsub('%s%s+', ' '))
 end
 
 -- grupos de mercadorias disponíveis: {{chave, nome (fonte do DF), quantidade, valor}} (mais valiosos primeiro)
@@ -357,6 +419,7 @@ function retirar_mercadorias(selecao, nome_utf8)
     end
     local itens = {}
     for _, e in ipairs(escolhidos) do
+        for _, c in ipairs(dfhack.items.getContainedItems(e.item)) do dfhack.items.remove(c) end
         dfhack.items.remove(e.item)
         itens[#itens + 1] = e.dados
     end
@@ -379,6 +442,40 @@ local function local_descarga()
     return u and xyz2pos(dfhack.units.getPosition(u)) or nil
 end
 
+-- materiais de reserva quando o do item não existe neste mundo (ex.: árvore que não há nos RAWs)
+local MATERIAL_RESERVA = {
+    ['PLANT:OAK:WOOD'] = {'PLANT:WILLOW:WOOD', 'PLANT:PINE:WOOD', 'PLANT:BIRCH:WOOD'},
+    ['INORGANIC:MITHRIL'] = {'INORGANIC:SILVER'},
+    ['INORGANIC:AMETHYST'] = {'INORGANIC:CLEAR_GLASS', 'INORGANIC:ONYX'},
+}
+
+local function achar_material(token)
+    local mi = dfhack.matinfo.find(token)
+    if mi then return mi end
+    for _, alt in ipairs(MATERIAL_RESERVA[token] or {}) do
+        mi = dfhack.matinfo.find(alt)
+        if mi then return mi end
+    end
+end
+
+-- cria UM item (e o conteúdo, se for recipiente); devolve o item ou nil
+local function criar_um(u, s, pos)
+    local t = df.item_type[s.tipo]
+    local sub = s.subtipo and dfhack.items.findSubtype(s.tipo .. ':' .. s.subtipo) or -1
+    local mi = achar_material(s.material)
+    if not t or not mi then return nil end
+    local novo = (dfhack.items.createItem(u, t, sub, mi.type, mi.index) or {})[1]
+    if not novo then return nil end
+    if s.pilha and s.pilha > 1 then novo.stack_size = s.pilha end
+    if s.qualidade and s.qualidade > 0 then pcall(function() novo.quality = s.qualidade end) end
+    if pos then dfhack.items.moveToGround(novo, pos) end
+    for _, c in ipairs(s.conteudo or {}) do
+        local dentro = criar_um(u, c, pos)
+        if dentro then dfhack.items.moveToContainer(dentro, novo) end
+    end
+    return novo
+end
+
 -- cria na fortaleza os itens de uma caravana; retorna quantos foram criados
 function criar_itens(itens)
     local u = dfhack.units.getCitizens(true)[1]
@@ -386,19 +483,9 @@ function criar_itens(itens)
     local pos = local_descarga()
     local n = 0
     for _, s in ipairs(itens) do
-        local ok = pcall(function()
-            local t = df.item_type[s.tipo]
-            local sub = s.subtipo and dfhack.items.findSubtype(s.tipo .. ':' .. s.subtipo) or -1
-            local mi = dfhack.matinfo.find(s.material)
-            if not t or not mi then return end
-            for _, novo in ipairs(dfhack.items.createItem(u, t, sub, mi.type, mi.index) or {}) do
-                if s.pilha and s.pilha > 1 then novo.stack_size = s.pilha end
-                if s.qualidade and s.qualidade > 0 then pcall(function() novo.quality = s.qualidade end) end
-                if pos then dfhack.items.moveToGround(novo, pos) end
-                n = n + 1
-            end
-        end)
-        if not ok then dfhack.printerr('terra-media: falha ao criar item ' .. tostring(s.chave)) end
+        local ok, novo = pcall(criar_um, u, s, pos)
+        if ok and novo then n = n + 1
+        else dfhack.printerr('terra-media: falha ao criar item ' .. tostring(s.chave) .. ' ' .. tostring(novo)) end
     end
     return n
 end

@@ -75,12 +75,23 @@ local function quebrar(s, largura)
     return linhas
 end
 
-local function descrever_troca(p)
-    local of, pe = {}, {}
-    for _, l in ipairs(p.oferta or {}) do of[#of + 1] = l.quantidade .. ' ' .. l.nome end
-    for _, l in ipairs(p.pedido or {}) do pe[#pe + 1] = l.quantidade .. ' ' .. l.nome end
-    return table.concat(of, ', '), table.concat(pe, ', ')
+-- "3 barras de ferro, 2 barris de vinho" (nomes podem ser texto ou mensagem do catálogo, no caso da IA)
+local function descrever_linhas(lista)
+    local r = {}
+    for _, l in ipairs(lista or {}) do r[#r + 1] = l.quantidade .. ' ' .. ler(l.nome or l.chave) end
+    return table.concat(r, ', ')
 end
+
+local function descrever_troca(p)
+    return descrever_linhas(p.oferta), descrever_linhas(p.pedido)
+end
+
+-- acordo: o que quem propõe manda por mês, o que recebe por mês
+local function descrever_acordo(p)
+    return descrever_linhas(p.entrega), descrever_linhas(p.recebe)
+end
+
+MESES_REPETIR = {0, 3, 6, 12}
 
 -------------------------------------------------------------------------------
 -- Janela de carga (enviar caravana / propor troca)
@@ -99,6 +110,7 @@ function JanelaCarga:init()
     self.meus = adaptador.listar_mercadorias()
     self.oferta = {}     -- chave -> quantidade
     self.pedido = {}     -- chave -> quantidade
+    self.meses = 0       -- troca repetida todo mês por N meses = acordo comercial (DIP-04)
     self.contador = 0
     if self.modo == 'troca' then mp().pedir_mercado(self.destino) end
     local troca = self.modo == 'troca'
@@ -133,6 +145,17 @@ function JanelaCarga:init()
                    cor = COLOR_YELLOW, on_activate = function() self:confirmar() end},
         tema.Botao{frame = {b = 0, l = 32}, key = 'LEAVESCREEN', label = L('geral.cancelar'),
                    on_activate = function() self.parent_view:dismiss() end},
+        tema.Botao{frame = {b = 0, l = 50, w = 4 + #t(L('carga.repetir', {n = 12}))}, key = 'CUSTOM_CTRL_R', visible = troca,
+                   label = function()
+                       return self.meses > 0 and L('carga.repetir', {n = self.meses}) or L('carga.repetir_nao')
+                   end,
+                   cor = function() return self.meses > 0 and COLOR_LIGHTCYAN or COLOR_GREY end,
+                   on_activate = function()
+                       for i, m in ipairs(MESES_REPETIR) do
+                           if m == self.meses then self.meses = MESES_REPETIR[i % #MESES_REPETIR + 1] break end
+                       end
+                       self:atualizar()
+                   end},
     }
     self.foco = 'meus'
     self:atualizar()
@@ -190,7 +213,7 @@ local function linhas(grupos, escolhidos, nome_em_utf8, largura)
     local choices = {}
     for _, g in ipairs(grupos) do
         local q = escolhidos[g.chave] or 0
-        local nome = nome_em_utf8 and t(g.nome) or g.nome
+        local nome = nome_em_utf8 and t(ler(g.nome)) or g.nome
         local preco = ' ' .. num(g.valor // math.max(1, g.quantidade)) .. '$'
         nome = nome:sub(1, largura - 12 - #preco)
         choices[#choices + 1] = {
@@ -240,6 +263,9 @@ function JanelaCarga:atualizar()
                 .. L(saldo >= 0 and 'carga.generosa' or 'carga.vantajosa')),
                 pen = saldo >= 0 and COLOR_LIGHTGREEN or COLOR_YELLOW}
         end
+        if self.meses > 0 then
+            tk[#tk + 1] = {text = t('   ' .. L('carga.acordo_explica', {n = self.meses})), pen = COLOR_LIGHTCYAN}
+        end
     end
     self.subviews.resumo:setText(tk)
 end
@@ -264,12 +290,32 @@ function JanelaCarga:confirmar()
     if self.modo == 'troca' then
         for _, g in ipairs(self.deles or {}) do
             local q = self.pedido[g.chave] or 0
-            if q > 0 then pedido[#pedido + 1] = {chave = g.chave, nome = g.nome, quantidade = q} end
+            if q > 0 then
+                pedido[#pedido + 1] = {chave = g.chave, nome = g.nome, quantidade = q,
+                                       valor_unit = g.valor / math.max(1, g.quantidade)}
+            end
         end
         if #pedido == 0 then
             tema.mensagem(L('proposta.troca_titulo'), L('carga.escolha_pedido'), COLOR_YELLOW)
             return
         end
+    end
+    if self.modo == 'troca' and self.meses > 0 then
+        -- acordo: nada sai da fortaleza agora; cada lado manda a sua parte uma vez por mês
+        local entrega = {}
+        for _, g in ipairs(self.meus) do
+            local q = self.oferta[g.chave] or 0
+            if q > 0 then
+                entrega[#entrega + 1] = {chave = g.chave, nome = texto.para_utf8(g.nome), quantidade = q,
+                                         valor_unit = g.valor / math.max(1, g.quantidade)}
+            end
+        end
+        if not mp().propor(self.destino, 'acordo', nil, nil, {entrega = entrega, recebe = pedido, meses = self.meses}) then
+            tema.mensagem(L('carga.carga'), L('carga.sem_conexao'), COLOR_RED)
+            return
+        end
+        self.parent_view:dismiss()
+        return
     end
     local itens, err = adaptador.retirar_mercadorias(selecao, texto.para_utf8)
     if not itens then
@@ -422,7 +468,8 @@ function JanelaDiplomacia:atualizar()
     local donos = {}
     for _, j in ipairs(e.sala.jogadores or {}) do if j.reino then donos[j.reino] = j end end
     local choices = {}
-    for _, id in ipairs(reinos.ORDEM) do
+    local participantes = (e.sala.regras and e.sala.regras.reinos) or reinos.ORDEM
+    for _, id in ipairs(participantes) do
         if id ~= eu then
             local r = diplo.relacao_publica(pub, eu, id)
             local est, cor = estado_relacao(r)
@@ -453,6 +500,9 @@ function JanelaDiplomacia:atualizar()
             if p.tipo == 'troca' then
                 local of, pe = descrever_troca(p)
                 desc = desc .. ': ' .. L('diplo.troca_por', {oferta = of, pedido = pe})
+            elseif p.tipo == 'acordo' then
+                local en, re = descrever_acordo(p)
+                desc = desc .. ': ' .. L('diplo.acordo_por', {entrega = en, recebe = re, n = p.meses or 0})
             end
             ps[#ps + 1] = {text = {{text = entrada and '! ' or '  ', pen = COLOR_YELLOW},
                                    {text = t(desc):sub(1, LARGURA - 10), pen = entrada and COLOR_WHITE or COLOR_GREY}},
@@ -477,6 +527,17 @@ function JanelaDiplomacia:atualizar()
             cv[#cv + 1] = {text = ' > ', pen = COLOR_GREY}
             cv[#cv + 1] = {text = t(nome_reino(c.para)), pen = tema.cor_reino(c.para)}
             cv[#cv + 1] = {text = t('   ' .. L('diplo.caravana_linha', {n = c.itens, valor = num(c.valor or 0), quando = quando})), pen = COLOR_WHITE}
+            cv[#cv + 1] = NEWLINE
+        end
+    end
+    for _, ac in ipairs(pub.acordos or {}) do
+        if ac.de == eu or ac.para == eu then
+            local outro = ac.de == eu and ac.para or ac.de
+            local manda, recebe = descrever_linhas(ac.de == eu and ac.entrega or ac.recebe),
+                                  descrever_linhas(ac.de == eu and ac.recebe or ac.entrega)
+            cv[#cv + 1] = {text = t(L('diplo.acordo_linha', {reino = nome_reino(outro), manda = manda, recebe = recebe,
+                                                              n = ac.restantes or 0})):sub(1, LARGURA - 6),
+                           pen = COLOR_LIGHTCYAN}
             cv[#cv + 1] = NEWLINE
         end
     end
@@ -578,7 +639,7 @@ local function aceitar_troca(p)
     local faltas = {}
     for _, l in ipairs(p.pedido or {}) do
         if (tem[l.chave] or 0) < l.quantidade then
-            faltas[#faltas + 1] = L('diplo.falta_item', {n = l.quantidade, nome = l.nome or l.chave, tem = tem[l.chave] or 0})
+            faltas[#faltas + 1] = L('diplo.falta_item', {n = l.quantidade, nome = ler(l.nome or l.chave), tem = tem[l.chave] or 0})
         end
     end
     if #faltas > 0 then
@@ -606,6 +667,10 @@ function JanelaDiplomacia:abrir_proposta(c)
     if p.tipo == 'troca' then
         local of, pe = descrever_troca(p)
         txt = txt .. '\n\n' .. L('diplo.detalhe_troca', {oferta = of, valor = num(p.valor_oferta or 0), pedido = pe})
+    elseif p.tipo == 'acordo' then
+        local en, re = descrever_acordo(p)
+        txt = txt .. '\n\n' .. L('diplo.detalhe_acordo', {entrega = en, recebe = re, n = p.meses or 0,
+                                                          custo = -diplo.REP.acordo_quebrado})
     elseif p.tipo == 'paz' then
         txt = txt .. '\n\n' .. L('diplo.detalhe_paz', {n = diplo.REP.paz})
     elseif p.tipo == 'alianca' then

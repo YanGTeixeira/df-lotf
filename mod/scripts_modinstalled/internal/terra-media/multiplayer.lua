@@ -18,6 +18,7 @@ local adaptador = reqscript('internal/terra-media/df_adaptador')
 local reinos = reqscript('internal/terra-media/reinos')
 local texto = reqscript('internal/terra-media/texto')
 local idioma = reqscript('internal/terra-media/idioma')
+local regras_mod = reqscript('internal/terra-media/regras')
 
 -- mensagens (chave + parâmetros); `M` neste arquivo é o estado do multiplayer
 local Msg = idioma.M
@@ -71,6 +72,8 @@ local function novo_estado()
         mundo_versao = nil, dl = nil, parte_pendente = nil, ultimo_progresso = 0, mundo_local = nil,
         -- comércio
         ultimo_mercado = -1e9, mercados = {},
+        -- partida (placar, histórico, log da IA)
+        historico = nil, log_ia = nil, fase_anterior = nil,
         log = {}, ultimo_erro = nil,
     }
 end
@@ -115,7 +118,7 @@ local function config_sala()
     local fs, base = adaptador.sistema_arquivos(), adaptador.pasta_saves()
     return {
         mundo_id = adaptador.id_mundo(), versao_mod = P.VERSAO_MOD, segredo_host = M.config.segredo,
-        reinos_validos = reinos.ORDEM, gerar_token = gerar_token,
+        reinos_validos = reinos.ORDEM, gerar_token = gerar_token, regras = M.config.regras,
         manifesto = function(pasta)
             if not mundo.nome_seguro(pasta) then return nil, Msg('erro.nome_pasta') end
             return mundo.manifesto(fs, base, pasta)
@@ -176,8 +179,15 @@ local function servidor_passo(agora)
     end
 end
 
+local function offline() return M and M.config and M.config.modo == 'offline' end
+
 local function iniciar_servidor(porta)
-    local ok, srv = pcall(rede.Servidor, {porta = porta})
+    local ok, srv
+    if offline() then
+        ok, srv = true, rede.ServidorLocal{}          -- sem rede: nenhuma porta é aberta
+    else
+        ok, srv = pcall(rede.Servidor, {porta = porta})
+    end
     if not ok then return false, Msg('erro.abrir_porta', {porta = porta, erro = tostring(srv)}) end
     M.servidor = srv
     M.S = sala.restaurar(adaptador.ler_json(caminho(ARQUIVO_SALA)), config_sala())
@@ -309,10 +319,24 @@ end
 local function aplicar_evento(ev, registro)
     local ja = false
     for _, id in ipairs(registro.ids) do if id == ev.id then ja = true break end end
-    if not ja then
+    if not ja and ev.tipo == 'parcela' then
+        -- parcela de um acordo comercial: retira da fortaleza e manda a caravana sozinho
+        local itens = adaptador.retirar_mercadorias(ev.linhas or {}, texto.para_utf8)
+        if itens and cliente_enviar('enviar_caravana', {para = ev.destino, itens = itens, acordo = ev.acordo}) then
+            anunciar(Msg('evento.parcela_enviada', {reino = R(ev.destino), n = #itens}), COLOR_LIGHTGREEN)
+        else
+            if itens then adaptador.criar_itens(itens) end
+            cliente_enviar('acordo_falhou', {id = ev.acordo})
+            anunciar(Msg('evento.parcela_falhou', {reino = R(ev.destino)}), COLOR_LIGHTRED)
+        end
+        table.insert(registro.ids, ev.id)
+        adaptador.salvar_dados(CHAVE_EVENTOS, registro)
+    elseif not ja then
         local n = adaptador.criar_itens(ev.itens or {})
         if ev.tipo == 'caravana' then
             anunciar(Msg('evento.caravana', {de = R(ev.de), n = n}), COLOR_LIGHTGREEN)
+        elseif ev.tipo == 'renda' then
+            anunciar(Msg('evento.renda', {n = n}), COLOR_LIGHTGREEN)
         elseif ev.tipo == 'devolucao' then
             local motivo = tostring(ev.motivo or 'desconhecido'):gsub(' ', '_')   -- saves antigos usavam espaços
             anunciar(Msg('evento.devolucao', {motivo = '@devolucao.' .. motivo, n = n}), COLOR_YELLOW)
@@ -355,8 +379,19 @@ function TRATAR.bem_vindo(d)
     end
     verificar_mundo_da_sala()
 end
+local function abrir_placar()
+    pcall(function() dfhack.run_script('terra-media/placar') end)
+end
+
 function TRATAR.sala(d)
+    local antes = M.snapshot and M.snapshot.fase
     M.snapshot = d
+    if d.fase == 'fim' and antes == 'jogo' then
+        local res = d.partida and d.partida.resultado
+        local v = res and res.vencedores or {}
+        anunciar(Msg('aviso.fim_partida', {reino = R(v[1] or '?'), n = #v}), COLOR_YELLOW)
+        if adaptador.jogo_carregado() then abrir_placar() end
+    end
     local eu = meu_jogador()
     local ctl = controle()
     if eu and eu.reino and ctl then
@@ -376,9 +411,13 @@ function TRATAR.eventos(d)
     -- só aplica com a fortaleza aberta; sem confirmação o servidor reenvia depois
     if not adaptador.jogo_carregado() then return end
     local registro = eventos_aplicados()
+    -- outra partida (sala nova): os ids recomeçam, então os já aplicados não valem mais
+    if d.partida and registro.partida ~= d.partida then registro = {ids = {}, partida = d.partida} end
     for _, ev in ipairs(d.lista or {}) do aplicar_evento(ev, registro) end
 end
 function TRATAR.mercado(d) M.mercados[d.reino] = d.grupos or {} end
+function TRATAR.historico(d) M.historico = d.historico or {} end
+function TRATAR.log_ia(d) M.log_ia = d.log or {} end
 function TRATAR.aviso(d) anunciar(d.msg or tostring(d.texto), COLOR_LIGHTCYAN) end
 function TRATAR.conversa(d) registrar(('%s: %s'):format(tostring(d.de), tostring(d.texto)), COLOR_WHITE) end
 function TRATAR.erro(d)
@@ -400,7 +439,12 @@ local function tentar_conectar(agora)
     M.ultima_tentativa = agora
     local endereco = M.papel == 'host' and '127.0.0.1' or M.config.endereco
     -- atenção: conectar BLOQUEIA o jogo (2 s com porta fechada, ~21 s com endereço inalcançável)
-    local con, err = rede.conectar(endereco, M.config.porta)
+    local con, err
+    if offline() then
+        if M.servidor then con = M.servidor:conectar() else err = idioma.L('rede.sem_sala_local') end
+    else
+        con, err = rede.conectar(endereco, M.config.porta)
+    end
     if not con then
         M.falhas = (M.falhas or 0) + 1
         M.ultimo_erro = Msg('rede.falha_conectar', {endereco = endereco, porta = M.config.porta, erro = tostring(err)})
@@ -538,10 +582,13 @@ local function ja_em_sala()
     return M and M.papel
 end
 
-function criar_sala(porta, nome)
+-- regras: tabela de regras.lua (o modo 'offline' cria a sala sem rede)
+function criar_sala(porta, nome, regras)
     if ja_em_sala() then return false, Msg('erro.ja_em_sala') end
     definir_M(novo_estado())
-    M.config = {papel = 'host', porta = porta or P.PORTA_PADRAO, nome = nome, segredo = gerar_token(), auto = true}
+    regras = regras_mod.normalizar(regras or regras_mod.padrao('lan'), reinos.ORDEM)
+    M.config = {papel = 'host', porta = porta or P.PORTA_PADRAO, nome = nome, segredo = gerar_token(), auto = true,
+                modo = regras.modo, regras = regras}
     M.papel = 'host'
     adaptador.gravar_json(caminho(ARQUIVO_SALA), {})   -- sala nova
     local ok, err = iniciar_servidor(M.config.porta)
@@ -578,6 +625,20 @@ function marcar_pronto(valor) return enviar('pronto', {valor = valor}) end
 function iniciar_partida() return enviar('iniciar', {}) end
 function conversar(msg) return enviar('conversa', {texto = texto.limpar_utf8(msg)}) end
 function definir_mundo(pasta) return enviar('definir_mundo', {pasta = pasta}) end
+function definir_regras(r) return enviar('definir_regras', {regras = r}) end
+function pedir_historico() return enviar('pedir_historico', {}) end
+function pedir_log_ia() return enviar('pedir_log_ia', {}) end
+function historico() M = RT.M return M and M.historico end
+function log_ia() M = RT.M return M and M.log_ia end
+function cancelar_acordo(id) return enviar('cancelar_acordo', {id = id}) end
+
+-- resumo do censo desta fortaleza para a sala (IA, placar, histórico)
+function informar_censo(resumo)
+    M = RT.M
+    if not (M and M.snapshot and M.snapshot.fase ~= 'lobby' and resumo) then return false end
+    return cliente_enviar('censo', {populacao = resumo.populacao, recursos = resumo.recursos, indices = resumo.indices,
+                                    riqueza = resumo.riqueza, abastecimento_dias = resumo.abastecimento_dias})
+end
 
 function reconectar_agora()
     M = RT.M
@@ -600,9 +661,13 @@ local function enviar_com_itens(tipo, dados, itens)
     return ok
 end
 
--- tipo: 'paz' | 'alianca' | 'passagem' | 'troca' (troca: oferta = itens retirados, pedido = {{chave, nome, quantidade}})
-function propor(para, tipo, oferta, pedido)
-    return enviar_com_itens('propor', {para = para, tipo = tipo, oferta = oferta, pedido = pedido}, oferta)
+-- tipo: 'paz' | 'alianca' | 'passagem' | 'troca' | 'acordo'
+-- troca: oferta = itens retirados, pedido = {{chave, nome, quantidade}}
+-- acordo: extra = {entrega = linhas, recebe = linhas, meses = n} (nada sai da fortaleza agora)
+function propor(para, tipo, oferta, pedido, extra)
+    local dados = {para = para, tipo = tipo, oferta = oferta, pedido = pedido}
+    for k, v in pairs(extra or {}) do dados[k] = v end
+    return enviar_com_itens('propor', dados, oferta)
 end
 function responder_proposta(id, aceitar, itens)
     return enviar_com_itens('responder_proposta', {id = id, aceitar = aceitar, itens = itens}, itens)
@@ -630,7 +695,7 @@ function estado()
     if not M or not M.papel then return {papel = nil} end
     local eu = meu_jogador()
     return {
-        papel = M.papel, conectado = M.con ~= nil and M.con.viva, config = M.config,
+        papel = M.papel, conectado = M.con ~= nil and M.con.viva, config = M.config, modo = M.config.modo or 'lan',
         meu_id = M.meu_id, eu = eu, sala = M.snapshot, sincronia = M.sincronia,
         log = M.log, erro = M.ultimo_erro,
         -- só para o host: nil = pode iniciar; mensagem = motivo de não poder (erro também é mensagem)

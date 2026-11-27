@@ -488,9 +488,13 @@ teste('diplomacia: guerra, paz e reputação', function()
     igual(diplo.reputacao(D, 'erebor'), 25)
     assert(not diplo.aliados(D, 'erebor', 'gondor'), 'guerra desfaz a aliança')
     -- IA
-    igual((diplo.ia_decide(D, {tipo = 'alianca', de = 'erebor'})), false, 'reputação baixa')
-    igual((diplo.ia_decide(D, {tipo = 'passagem', de = 'gondor'})), true)
-    igual((diplo.ia_decide(D, {tipo = 'troca', de = 'gondor'})), false)
+    local ia = reqscript('internal/terra-media/ia')
+    local regras = reqscript('internal/terra-media/regras')
+    local dif, agr = regras.parametros_ia(regras.padrao())
+    local prm = {dif = dif, agr = agr}
+    igual((ia.avaliar_proposta({diplo = D}, {tipo = 'alianca', de = 'erebor'}, prm)), false, 'reputação baixa')
+    igual((ia.avaliar_proposta({diplo = D}, {tipo = 'passagem', de = 'gondor'}, prm)), true)
+    igual((ia.avaliar_proposta({diplo = D}, {tipo = 'troca', de = 'gondor'}, prm)), false, 'sem modelo não negocia')
 end)
 teste('diplomacia: caravana, rota e chegada', function()
     local D = diplo.nova()
@@ -658,6 +662,29 @@ if adaptador.jogo_carregado() then
         os.remove(base .. destino .. '/.terra-media')
         dfhack.filesystem.rmdir(base .. destino)
     end)
+    teste('catálogo da IA: itens de verdade (criar, chave, valor, retirar)', function()
+        local sim = reqscript('internal/terra-media/simulacao')
+        local antes = adaptador.contar_mercadorias()
+        local itens, cats = {}, {}
+        for cat in pairs(sim.CATALOGO) do itens[#itens + 1] = sim.item_de(cat) cats[#cats + 1] = cat end
+        igual(adaptador.criar_itens(itens), #itens, 'todos criados (com recipiente e material de reserva)')
+        local depois = adaptador.contar_mercadorias()
+        local selecao = {}
+        for _, cat in ipairs(cats) do
+            local ch = sim.CATALOGO[cat].chave
+            igual((depois[ch] or 0) - (antes[ch] or 0), 1, cat .. ': chave do catálogo = chave do item real')
+            selecao[#selecao + 1] = {chave = ch, quantidade = 1}
+        end
+        local tirados = assert(adaptador.retirar_mercadorias(selecao))
+        igual(#tirados, #cats)
+        for _, it in ipairs(tirados) do
+            local cat = sim.CHAVES[it.chave]
+            igual((sim.classificar(it)), cat, it.chave)
+            local esperado = sim.item_de(cat).valor
+            assert(it.valor >= esperado * 0.5 and it.valor <= esperado * 2,
+                   ('%s: valor no DF %s longe do VALOR %s'):format(cat, it.valor, esperado))
+        end
+    end)
     teste('persistencia ida e volta', function()
         adaptador.salvar_dados('terra-media/teste', {a = 1, b = {c = 'ção'}})
         local v = adaptador.ler_dados('terra-media/teste')
@@ -665,6 +692,455 @@ if adaptador.jogo_carregado() then
         dfhack.persistent.deleteSiteData('terra-media/teste')
     end)
 end
+
+
+-------------------------------------------------------------------------------
+-- v0.7: regras, simulação, IA, placar, offline, acordos
+-------------------------------------------------------------------------------
+local regras = reqscript('internal/terra-media/regras')
+local simulacao = reqscript('internal/terra-media/simulacao')
+local ia = reqscript('internal/terra-media/ia')
+local pontuacao = reqscript('internal/terra-media/pontuacao')
+local partida = reqscript('internal/terra-media/partida')
+local rede = reqscript('internal/terra-media/rede')
+
+-- nenhum número inválido (negativo, NaN, infinito) no modelo
+local function modelo_valido(m, nome)
+    local function ok(v, k)
+        assert(type(v) == 'number' and v == v and v >= 0 and v < 1e12, ('%s: %s inválido (%s)'):format(nome, k, tostring(v)))
+    end
+    for k, v in pairs(m.rec) do ok(v, 'rec.' .. k) end
+    for k, v in pairs(m.pop) do ok(v, 'pop.' .. k) assert(v == math.floor(v), nome .. ': pop fracionária ' .. k) end
+    ok(m.tesouro, 'tesouro')
+    assert(m.pop.total <= simulacao.POP_MAX, nome .. ': passou do teto de população')
+end
+
+teste('regras: padrão e validação', function()
+    local r = regras.padrao('offline')
+    igual(r.modo, 'offline'); igual(r.max_jogadores, 1); igual(#r.reinos, 4); igual(r.anos, 5)
+    igual(regras.min_jogadores(r), 1); igual(regras.pausa_por_ausencia(r), false)
+    local l = regras.normalizar({modo = 'lan', anos = 99, dificuldade = 'impossivel', reinos = {'mordor', 'erebor', 'x'},
+                                 max_jogadores = 9, pesos = {riqueza = 500}})
+    igual(l.modo, 'lan'); igual(l.anos, 5, 'duração inválida volta ao padrão'); igual(l.dificuldade, 'normal')
+    igual(#l.reinos, 2); igual(l.reinos[1], 'erebor', 'ordem oficial'); igual(l.max_jogadores, 2, 'limitado aos reinos')
+    igual(l.pesos.riqueza, regras.PESOS_PADRAO.riqueza, 'peso fora da faixa ignorado')
+    igual(#regras.normalizar({reinos = {'gondor'}}).reinos, 4, 'menos de 2 reinos: padrão')
+    igual(regras.min_jogadores(l), 2); igual(regras.pausa_por_ausencia(l), true)
+    igual(regras.proximo(regras.DURACOES, 10), 1); igual(regras.proximo(regras.DURACOES, 5), 7)
+    igual(regras.duracao_ticks({anos = 2}), 2 * 403200)
+end)
+
+teste('simulação: reino da IA por 10 anos sem valores inválidos', function()
+    local terr = mapa.territorios_iniciais()
+    for _, id in ipairs(reinos.ORDEM) do
+        local m = simulacao.novo_ia(id)
+        local renda = simulacao.renda_territorio(id, terr)
+        local migrantes = 0
+        for d = 1, 10 * simulacao.DIAS_POR_ANO do
+            m.foco = ia.foco_desejado(m, regras.AGRESSIVIDADE.normal)
+            simulacao.reorganizar(m, 1)
+            for _, o in ipairs(simulacao.passo_dia(m, {eficiencia = 0.95, renda = renda})) do
+                if o.tipo == 'migrantes' then migrantes = migrantes + o.n end
+            end
+            if d % 336 == 0 then modelo_valido(m, id .. ' ano ' .. d // 336) end
+        end
+        assert(m.pop.total > 20, id .. ': a IA cresce (' .. m.pop.total .. ')')
+        assert(migrantes > 0, id .. ': recebeu migrantes')
+        assert(m.rec.ferro + m.rec.armas + m.rec.armaduras > 0, id .. ': produz metal')
+        assert(simulacao.riqueza(m) > 1000, id .. ': acumula riqueza')
+    end
+end)
+
+teste('simulação: paridade humano x IA e consumo', function()
+    -- humano com os mesmos números que uma IA produz exatamente o mesmo (ECO-03)
+    local ia_m = simulacao.novo_ia('gondor')
+    local resumo = simulacao.resumo(ia_m)
+    local hum = simulacao.de_censo('gondor', resumo)
+    hum.foco = ia_m.foco
+    local a, b = simulacao.producao(ia_m, 1), simulacao.producao(hum, 1)
+    for k, v in pairs(a.ganho) do igual(math.floor(v * 1000), math.floor((b.ganho[k] or 0) * 1000), 'ganho ' .. k) end
+    -- índices pela mesma fórmula do censo
+    local r1 = simulacao.resumo(ia_m)
+    local r2 = censo.calcular_indices(ia_m.pop, ia_m.rec, reinos.obter('gondor'))
+    igual(math.floor(r1.indices.economia), math.floor(r2.economia))
+    -- sem comida nem bebida: fome e mortes, nunca negativo
+    local f = simulacao.novo_ia('mordor')
+    f.rec.alimentos, f.rec.bebida = 0, 0
+    f.pop.trabalhadores = 0
+    local antes = f.pop.total
+    for _ = 1, 60 do simulacao.passo_dia(f, {}) end
+    modelo_valido(f, 'fome')
+    assert(f.pop.total < antes, 'a fome mata')
+    -- território: só regiões além da capital rendem; Lothlórien (1 região) não tem renda
+    local terr = mapa.territorios_iniciais()
+    igual(next(simulacao.renda_territorio('lothlorien', terr)), nil)
+    assert((simulacao.renda_territorio('gondor', terr).alimentos or 0) > 0, 'planícies de Gondor dão comida')
+end)
+
+teste('simulação: mercadorias de verdade (retirar e receber)', function()
+    local m = simulacao.novo_ia('erebor')
+    m.rec.ferro, m.rec.bebida = 30, 500
+    local merc = simulacao.mercado(m)
+    local ferro
+    for _, g in ipairs(merc) do if g.categoria == 'ferro' then ferro = g end end
+    assert(ferro and ferro.quantidade == 30 and ferro.chave == 'BAR::INORGANIC:IRON')
+    assert(not simulacao.retirar(m, {{chave = ferro.chave, quantidade = 31}}), 'não tira além do estoque')
+    local itens = assert(simulacao.retirar(m, {{chave = ferro.chave, quantidade = 5}}))
+    igual(#itens, 5); igual(m.rec.ferro, 25); igual(itens[1].tipo, 'BAR'); igual(itens[1].material, 'INORGANIC:IRON')
+    -- bebida vai em barril, com o conteúdo
+    local beb = assert(simulacao.retirar(m, {{chave = simulacao.CATALOGO.bebida.chave, quantidade = 1}}))
+    igual(beb[1].tipo, 'BARREL'); igual(beb[1].conteudo[1].tipo, 'DRINK')
+    -- outro reino recebe e soma às mesmas categorias
+    local g = simulacao.novo_ia('gondor')
+    local f0, b0 = g.rec.ferro, g.rec.bebida
+    simulacao.receber(g, itens); simulacao.receber(g, beb)
+    igual(g.rec.ferro, f0 + 5); igual(g.rec.bebida, b0 + 10)
+    -- itens de um humano (serializados pelo adaptador) também são classificados
+    igual((simulacao.classificar({tipo = 'BOULDER', material = 'INORGANIC:HEMATITE'})), 'minerio')
+    igual((simulacao.classificar({tipo = 'BOULDER', material = 'INORGANIC:GRANITE'})), 'pedra')
+    igual((simulacao.classificar({tipo = 'BAR', material = 'INORGANIC:STEEL'})), 'ferro')
+    igual((simulacao.classificar({tipo = 'HELM', material = 'INORGANIC:IRON'})), 'armaduras')
+    igual((simulacao.classificar({tipo = 'PANTS', material = 'PLANT:GRASS_TAIL_PIG:THREAD'})), 'roupas')
+    local t0 = g.tesouro
+    simulacao.receber(g, {{tipo = 'FIGURINE', material = 'INORGANIC:GOLD', valor = 300}})
+    igual(g.tesouro, t0 + 300, 'o que não é categoria vira riqueza')
+    -- renda mensal: frações guardadas para o mês seguinte
+    local acum = {}
+    igual(#simulacao.itens_de_renda({ferro = 0.6}, acum), 0)
+    igual(#simulacao.itens_de_renda({ferro = 0.6}, acum), 1)
+    assert(math.abs(acum.ferro - 0.2) < 1e-9)
+    -- chave -> categoria (usada pela IA para ler mercados humanos)
+    igual(ia.categoria_da_chave('BAR::INORGANIC:IRON'), 'ferro')
+    igual(ia.categoria_da_chave('DRINK::PLANT:MUSHROOM_HELMET_PLUMP:DRINK@BARREL'), 'bebida')
+    igual(ia.categoria_da_chave('WOOD::PLANT:OAK:WOOD'), 'madeira')
+end)
+
+teste('pontuação: normalização, pesos e empates', function()
+    local function r(pop, riq, mil) return {resumo = {populacao = {total = pop}, riqueza = riq, indices = {militar = mil, economia = 10}}} end
+    local por = {erebor = r(50, 1000, 10), gondor = r(50, 1000, 10), mordor = r(10, 100, 50)}
+    por.erebor.territorios, por.gondor.territorios, por.mordor.territorios = 2, 2, 3
+    local rk = pontuacao.calcular(por, regras.PESOS_PADRAO)
+    igual(#rk, 3)
+    igual(rk[1].posicao, 1); igual(rk[2].posicao, 1, 'empate'); igual(rk[3].posicao, 3)
+    igual(rk[1].categorias.populacao, 100); igual(rk[3].categorias.militar, 100)
+    local v = pontuacao.vencedores(rk)
+    igual(#v, 2)
+    for _, l in ipairs(rk) do assert(l.total >= 0 and l.total <= 100) end
+    -- todos zerados: ninguém quebra (nada a dividir), todos empatados
+    local vazio = {resumo = {populacao = {total = 0}, riqueza = 0, indices = {}}}
+    local z = pontuacao.calcular({erebor = vazio, gondor = vazio})
+    igual(z[1].total, 0); igual(z[2].posicao, 1)
+end)
+
+teste('IA: mundos sintéticos (troca, paz, passagem)', function()
+    local dif, agr = regras.parametros_ia(regras.padrao())
+    local prm = {dif = dif, agr = agr}
+    local D = diplo.nova()
+    -- Erebor com fome; Gondor (IA) tem comida no mercado
+    local eu = simulacao.novo_ia('erebor')
+    eu.rec.alimentos, eu.rec.ferro = 1, 60
+    local gondor = simulacao.novo_ia('gondor')
+    gondor.rec.alimentos = 2000
+    local visao = {eu = 'erebor', dia = 10, modelo = eu, diplo = diplo.publico(D),
+                   reinos = {erebor = {}, gondor = {}}, mercados = {gondor = simulacao.mercado(gondor)},
+                   territorios = mapa.territorios_iniciais()}
+    local acoes, log = ia.decidir(visao, {}, prm)
+    igual(#acoes, 1, 'uma ação por reavaliação')
+    local a = acoes[1]
+    igual(a.tipo, 'propor'); igual(a.dados.tipo, 'troca'); igual(a.dados.para, 'gondor')
+    igual(ia.categoria_da_chave(a.dados.pedido[1].chave), 'alimentos')
+    assert(#a.dados.oferta_selecao > 0, 'oferece as sobras')
+    igual(a.motivo.k, 'ia.motivo.falta')
+    -- não repete antes da próxima reavaliação
+    local mem = {proxima = 100}
+    igual(#ia.decidir(visao, mem, prm), 0)
+    -- avaliação: oferta boa aceita, ruim recusada, sem estoque recusada
+    local pedido = {{chave = simulacao.CATALOGO.alimentos.chave, quantidade = 4}}
+    local bom = {tipo = 'troca', de = 'erebor', oferta = itens('BAR::INORGANIC:IRON', 10, 30), pedido = pedido}
+    local ruim = {tipo = 'troca', de = 'erebor', oferta = itens('BAR::INORGANIC:IRON', 1, 1), pedido = pedido}
+    igual((ia.avaliar_proposta({modelo = gondor, diplo = D}, bom, prm)), true)
+    igual((ia.avaliar_proposta({modelo = gondor, diplo = D}, ruim, prm)), false)
+    local demais = {tipo = 'troca', de = 'erebor', oferta = bom.oferta,
+                    pedido = {{chave = simulacao.CATALOGO.mithril.chave, quantidade = 1}}}
+    local ok, motivo = ia.avaliar_proposta({modelo = gondor, diplo = D}, demais, prm)
+    igual(ok, false); igual(motivo.k, 'ia.motivo.sem_estoque')
+    -- em guerra, um reino pacífico propõe a paz
+    diplo.declarar_guerra(D, 'mordor', 'erebor')
+    local _, agr_p = regras.parametros_ia({agressividade = 'pacifica'})
+    local cheio = simulacao.novo_ia('erebor')
+    local v2 = {eu = 'erebor', dia = 5, modelo = cheio, diplo = diplo.publico(D), reinos = {erebor = {}, mordor = {}},
+                mercados = {}, territorios = mapa.territorios_iniciais()}
+    local a2 = ia.decidir(v2, {}, {dif = dif, agr = agr_p})
+    igual(a2[1] and a2[1].dados.tipo, 'paz')
+    -- sem faltas e em paz: passagem com o vizinho
+    local v3 = {eu = 'gondor', dia = 5, modelo = simulacao.novo_ia('gondor'), diplo = diplo.publico(diplo.nova()),
+                reinos = {gondor = {}, mordor = {}}, mercados = {}, territorios = mapa.territorios_iniciais()}
+    v3.modelo.rec.alimentos, v3.modelo.rec.bebida = 2000, 2000
+    local a3 = ia.decidir(v3, {}, prm)
+    igual(a3[1] and a3[1].dados.tipo, 'passagem'); igual(a3[1].alvo, 'mordor')
+    -- recusa lembrada: não insiste
+    local mem3 = {}
+    ia.lembrar_recusa(mem3, 'mordor', 'passagem', 5)
+    igual(#ia.decidir(v3, mem3, prm), 0)
+end)
+
+teste('rede: conexão em memória (offline)', function()
+    local srv = rede.ServidorLocal{}
+    local cli = srv:conectar()
+    local ids = srv:aceitar()
+    igual(#ids, 1)
+    assert(cli:enviar(P.codificar('ola', {nome = 'A'})))
+    local recebido = srv.conexoes[ids[1]]:receber()
+    igual(#recebido, 1); igual(P.decodificar(recebido[1]).dados.nome, 'A')
+    srv:enviar(ids[1], P.codificar('sala', {}))
+    srv:enviar_blob(ids[1], 'abc')
+    local r = cli:receber()
+    igual(#r, 2); igual(r[2].blob, 'abc')
+    srv:fechar_conexao(ids[1])
+    cli:receber()
+    igual(cli.viva, false, 'fechar derruba a outra ponta')
+end)
+
+-- sala offline com 1 humano (Gondor) e IAs
+local function sala_offline(extra)
+    local r = regras.padrao('offline')
+    for k, v in pairs(extra or {}) do r[k] = v end
+    local S = sala.nova{mundo_id = 'M1', versao_mod = 'v', segredo_host = 'S', reinos_validos = REINOS_IDS,
+                        gerar_token = function() return 'tk' end, regras = r}
+    ola(S, 1, 'Ana', {segredo = 'S'})
+    sala.processar(S, 1, msg('escolher_reino', {reino = 'gondor'}), 0)
+    return S
+end
+
+teste('sala offline: 1 jogador, sem pronto, sem pausa', function()
+    local S = sala_offline()
+    assert(tem(ola(S, 2, 'Bia'), 'erro', 'sala_cheia'), 'offline aceita 1 jogador')
+    igual(sala.motivo_nao_iniciar(S), nil, 'offline não precisa de "pronto"')
+    sala.processar(S, 1, msg('iniciar'), 0)
+    igual(S.fase, 'jogo')
+    igual(#sala.reinos_livres(S), 3)
+    igual(S.est.id, 'tk', 'a partida ganha um id (a fortaleza zera os eventos aplicados de outra partida)')
+    local ev = diplo.novo_evento(S.diplo, {tipo = 'renda', de = 'gondor', para = 'gondor', chegada_tick = 0, itens = {}})
+    local saidas = {}
+    local j1 = S.jogadores[S.ordem[1]]
+    j1.tick = j1.tick or 0
+    sala.entregar_eventos(S, 1, j1, 0, saidas)
+    igual(saidas[1] and saidas[1].dados.partida, 'tk', 'eventos levam o id da partida')
+    S.diplo.eventos[ev.id] = nil
+    local dia = P.TICKS_POR_DIA
+    local r = sala.processar(S, 1, msg('relogio', {tick = 100 * dia}), 0)
+    igual(tem(r, 'sincronia').dados.bloqueado, false, 'offline nunca pausa por falta de jogadores')
+    igual(S.est.inicio_tick, 100 * dia, 'a contagem começa quando o jogador está na fortaleza')
+    for k = 1, 4 do sala.processar(S, 1, msg('relogio', {tick = (100 + k * 5) * dia}), 0) end
+    igual(S.est.dia, 20, 'a IA anda no relógio do jogador')
+    for _, id in ipairs(sala.reinos_livres(S)) do modelo_valido(S.est.modelos[id], id) end
+    -- regras no snapshot (visíveis no lobby e na partida)
+    igual(sala.snapshot(S).regras.modo, 'offline')
+    -- reino fora das regras não pode ser escolhido nem vira IA
+    local S2 = sala_offline({reinos = {'gondor', 'mordor'}})
+    igual(#sala.reinos_livres(S2), 1)
+    assert(tem(sala.processar(S2, 1, msg('escolher_reino', {reino = 'erebor'}), 0), 'erro', 'reino_invalido'))
+    -- ausência: desconectar no offline não avisa "jogadores insuficientes"
+    local saidas = sala.desconectar(S, 1, 0)
+    for _, x in ipairs(saidas) do
+        if x.tipo == 'aviso' then assert(x.dados.msg.k ~= 'aviso.jogadores_insuficientes') end
+    end
+end)
+
+teste('sala: humano negocia com a IA pela mesma API', function()
+    local S = sala_offline()
+    sala.processar(S, 1, msg('iniciar'), 0)
+    sala.processar(S, 1, msg('relogio', {tick = 50 * P.TICKS_POR_DIA}), 0)
+    local m = S.est.modelos.erebor
+    m.rec.ferro = 40
+    -- mercado da IA publicado como o de um jogador
+    local merc = tem(sala.processar(S, 1, msg('pedir_mercado', {reino = 'erebor'}), 0), 'mercado').dados.grupos
+    local linha
+    for _, g in ipairs(merc) do if g.categoria == 'ferro' then linha = g end end
+    assert(linha, 'Erebor vende ferro')
+    -- troca boa: aceita, caravanas nos dois sentidos, ferro sai do estoque da IA
+    local oferta = {}
+    for i = 1, 8 do oferta[i] = {chave = 'ARMOR:ITEM_ARMOR_MAIL_SHIRT:INORGANIC:BRONZE', tipo = 'ARMOR',
+                                 material = 'INORGANIC:BRONZE', valor = 150} end
+    sala.processar(S, 1, msg('propor', {para = 'erebor', tipo = 'troca', oferta = oferta,
+                                         pedido = {{chave = linha.chave, quantidade = 5}}}), 0)
+    igual(m.rec.ferro, 35, 'a IA entregou 5 barras')
+    local ida, volta = 0, 0
+    for _, ev in pairs(S.diplo.eventos) do
+        if ev.tipo == 'caravana' and ev.para == 'erebor' then ida = ida + 1 end
+        if ev.tipo == 'caravana' and ev.para == 'gondor' then volta = volta + 1 end
+    end
+    igual(ida, 1); igual(volta, 1)
+    -- troca ruim: recusada com motivo, oferta devolvida
+    local r = sala.processar(S, 1, msg('propor', {para = 'erebor', tipo = 'troca',
+        oferta = {{chave = 'BOULDER::INORGANIC:GRANITE', tipo = 'BOULDER', material = 'INORGANIC:GRANITE', valor = 1}},
+        pedido = {{chave = linha.chave, quantidade = 20}}}), 0)
+    local explicou = false
+    for _, x in ipairs(r) do
+        if x.tipo == 'aviso' and x.para == 1 and x.dados.msg.k == 'aviso.ia_responde' then explicou = true end
+    end
+    assert(explicou, 'a IA explica a recusa a quem propôs')
+    local devolvida = false
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'devolucao' and ev.para == 'gondor' then devolvida = true end end
+    assert(devolvida, 'oferta recusada volta')
+    -- caravana chega à IA quando o relógio alcança: os itens entram no estoque
+    local ev
+    for _, e in pairs(S.diplo.eventos) do if e.tipo == 'caravana' and e.para == 'erebor' then ev = e end end
+    local arm0 = m.rec.armaduras
+    sala.processar(S, 1, msg('relogio', {tick = ev.chegada_tick + 1}), 0)
+    local ganho = m.rec.armaduras - arm0      -- + o que a forja da IA fez enquanto a caravana viajava
+    assert(ganho >= 8 and ganho < 10, 'cotas de bronze viraram armaduras no estoque da IA: ' .. ganho)
+    -- log das decisões (IA-12)
+    local log = tem(sala.processar(S, 1, msg('pedir_log_ia'), 0), 'log_ia').dados.log
+    local achou = false
+    for _, l in ipairs(log) do if l.acao == 'aceitou.troca' and l.reino == 'erebor' then achou = true end end
+    assert(achou, 'decisão registrada com motivo')
+end)
+
+teste('IA responde à diplomacia do humano ausente (IA-11)', function()
+    local r = regras.padrao('lan')
+    local S = sala.nova{mundo_id = 'M1', versao_mod = 'v', segredo_host = 'S', reinos_validos = REINOS_IDS,
+                        gerar_token = function() return 'tk' end, regras = r}
+    ola(S, 1, 'Ana', {segredo = 'S'}); ola(S, 2, 'Bia')
+    sala.processar(S, 1, msg('escolher_reino', {reino = 'gondor'}), 0)
+    sala.processar(S, 2, msg('escolher_reino', {reino = 'erebor'}), 0)
+    sala.processar(S, 1, msg('pronto', {valor = true}), 0)
+    sala.processar(S, 2, msg('pronto', {valor = true}), 0)
+    sala.processar(S, 1, msg('iniciar'), 0)
+    igual(S.fase, 'jogo', tostring(sala.motivo_nao_iniciar(S)))
+    local dia = P.TICKS_POR_DIA
+    sala.processar(S, 1, msg('relogio', {tick = 100 * dia}), 0)
+    sala.processar(S, 2, msg('relogio', {tick = 100 * dia}), 0)
+    sala.processar(S, 1, msg('relogio', {tick = 101 * dia}), 0)
+    sala.desconectar(S, 2, 0)
+    assert(partida.ausente(S, 'erebor'), 'Bia está ausente')
+    sala.processar(S, 1, msg('propor', {para = 'erebor', tipo = 'passagem'}), 0)
+    local r = sala.processar(S, 1, msg('propor', {para = 'erebor', tipo = 'troca',
+        oferta = {{chave = 'WOOD::PLANT:OAK:WOOD', tipo = 'WOOD', material = 'PLANT:OAK:WOOD', valor = 3}},
+        pedido = {{chave = 'BAR::INORGANIC:IRON', quantidade = 1}}}), 0)
+    igual(tem(r, 'erro'), nil, 'troca válida')
+    for k = 2, 4 do sala.processar(S, 1, msg('relogio', {tick = (100 + k) * dia}), 0) end
+    assert(diplo.tem_passagem(S.diplo, 'gondor', 'erebor'), 'a IA aceitou a passagem pelo ausente')
+    local troca_pendente = false
+    for _, p in pairs(S.diplo.propostas) do if p.tipo == 'troca' and p.para == 'erebor' then troca_pendente = true end end
+    assert(troca_pendente, 'troca (itens) fica para o dono decidir quando voltar')
+    igual(S.est.modelos.erebor, nil, 'o reino continua humano (a economia dele não é simulada)')
+end)
+
+teste('acordos comerciais: parcelas, fim e quebra', function()
+    -- entre duas IAs, com a sala de verdade
+    local S = sala_offline()
+    sala.processar(S, 1, msg('iniciar'), 0)
+    sala.processar(S, 1, msg('relogio', {tick = 10 * P.TICKS_POR_DIA}), 0)
+    local er, mo = S.est.modelos.erebor, S.est.modelos.mordor
+    er.rec.ferro, mo.rec.alimentos = 100, 3000
+    for _, mem in pairs(S.est.memorias) do mem.proxima = 1e9 end   -- sem iniciativa: reputação determinística
+    local p = assert(diplo.propor(S.diplo, 'erebor', 'mordor', 'acordo', {
+        entrega = {{chave = simulacao.CATALOGO.ferro.chave, quantidade = 3}},
+        recebe = {{chave = simulacao.CATALOGO.alimentos.chave, quantidade = 2}}, meses = 3}))
+    assert(diplo.responder(S.diplo, p.id, 'mordor', true))
+    local ac = select(2, next(S.diplo.acordos))
+    igual(ac.restantes, 3)
+    local rep0 = diplo.reputacao(S.diplo, 'erebor')
+    local tick = 10 * P.TICKS_POR_DIA
+    for _ = 1, 4 * 28 // 5 + 2 do
+        tick = tick + 5 * P.TICKS_POR_DIA
+        sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    end
+    igual(next(S.diplo.acordos), nil, 'acordo cumprido termina')
+    igual(diplo.reputacao(S.diplo, 'erebor'), rep0 + diplo.REP.acordo_cumprido)
+    -- humano que não manda a parcela quebra o acordo e perde reputação
+    local p2 = assert(diplo.propor(S.diplo, 'gondor', 'erebor', 'acordo', {
+        entrega = {{chave = 'BAR::INORGANIC:SILVER', quantidade = 1}},
+        recebe = {{chave = simulacao.CATALOGO.ferro.chave, quantidade = 1}}, meses = 6}))
+    assert(diplo.responder(S.diplo, p2.id, 'erebor', true))
+    local id2 = select(1, next(S.diplo.acordos))
+    local repg = diplo.reputacao(S.diplo, 'gondor')
+    local parcela
+    for _ = 1, 2 * 28 // 5 + 2 do
+        tick = tick + 5 * P.TICKS_POR_DIA
+        local r = sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+        local evs = tem(r, 'eventos')
+        for _, ev in ipairs(evs and evs.dados.lista or {}) do if ev.tipo == 'parcela' then parcela = ev end end
+    end
+    assert(parcela and parcela.acordo == id2 and parcela.destino == 'erebor', 'o cliente recebe o pedido da parcela')
+    igual(S.diplo.acordos[id2], nil, 'parcela não enviada quebra o acordo')
+    igual(diplo.reputacao(S.diplo, 'gondor'), repg + diplo.REP.acordo_quebrado)
+end)
+
+teste('simulação longa: 10 anos só com IAs', function()
+    local S = sala.nova{mundo_id = 'M1', versao_mod = 'v', reinos_validos = REINOS_IDS,
+                        gerar_token = function() return 'tk' end, regras = regras.normalizar({modo = 'lan', anos = 10})}
+    S.fase = 'jogo'
+    S.territorios = partida.territorios_iniciais(S)
+    local exec = sala.executor(S, 0, {})
+    local tick = 0
+    partida.avancar(S, exec, tick)
+    local dias = 10 * simulacao.DIAS_POR_ANO
+    tick = dias * P.TICKS_POR_DIA
+    local n = 0
+    while S.fase == 'jogo' and n < dias do
+        partida.avancar(S, exec, tick, 50)
+        n = n + 50
+    end
+    igual(S.fase, 'fim', 'acaba pelo tempo')
+    for _, id in ipairs(REINOS_IDS) do modelo_valido(S.est.modelos[id], id) end
+    local rk = S.est.resultado.ranking
+    igual(#rk, 4)
+    igual(#S.est.historico.erebor, 10 * 12, 'um registro por mês')
+    local propostas, trocas = 0, 0
+    for _, l in ipairs(S.est.log) do
+        if tostring(l.acao):find('^propor') then propostas = propostas + 1 end
+        if l.acao == 'aceitou.troca' then trocas = trocas + 1 end
+    end
+    assert(propostas > 0, 'as IAs negociam entre si')
+    print(('    10 anos: %d propostas/registros, trocas aceitas %d, vencedor %s (%.1f), pop %d/%d/%d/%d'):format(
+        propostas, trocas, rk[1].reino, rk[1].total, S.est.modelos.erebor.pop.total, S.est.modelos.gondor.pop.total,
+        S.est.modelos.lothlorien.pop.total, S.est.modelos.mordor.pop.total))
+end)
+
+teste('partida offline completa (acelerada)', function()
+    local S = sala_offline({anos = 1})
+    sala.processar(S, 1, msg('iniciar'), 0)
+    local tick, dia = 1000 * P.TICKS_POR_DIA, P.TICKS_POR_DIA
+    local fim_msg, renda
+    for _ = 1, 400 do
+        tick = tick + 1 * dia
+        sala.processar(S, 1, msg('censo', {populacao = {total = 30, trabalhadores = 15, soldados = 5},
+                                          recursos = {alimentos = 300, ferro = 20}, indices = {militar = 80, economia = 200},
+                                          riqueza = 40000}), 0)
+        local r = sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+        for _, x in ipairs(r) do
+            if x.tipo == 'aviso' and x.dados.msg.k == 'aviso.fim_partida' then fim_msg = x end
+            if x.tipo == 'eventos' then
+                for _, ev in ipairs(x.dados.lista) do
+                    if ev.tipo == 'renda' and not renda then
+                        renda = ev
+                        sala.processar(S, 1, msg('evento_ok', {id = ev.id}), 0)
+                    end
+                end
+            end
+        end
+        if S.fase == 'fim' then break end
+    end
+    igual(S.fase, 'fim')
+    assert(fim_msg, 'todos são avisados do fim')
+    assert(renda and #renda.itens > 0, 'as regiões de Gondor rendem itens de verdade')
+    local snap = sala.snapshot(S)
+    igual(#snap.partida.resultado.ranking, 4)
+    local tem_gondor = false
+    for _, l in ipairs(snap.partida.resultado.ranking) do if l.reino == 'gondor' then tem_gondor = true end end
+    assert(tem_gondor, 'o humano está no ranking')
+    -- depois do fim o tempo fica livre
+    igual(tem(sala.processar(S, 1, msg('relogio', {tick = tick + dia}), 0), 'sincronia').dados.bloqueado, false)
+    -- salvar e restaurar mantém regras, modelos e resultado
+    local json = require('json')
+    local S2 = sala.restaurar(json.decode(json.encode(sala.para_salvar(S))),
+        {mundo_id = 'M1', versao_mod = 'v', reinos_validos = REINOS_IDS, gerar_token = function() return 'x' end})
+    igual(S2.regras.modo, 'offline'); igual(S2.fase, 'fim')
+    igual(S2.est.modelos.erebor.pop.total, S.est.modelos.erebor.pop.total)
+    igual(#S2.est.resultado.ranking, 4)
+end)
 
 -- localização ------------------------------------------------------------------
 local idioma = reqscript('internal/terra-media/idioma')
@@ -702,6 +1178,19 @@ teste('catálogos: chaves geradas pelo código existem', function()
     local diplo = reqscript('internal/terra-media/diplomacia')
     for tipo in pairs(diplo.TIPOS_PROPOSTA) do existe('proposta.' .. tipo) end
     for _, t in ipairs({'alianca', 'passagem'}) do existe('tratado.' .. t) end
+    -- v0.7
+    local regras = reqscript('internal/terra-media/regras')
+    local simulacao = reqscript('internal/terra-media/simulacao')
+    for _, m in ipairs(regras.MODOS) do existe('regras.modo.' .. m) end
+    for _, d in ipairs(regras.DIFICULDADES) do existe('regras.dificuldade.' .. d) end
+    for _, a in ipairs(regras.AGRESSIVIDADES) do existe('regras.agressividade.' .. a) end
+    for _, c in ipairs(regras.CATEGORIAS) do existe('placar.cat.' .. c) end
+    for cat in pairs(simulacao.CATALOGO) do existe('mercadoria.' .. cat) end
+    for _, o in ipairs({'migrantes', 'morte'}) do existe('ia.motivo.' .. o) end
+    for _, v in ipairs({'propor', 'aceitou', 'recusou', 'cancelou', 'falhou', 'erro', 'acordo.parcela', 'acordo.falhou',
+                        'economia.migrantes', 'economia.morte'}) do existe('ia.acao.' .. v) end
+    for tp in pairs(reqscript('internal/terra-media/diplomacia').TIPOS_PROPOSTA) do existe('ia.tipo.' .. tp) end
+    for _, linha in ipairs(regras.descricao(regras.padrao('lan'))) do existe(linha.k) end
 end)
 teste('idioma: parâmetros, plural, chaves aninhadas e troca', function()
     local antes = idioma.atual()
@@ -740,7 +1229,7 @@ end)
 
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
 teste('telas abrem em todos os idiomas', function()
-    local telas = {'terra-media/sala'}
+    local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}
     if dfhack.isMapLoaded() then
         for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia'}) do
             telas[#telas + 1] = s

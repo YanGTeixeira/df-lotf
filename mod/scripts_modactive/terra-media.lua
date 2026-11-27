@@ -58,6 +58,7 @@ function atualizar_censo()
     resumo.fortaleza = bruto.fortaleza
     estado_mod.registrar_censo(estado, resumo, bruto.tick)
     salvar()
+    pcall(multiplayer.informar_censo, resumo)    -- a sala usa para a IA, o placar e o histórico
     return resumo
 end
 

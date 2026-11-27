@@ -12,16 +12,22 @@ if [[ -z "${DF_USER:-}" ]]; then
 fi
 
 copiar() {
+    # copia numa pasta temporária e troca de uma vez: o DF (que relê scripts a cada quadro na tela de título)
+    # nunca vê um arquivo pela metade — senão ele guarda em cache um script vazio ou antigo
     local destino="$1"
+    local tmp="${destino}.novo"
+    rm -rf "$tmp"
+    mkdir -p "$tmp"
+    cp -r "$RAIZ/mod/." "$tmp/"
     rm -rf "$destino"
-    mkdir -p "$destino"
-    cp -r "$RAIZ/mod/." "$destino/"
+    mv "$tmp" "$destino"
     echo "copiado -> $destino"
 }
 
 copiar "$DF_USER/mods/terra_media"
 shopt -s nullglob
 for d in "$DF_USER/data/installed_mods/terra_media"*; do
+    [[ "$d" == *.novo ]] && continue
     copiar "$d"
 done
 

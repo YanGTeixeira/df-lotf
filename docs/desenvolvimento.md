@@ -8,6 +8,9 @@ objects/                                   RAWs
 scripts_modinstalled/                      disponível sempre (tela de título e dentro do mundo)
   terra-media/sala.lua                     tela da sala + overlays: indicador (fortaleza), botão (título),
                                            sugestão de embarque (tela de escolha do local)
+  terra-media/nova-partida.lua             tela "Nova partida": modo (sozinho / rede local) e regras; no lobby o
+                                           host usa a mesma tela para alterar as regras
+  terra-media/placar.lua                   placar: ranking, categorias, evolução mensal; decisões da IA (host)
   terra-media/testes.lua                   testes automáticos (rodam dentro do DF)
   internal/terra-media/
     df_adaptador.lua                       ÚNICO arquivo que lê df.* (e arquivos) — tudo sai como tabela Lua simples
@@ -25,7 +28,15 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     multiplayer.lua                        host/cliente, relógio, sincronia, reconexão, download do mundo
     mapa.lua                               mapa estratégico (puro): regiões, fronteiras, marcha, territórios
     embarque.lua                           sugestão de embarque de cada reino no mundo do DF (puro)
-    diplomacia.lua                         relações, tratados, reputação, propostas, caravanas/eventos (puro)
+    diplomacia.lua                         relações, tratados, reputação, propostas, acordos recorrentes,
+                                           caravanas/eventos (puro)
+    regras.lua                             regras da partida: modo, duração, IA, reinos, pesos (puro)
+    simulacao.lua                          economia estratégica: modelo de reino (IA e humano), produção, consumo,
+                                           migrantes, renda de território, catálogo de mercadorias da IA (puro)
+    ia.lua                                 agente da IA: avalia propostas e decide o que propor, com motivo (puro)
+    pontuacao.lua                          placar 0–100 por categoria, pesos e empates (puro)
+    partida.lua                            camada estratégica da sala: relógio da partida, dia da IA, mês
+                                           (placar, histórico, parcelas, renda), fim por tempo (puro)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
     tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
                                            diálogos (mensagem/confirmar/escolher)
@@ -65,13 +76,26 @@ ao carregar um mundo: arquivo **novo** em `scripts_modinstalled` com o jogo aber
 `lua "reqscript('internal/terra-media/multiplayer').carregar()"` para o laço da sala passar a usar o código novo. O `deploy.sh` também chama `overlay.rescan()` se o DF
 estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mundo).
 
+## Partida offline e IA (v0.7)
+- **Offline** usa a mesma sala, mas em memória (`rede.ServidorLocal`/`ConexaoLocal`): nenhuma porta é aberta.
+  Criar pelo WSL: `lua "local rg=reqscript('internal/terra-media/regras'); reqscript('internal/terra-media/multiplayer').criar_sala(27016, 'Yan', rg.padrao('offline'))"`.
+- A IA age pelos **mesmos handlers** de um jogador (`sala.acao_ia`, pseudojogador `ia:<reino>`). O relógio da
+  partida é o do humano conectado mais lento; a contagem começa quando todos estão na fortaleza.
+- Estado do servidor no host (para depurar): `package.loaded['terra-media/multiplayer-rt'].M.S` (`S.est` =
+  partida: modelos da IA, censos, log, histórico, placar).
+- Valores do catálogo da IA (`simulacao.VALOR`) foram calibrados com `dfhack.items.getValue` nos itens reais; o
+  teste de fortaleza "catálogo da IA" avisa se o DF mudar os valores.
+- O registro de eventos aplicados (no save da fortaleza) é zerado quando muda o id da partida (`S.est.id`): os ids
+  de evento recomeçam a cada sala nova.
+
 ## Testar o multiplayer sem um segundo DF
 1. No DF: botão **Sala** → criar sala (porta 27016). Ou via WSL:
    `./dfhack-run.exe lua "reqscript('internal/terra-media/multiplayer').criar_sala(27016, 'Host')"`
 2. Pegue o id do mundo e o tick: `lua "local a=reqscript('internal/terra-media/df_adaptador'); print(a.id_mundo(), a.tick_absoluto())"`
 3. Do WSL (o Windows é o gateway padrão, ex.: 172.30.128.1):
    `python3 ferramentas/jogador_falso.py --host 172.30.128.1 --mundo "<id>" --nome Bruno --reino gondor --pronto --tick-base <tick> --dia-offset 0 --duracao 120`
-   (`--token` reconecta como o mesmo jogador; `--dia-offset -20` simula alguém 20 dias atrás; `--interativo` aceita comandos.)
+   (`--token` reconecta como o mesmo jogador; `--dia-offset -20` simula alguém 20 dias atrás; `--interativo` aceita comandos;
+   `--ticks-por-segundo 100` faz a data andar sozinha, necessário para a partida da v0.7 avançar.)
 4. Para matar o jogador falso use `pgrep -f "^python3 -u ferramentas/jogador_falso"` (não use `pkill -f jogador_falso`:
    ele casa com o próprio comando do shell).
 
@@ -115,4 +139,8 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
   para cobrir painel, mapa e diplomacia.
 - Overlays: um `Label` sem largura fixa num OverlayWidget sem moldura não aparece; use `frame_style` e
   `updateLayout()` após `setText`. `overlay_onupdate` nem sempre é chamado — atualizamos também no `render`.
-- Mundo de teste com o mod: `region2` (fortaleza de teste nos slots de autosave).
+- Mundo de teste com o mod: `region2` (fortaleza de teste nos slots de autosave). Carregar: título →
+  "Continuar jogo" → mundo → save `region2`, por clique (`dfhack-config/click.ps1 X Y`). Mantenha o jogo pausado
+  ao terminar cada teste (o autosave do DF é semestral).
+- `deploy.sh` troca a pasta instalada de uma vez (copia para `*.novo` e renomeia): na tela de título o DF chama
+  `reqscript` a cada quadro e lia arquivos pela metade durante a cópia.

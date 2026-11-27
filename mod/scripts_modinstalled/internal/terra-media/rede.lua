@@ -139,3 +139,75 @@ function conectar(endereco, porta)
     c:setNonblocking()
     return Conexao{sock = c}
 end
+
+-------------------------------------------------------------------------------
+-- Modo offline: a mesma sala, sem rede (MP-02). Conexões em memória com a mesma interface das TCP.
+-------------------------------------------------------------------------------
+
+ConexaoLocal = defclass(ConexaoLocal)
+
+function ConexaoLocal:init()
+    self.fila = {}
+    self.viva = true
+    self.par = nil
+end
+
+function ConexaoLocal:receber()
+    local itens = self.fila
+    self.fila = {}
+    if self.viva and not (self.par and self.par.viva) then self.viva = false end
+    return itens
+end
+
+function ConexaoLocal:enviar(texto)
+    if not (self.viva and self.par and self.par.viva) then self.viva = false return false end
+    for linha in tostring(texto):gmatch('([^\n]*)\n') do table.insert(self.par.fila, linha) end
+    return true
+end
+
+function ConexaoLocal:enviar_blob(bytes)
+    if not (self.viva and self.par and self.par.viva) then return false end
+    table.insert(self.par.fila, {blob = bytes})
+    return true
+end
+
+function ConexaoLocal:fechar()
+    self.viva = false
+    if self.par then self.par.viva = false end
+end
+
+ServidorLocal = defclass(ServidorLocal)
+
+function ServidorLocal:init()
+    self.conexoes = {}
+    self.proximo_id = 1
+    self.pendentes = {}
+end
+
+-- o cliente local "conecta": devolve a ponta do cliente; a do servidor entra no próximo aceitar()
+function ServidorLocal:conectar()
+    local srv, cli = ConexaoLocal{}, ConexaoLocal{}
+    srv.par, cli.par = cli, srv
+    table.insert(self.pendentes, srv)
+    return cli
+end
+
+function ServidorLocal:aceitar()
+    local novos = {}
+    for _, c in ipairs(self.pendentes) do
+        local id = self.proximo_id
+        self.proximo_id = id + 1
+        self.conexoes[id] = c
+        novos[#novos + 1] = id
+    end
+    self.pendentes = {}
+    return novos
+end
+
+ServidorLocal.enviar = Servidor.enviar
+ServidorLocal.enviar_blob = Servidor.enviar_blob
+ServidorLocal.fechar_conexao = Servidor.fechar_conexao
+
+function ServidorLocal:fechar()
+    for id in pairs(self.conexoes) do self:fechar_conexao(id) end
+end
