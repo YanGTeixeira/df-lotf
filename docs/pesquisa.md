@@ -151,3 +151,26 @@ alcance na tela da sala: *porta aberta automaticamente* (script UPnP), *túnel b
 que o bore mostra) e *porta manual*; (4) o host envia a cópia da sala a cada mudança relevante; se ele sumir por
 N minutos, os clientes oferecem "assumir a sala" (o primeiro a aceitar vira host e gera código novo);
 (5) o mundo não precisa migrar: todos os clientes já baixaram a mesma pasta.
+
+## P-01 — Embarque automático — **sim, com ressalvas**
+Testado em 2026-11-27 (`p01-embarque.lua`), mundo `region77`, sem salvar.
+
+| Etapa | Resultado |
+|---|---|
+| Teclas simuladas (`gui.simulateInput(v, 'SELECT')`) | ❌ ignoradas em todas as telas novas (título, lista de mundos, tipo de jogo). O script `load-save` do DFHack usa campos de uma versão antiga (`sel_menu_line`) e não serve mais. |
+| **Clique simulado** | ✅ `gps.mouse_x/y` (células) + `gps.precise_mouse_x/y` (pixels) + `simulateInput(v, '_MOUSE_L')` funciona em todas as telas, sem mexer no mouse real nem precisar da janela em foco. |
+| Título → mundo | ✅ `viewscreen_titlest.mode` 0 = menu, 1 = lista de mundos; `region_choice[i].filename_noext` dá a pasta. Clique carrega (`viewscreen_adopt_regionst`, ~10 s). |
+| Tipo de jogo | ✅ `viewscreen_choose_game_typest.gametypes` (0 = DWARF_MAIN); clique em "Fortaleza". |
+| Local | ✅ Escrever `location.region_pos`, `region_cent_x/y`, `zoomed_in`, `zoom_cent_x/y` funciona: o painel do DF passa a descrever o quadrado escolhido. Depois do botão "Embarcar", um clique no mapa posiciona o retângulo; `embark_pos_min/max` ficam em coordenadas **absolutas** (16 × região + local). |
+| Avisos | ✅ Lista de avisos (aquífero, selvagem...) com "Confirmar" no canto superior esquerdo — o mod pode mostrá-los na sua própria tela antes de confirmar. |
+| Preparação | ✅ `viewscreen_setupdwarfgamest`: "Jogar agora!" embarca; "Preparar com cuidado" fica para aplicar o perfil do reino. |
+| Resultado | ✅ Fortaleza criada exatamente no quadrado escolhido (`active_site[0].pos` = (2,8)). |
+
+**Ressalvas:** (1) as posições dos botões dependem do tamanho da janela — a versão final calcula pela
+dimensão da tela e confere a tela seguinte (se não mudou, tenta de novo / cai no plano B: deixar o jogador
+clicar só em "Embarcar"); (2) o posicionamento exato da área local dentro do quadrado vem do clique no mapa —
+falta calcular a célula a partir do `zoom_cent` (ou reescrever `embark_pos_*` antes de confirmar);
+(3) a lista de mundos só é montada ao abrir o DF (depois de baixar o mundo ainda é preciso reiniciar);
+(4) só aparecem civilizações que o mundo permite (`start_civ`) — ver P-03.
+**Bug achado:** a caixa "sugestão de embarque" do mod cobria os avisos e o "Confirmar" do DF; movida para o
+canto inferior esquerdo.
