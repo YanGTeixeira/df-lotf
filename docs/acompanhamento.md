@@ -47,8 +47,9 @@
 - [x] P-01 embarque automático — sim, com ressalvas (título → mundo → fortaleza → local → avisos → jogar,
       tudo por clique simulado; posições dependem do tamanho da janela)
 - [ ] P-03 raças jogáveis por RAW (elfos, homens, orcs no modo fortaleza)
-- [ ] P-02 criador de unidades / saída de soldados
-- [ ] P-04 receitas e oficinas em tempo de jogo
+- [x] P-02 criador de unidades — não por ora (`create-unit` segue quebrado); plano B D-19; volta na v0.12
+- [x] P-04 receitas e oficinas em tempo de jogo — sim (lista de reações da entidade muda o menu na hora;
+      cada reino precisa da própria entidade RAW; reaplicar ao carregar)
 - [ ] Atualizar limitações (L-xx) e roadmap conforme os resultados; fechar a versão
 
 ## Problemas conhecidos

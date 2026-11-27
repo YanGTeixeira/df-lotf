@@ -174,3 +174,27 @@ falta calcular a célula a partir do `zoom_cent` (ou reescrever `embark_pos_*` a
 (4) só aparecem civilizações que o mundo permite (`start_civ`) — ver P-03.
 **Bug achado:** a caixa "sugestão de embarque" do mod cobria os avisos e o "Confirmar" do DF; movida para o
 canto inferior esquerdo.
+
+## P-04 — Receitas e oficinas em tempo de jogo — **sim**
+Testado em 2026-11-27 na fortaleza de teste (`region77`, sem salvar).
+- As reações que as oficinas oferecem vêm de `civ.entity_raw.workshops.permitted_reaction_id` (ids em
+  `world.raws.reactions.reactions`); os edifícios, de `permitted_building_id`.
+- **Teste:** oficina de artesão criada na memória (`dfhack.buildings.constructBuilding` + `build-now`); no menu
+  "Adicionar nova tarefa" aparecia "Fazer artesanato cera" (`MAKE_WAX_CRAFTS`). Removido o id da lista, o item
+  **sumiu do menu na hora**; devolvido, voltou. Itens fabricáveis (armas, armaduras, ferramentas) seguem o
+  mesmo caminho por `entity.resources` (o `add-recipe` do DFHack faz isso).
+- **Ressalvas:** (1) `entity_raw` é **compartilhado** por todas as civs do mesmo tipo (ex.: MOUNTAIN) — cada
+  reino precisa da sua entidade RAW (TM_EREBOR, TM_GONDOR...) para ter tecnologias próprias; (2) a mudança vive
+  na memória: reaplicar ao carregar o save (como o `modtools/change-build-menu`); (3) reações novas (receitas
+  do mod) precisam existir nos RAWs desde a geração do mundo — em jogo só se libera/bloqueia.
+- Abrir a ficha de um edifício escrevendo `view_sheets` direto não monta os botões; o clique simulado no mapa
+  funciona.
+
+## P-02 — Criador de unidades / saída de soldados — **não (por ora)**
+- `modtools/create-unit` continua quebrado no 53.10: usa `world.arena_spawn` e o modo de cursor da interface
+  antiga (`plotinfo.main.mode = LookAround`), que não existem mais; a estrutura nova (`world.arena`) é outra.
+  Adaptar exige refazer o truque da arena para a interface nova (e o próprio script avisa de risco de corromper o
+  jogo).
+- **Decisão:** a batalha dentro do DF só entra na v0.12; até lá vale o plano B já decidido (D-19): batalha
+  estratégica com baixas reais (soldados do reino humano morrem/ficam feridos de verdade na fortaleza). A
+  pesquisa de criação de unidades e de missões de esquadrão (soldados saindo do mapa) volta no começo da v0.12.
