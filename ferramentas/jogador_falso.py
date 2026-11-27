@@ -10,6 +10,10 @@ Exemplo (do WSL, com o host no Windows):
 
 Baixar o mundo da sala (testa a transferência): --baixar-mundo /tmp/pasta
 Simular um jogador ainda na tela de título (sem data): --sem-tick
+Diplomacia/comércio: --roteiro "5:propor:{\"para\":\"erebor\",\"tipo\":\"paz\"};20:dias:-30"
+    (segundos:tipo:json; o tipo especial "dias" muda o deslocamento da data), --aceitar-propostas
+    (aceita tudo que chegar; numa troca, fabrica a carga pedida) e --mercado (publica mercadorias falsas).
+    Eventos (caravanas) recebidos são confirmados automaticamente.
 
 Comandos digitados no terminal enquanto roda (modo --interativo):
     reino <id> | pronto | nao_pronto | iniciar | msg <texto> | dias <n> | embarcar | sair
@@ -35,8 +39,11 @@ def main():
     ap.add_argument('--baixar-mundo', metavar='PASTA', help='baixa o mundo da sala para esta pasta')
     ap.add_argument('--sem-tick', action='store_true', help='não envia data (como quem ainda não embarcou)')
     ap.add_argument('--embarcar-apos', type=float, help='com --sem-tick: começa a enviar a data após N segundos')
+    ap.add_argument('--roteiro', default='', help='ações: "seg:tipo:json;seg:tipo:json"')
+    ap.add_argument('--aceitar-propostas', action='store_true')
+    ap.add_argument('--mercado', action='store_true')
     ap.add_argument('--janela', type=int, default=4, help='pedidos de trechos em voo')
-    ap.add_argument('--versao-mod', default='0.3.1')
+    ap.add_argument('--versao-mod', default='0.4.0')
     ap.add_argument('--nome', default='Falso')
     ap.add_argument('--token')
     ap.add_argument('--reino')
@@ -102,6 +109,18 @@ def main():
         ola['token'] = a.token
     enviar('ola', ola)
 
+    roteiro = []
+    for passo in filter(None, a.roteiro.split(';')):
+        seg, tipo, dados = passo.split(':', 2)
+        roteiro.append((float(seg), tipo, json.loads(dados)))
+    respondidas = set()
+    meu = {'reino': a.reino}
+
+    def item_falso(chave):
+        tipo, subtipo, material = chave.split(':', 2)
+        return {'chave': chave, 'tipo': tipo, 'subtipo': subtipo or None, 'material': material, 'pilha': 1,
+                'qualidade': 0, 'valor': 10, 'nome': 'item falso ' + chave}
+
     inicio = time.time()
     ultimo_relogio = 0.0
     reino_enviado = pronto_enviado = False
@@ -135,6 +154,15 @@ def main():
                            'pronto' if j.get('pronto') else '', j.get('mundo_estado')) for j in d['jogadores']]
                     print(f'<< sala fase={d["fase"]} jogadores={js} ia={d.get("reinos_ia")} '
                           f'mundo={d.get("mundo")}', flush=True)
+                    dip = d.get('diplomacia') or {}
+                    if a.aceitar_propostas:
+                        for p in dip.get('propostas', []):
+                            if p['para'] == meu['reino'] and p['id'] not in respondidas:
+                                respondidas.add(p['id'])
+                                carga = None
+                                if p['tipo'] == 'troca':
+                                    carga = [item_falso(l['chave']) for l in p['pedido'] for _ in range(l['quantidade'])]
+                                enviar('responder_proposta', {'id': p['id'], 'aceitar': True, 'itens': carga})
                     m = d.get('mundo')
                     if a.baixar_mundo and m and m['versao'] != dl['versao']:
                         dl['versao'] = m['versao']
@@ -149,6 +177,11 @@ def main():
                     if not getattr(main, '_ult_sinc', None) == d:
                         print(f'<< sincronia {d}', flush=True)
                         main._ult_sinc = d
+                elif tipo == 'eventos':
+                    for ev in d['lista']:
+                        print(f'** evento {ev["id"]} {ev["tipo"]} de {ev.get("de")}: {len(ev.get("itens", []))} itens '
+                              f'{sorted(set(i["chave"] for i in ev.get("itens", [])))}', flush=True)
+                        enviar('evento_ok', {'id': ev['id']})
                 elif tipo == 'manifesto':
                     print(f'<< manifesto {d["pasta"]}: {len(d["arquivos"])} arquivos, {d["total"]} bytes', flush=True)
                     dl['m'] = d
@@ -195,6 +228,18 @@ def main():
         if a.pronto and reino_enviado and not pronto_enviado and time.time() - inicio > 1.5:
             enviar('pronto', {'valor': True})
             pronto_enviado = True
+        while roteiro and time.time() - inicio >= roteiro[0][0]:
+            _, tipo_r, dados_r = roteiro.pop(0)
+            if tipo_r == 'dias':
+                estado['dias'] = float(dados_r)
+                print(f'** dias = {dados_r}', flush=True)
+            else:
+                enviar(tipo_r, dados_r)
+        if a.mercado and not estado.get('mercado_enviado') and estado['com_tick'] and time.time() - inicio > 2:
+            estado['mercado_enviado'] = True
+            enviar('mercado', {'grupos': [
+                {'chave': 'BAR::INORGANIC:IRON', 'nome': 'barra de ferro', 'quantidade': 20, 'valor': 200},
+                {'chave': 'WOOD::PLANT:OAK:WOOD', 'nome': 'tora de carvalho', 'quantidade': 30, 'valor': 60}]})
         if a.embarcar_apos is not None and not estado['com_tick'] and time.time() - inicio > a.embarcar_apos:
             estado['com_tick'] = True
             print('** embarcou (enviando data)', flush=True)

@@ -6,6 +6,10 @@
 
 local P = reqscript('internal/terra-media/protocolo')
 local mapa = reqscript('internal/terra-media/mapa')
+local diplo = reqscript('internal/terra-media/diplomacia')
+
+REENVIO_EVENTOS_SEGUNDOS = 10   -- evento entregue e não confirmado é reenviado depois disso
+MAX_MERCADO = 80                -- linhas do resumo de mercadorias de cada jogador
 
 local function contar(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 
@@ -23,6 +27,7 @@ function nova(config)
         manifesto = config.manifesto,
         ler_parte = config.ler_parte,
         mundo = nil,        -- manifesto do mundo compartilhado (definido pelo host)
+        diplo = diplo.nova(),
         jogadores = {},     -- [id] = jogador
         ordem = {},         -- ids na ordem de entrada
         conexoes = {},      -- [con] = id do jogador (não é salvo)
@@ -87,7 +92,7 @@ function snapshot(S)
     end
     return {fase = S.fase, jogadores = js, reinos_ia = S.fase == 'jogo' and reinos_livres(S) or {},
             versao_mod = S.versao_mod, territorios = S.territorios, janelas = S.janelas,
-            mundo = resumo_mundo(S)}
+            mundo = resumo_mundo(S), diplomacia = S.fase == 'jogo' and diplo.publico(S.diplo) or nil}
 end
 
 -- janela de sincronia (em dias) entre dois reinos. Padrão: P.DIAS_SINCRONIA (paz).
@@ -103,9 +108,15 @@ function definir_janela(S, reino_a, reino_b, dias)
     S.janelas[chave_par(reino_a, reino_b)] = dias
 end
 
+-- em paz: P.DIAS_SINCRONIA; em guerra ou com caravana em trânsito entre os dois: o tempo de marcha (até a de paz)
 function janela(S, reino_a, reino_b)
     local d = S.janelas and S.janelas[chave_par(reino_a, reino_b)]
-    return d or P.DIAS_SINCRONIA
+    if d then return d end
+    if reino_a and reino_b and S.diplo
+            and (diplo.em_guerra(S.diplo, reino_a, reino_b) or diplo.em_transito(S.diplo, reino_a, reino_b)) then
+        return mapa.janela_guerra(reino_a, reino_b, P.DIAS_SINCRONIA)
+    end
+    return P.DIAS_SINCRONIA
 end
 
 -- situação de sincronia de tempo para um jogador:
@@ -249,6 +260,10 @@ function H.relogio(S, con, d, agora, saidas, j)
     if type(d.tick) == 'number' then j.tick = d.tick end
     j.pausado = d.pausado and true or false
     saidas[#saidas + 1] = {para = con, tipo = 'sincronia', dados = sincronia(S, j)}
+    if S.fase == 'jogo' then
+        entregar_eventos(S, con, j, agora, saidas)
+        processar_eventos_ia(S, saidas)
+    end
 end
 
 function H.conversa(S, con, d, agora, saidas, j)
@@ -259,6 +274,187 @@ end
 function H.sair(S, con, d, agora, saidas, j)
     local extra = desconectar(S, con, agora)
     for _, s in ipairs(extra) do saidas[#saidas + 1] = s end
+end
+
+-------------------------------------------------------------------------------
+-- Diplomacia e comércio
+-------------------------------------------------------------------------------
+
+-- reino sem dono (controlado pela IA desde o início)
+function reino_da_ia(S, reino)
+    for _, j in pairs(S.jogadores) do if j.reino == reino then return false end end
+    return reino_valido(S, reino)
+end
+
+-- conexão do jogador (conectado) dono do reino
+local function conexao_do_reino(S, reino)
+    for con, id in pairs(S.conexoes) do
+        local j = S.jogadores[id]
+        if j and j.reino == reino then return con end
+    end
+end
+
+local function avisar_reino(S, saidas, reino, texto)
+    local con = conexao_do_reino(S, reino)
+    if con then saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {texto = texto}} end
+end
+
+local function ticks_dos_reinos(S)
+    local t = {}
+    for _, j in pairs(S.jogadores) do if j.reino then t[j.reino] = j.tick end end
+    return t
+end
+
+-- eventos que já chegaram para o reino deste jogador
+function entregar_eventos(S, con, j, agora, saidas)
+    if not (j.reino and j.tick) then return end
+    local lista = {}
+    for _, ev in ipairs(diplo.eventos_para(S.diplo, j.reino, j.tick)) do
+        if not ev.enviado_em or agora - ev.enviado_em >= REENVIO_EVENTOS_SEGUNDOS then
+            ev.enviado_em = agora
+            lista[#lista + 1] = ev
+        end
+    end
+    if #lista > 0 then saidas[#saidas + 1] = {para = con, tipo = 'eventos', dados = {lista = lista}} end
+end
+
+-- caravanas para reinos da IA chegam quando o relógio do jogador mais lento alcança a data
+function processar_eventos_ia(S, saidas)
+    local menor
+    for _, o in ipairs(conectados(S)) do
+        if o.tick and (not menor or o.tick < menor) then menor = o.tick end
+    end
+    if not menor then return end
+    for _, reino in ipairs(reinos_livres(S)) do
+        for _, ev in ipairs(diplo.eventos_para(S.diplo, reino, menor)) do
+            diplo.confirmar_evento(S.diplo, ev.id)
+            avisar_reino(S, saidas, ev.de, ('Sua caravana chegou a %s.'):format(reino))
+        end
+    end
+end
+
+local function exige_jogo(S, con, j)
+    if S.fase ~= 'jogo' then return erro(con, 'fase', 'So durante a partida.') end
+    if not j.reino then return erro(con, 'sem_reino', 'Voce nao tem reino.') end
+end
+
+local function reino_alvo(S, con, j, reino)
+    if not reino_valido(S, reino) or reino == j.reino then return erro(con, 'reino_invalido', 'Reino invalido.') end
+end
+
+function H.declarar_guerra(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j) or reino_alvo(S, con, j, d.reino)
+    if e then return saidas, e end
+    local txt, err = diplo.declarar_guerra(S.diplo, j.reino, d.reino)
+    if not txt then return saidas, erro(con, 'diplomacia', err) end
+    aviso(saidas, txt)
+    difusao_sala(S, saidas)
+end
+
+function H.romper_tratado(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j) or reino_alvo(S, con, j, d.reino)
+    if e then return saidas, e end
+    local txt, err = diplo.romper(S.diplo, j.reino, d.reino, d.tratado)
+    if not txt then return saidas, erro(con, 'diplomacia', err) end
+    aviso(saidas, txt)
+    difusao_sala(S, saidas)
+end
+
+function H.propor(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j) or reino_alvo(S, con, j, d.para)
+    if e then return saidas, e end
+    local p, err = diplo.propor(S.diplo, j.reino, d.para, d.tipo, {oferta = d.oferta, pedido = d.pedido}, j.tick)
+    if not p then
+        difusao_sala(S, saidas)
+        return saidas, erro(con, 'diplomacia', err)
+    end
+    if reino_da_ia(S, d.para) then
+        local aceitar, motivo = diplo.ia_decide(S.diplo, p)
+        local res = diplo.responder(S.diplo, p.id, d.para, aceitar, nil, S.territorios, ticks_dos_reinos(S))
+        if res and res.noticia then aviso(saidas, res.noticia) end
+        if not aceitar and motivo then
+            saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {texto = d.para .. ': ' .. motivo}}
+        end
+    else
+        avisar_reino(S, saidas, d.para, ('%s fez uma proposta de %s. Veja na tela de Diplomacia.'):format(j.reino, d.tipo))
+    end
+    difusao_sala(S, saidas)
+end
+
+function H.responder_proposta(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    if e then return saidas, e end
+    local p = S.diplo.propostas[d.id]
+    local res, err = diplo.responder(S.diplo, d.id, j.reino, d.aceitar and true or false, {itens = d.itens},
+        S.territorios, ticks_dos_reinos(S))
+    if not res then
+        difusao_sala(S, saidas)
+        return saidas, erro(con, 'diplomacia', err)
+    end
+    if res.noticia then aviso(saidas, res.noticia) end
+    for _, ev in ipairs(res.eventos) do
+        if ev.tipo == 'caravana' then
+            avisar_reino(S, saidas, ev.para, ('Batedores: uma caravana de %s vem em sua direcao (%s dias).')
+                :format(ev.de, tostring(math.ceil(ev.dias))))
+        end
+    end
+    if p then avisar_reino(S, saidas, p.de, ('%s respondeu a sua proposta de %s.'):format(j.reino, p.tipo)) end
+    difusao_sala(S, saidas)
+end
+
+function H.cancelar_proposta(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    if e then return saidas, e end
+    local res, err = diplo.cancelar(S.diplo, d.id, j.reino)
+    if not res then return saidas, erro(con, 'diplomacia', err) end
+    difusao_sala(S, saidas)
+end
+
+function H.enviar_caravana(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    if e then
+        -- os itens já saíram da fortaleza: devolve
+        if j.reino and type(d.itens) == 'table' and #d.itens > 0 then
+            diplo.novo_evento(S.diplo, {tipo = 'devolucao', de = j.reino, para = j.reino, chegada_tick = 0,
+                                        itens = d.itens, motivo = 'fora da partida'})
+        end
+        return saidas, e
+    end
+    local ev, err = diplo.enviar_caravana(S.diplo, S.territorios, j.reino, d.para, d.itens, j.tick)
+    if not ev then
+        difusao_sala(S, saidas)
+        return saidas, erro(con, 'diplomacia', err)
+    end
+    avisar_reino(S, saidas, d.para, ('Batedores: uma caravana de %s vem em sua direcao (%s dias).')
+        :format(j.reino, tostring(math.ceil(ev.dias))))
+    difusao_sala(S, saidas)
+end
+
+function H.evento_ok(S, con, d, agora, saidas, j)
+    local ev = S.diplo.eventos[d.id]
+    if ev and ev.para == j.reino then
+        diplo.confirmar_evento(S.diplo, d.id)
+        if ev.tipo == 'caravana' then
+            avisar_reino(S, saidas, ev.de, ('Sua caravana chegou a %s.'):format(ev.para))
+            difusao_sala(S, saidas)
+        end
+    end
+end
+
+-- resumo de mercadorias que o jogador tem para trocar (para os outros montarem pedidos)
+function H.mercado(S, con, d, agora, saidas, j)
+    if type(d.grupos) ~= 'table' then return end
+    local g = {}
+    for i = 1, math.min(#d.grupos, MAX_MERCADO) do g[i] = d.grupos[i] end
+    j.mercado = g
+end
+
+function H.pedir_mercado(S, con, d, agora, saidas, j)
+    local grupos = {}
+    for _, o in pairs(S.jogadores) do
+        if o.reino == d.reino then grupos = o.mercado or {} end
+    end
+    saidas[#saidas + 1] = {para = con, tipo = 'mercado', dados = {reino = d.reino, grupos = grupos}}
 end
 
 -- host escolhe a pasta de mundo a compartilhar
@@ -369,7 +565,8 @@ function para_salvar(S)
                        fortaleza = j.fortaleza}
     end
     return {fase = S.fase, mundo_id = S.mundo_id, versao_mod = S.versao_mod, ordem = S.ordem, jogadores = js,
-            proximo_id = S.proximo_id, janelas = S.janelas, territorios = S.territorios, mundo = S.mundo}
+            proximo_id = S.proximo_id, janelas = S.janelas, territorios = S.territorios, mundo = S.mundo,
+            diplo = diplo.para_salvar(S.diplo)}
 end
 
 function restaurar(dados, config)
@@ -381,6 +578,7 @@ function restaurar(dados, config)
     S.janelas = dados.janelas
     S.territorios = dados.territorios or S.territorios
     S.mundo = dados.mundo
+    S.diplo = diplo.normalizar(dados.diplo)
     for _, j in ipairs(dados.jogadores or {}) do
         j.conectado, j.pronto = false, false
         j.ia = S.fase == 'jogo'

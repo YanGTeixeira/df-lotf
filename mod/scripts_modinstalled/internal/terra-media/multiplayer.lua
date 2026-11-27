@@ -27,6 +27,9 @@ MAX_FALHAS_AUTO = 5             -- depois disso só reconecta pelo botão (conne
 INTERVALO_SALVAR = 5.0
 INTERVALO_DIFUSAO = 5.0
 INTERVALO_PROGRESSO = 1.0
+INTERVALO_MERCADO = 60.0        -- envia o resumo de mercadorias desta fortaleza
+CHAVE_EVENTOS = 'terra-media/eventos-aplicados'   -- no save da fortaleza: ids de eventos já aplicados
+MAX_EVENTOS_LEMBRADOS = 300
 LACUNA_SEGUNDOS = 3.0           -- intervalo entre quadros acima disso = o DF ficou travado (carregando)
 MAX_LOG = 60
 
@@ -61,6 +64,8 @@ local function novo_estado()
         bloqueado_anunciado = nil,
         -- mundo compartilhado (cliente)
         mundo_versao = nil, dl = nil, parte_pendente = nil, ultimo_progresso = 0, mundo_local = nil,
+        -- comércio
+        ultimo_mercado = -1e9, mercados = {},
         log = {}, ultimo_erro = nil,
     }
 end
@@ -77,7 +82,17 @@ local function registrar(msg, cor)
     while #M.log > MAX_LOG do table.remove(M.log, 1) end
 end
 
+-- troca ids de reino ("gondor") pelos nomes ("Gondor") em textos vindos da sala
+function com_nomes(msg)
+    msg = tostring(msg)
+    for _, id in ipairs(reinos.ORDEM) do
+        msg = msg:gsub('%f[%w_]' .. id .. '%f[^%w_]', reinos.REINOS[id].nome)
+    end
+    return msg
+end
+
 local function anunciar(msg, cor)
+    msg = com_nomes(msg)
     registrar(msg, cor)
     adaptador.anunciar(texto.t('[Sala] ' .. msg), cor)
 end
@@ -282,6 +297,42 @@ local function receber_blob(bytes)
     end
 end
 
+-- eventos com data (caravanas, devoluções) -------------------------------------
+
+local function eventos_aplicados()
+    return adaptador.ler_dados(CHAVE_EVENTOS, {ids = {}}) or {ids = {}}
+end
+
+local function aplicar_evento(ev, registro)
+    local ja = false
+    for _, id in ipairs(registro.ids) do if id == ev.id then ja = true break end end
+    if not ja then
+        local n = adaptador.criar_itens(ev.itens or {})
+        if ev.tipo == 'caravana' then
+            anunciar(('Chegou a caravana de %s: %d itens no deposito.'):format(ev.de, n), COLOR_LIGHTGREEN)
+        elseif ev.tipo == 'devolucao' then
+            anunciar(('Mercadorias devolvidas (%s): %d itens no deposito.'):format(tostring(ev.motivo or '-'), n),
+                COLOR_YELLOW)
+        end
+        table.insert(registro.ids, ev.id)
+        while #registro.ids > MAX_EVENTOS_LEMBRADOS do table.remove(registro.ids, 1) end
+        adaptador.salvar_dados(CHAVE_EVENTOS, registro)
+    end
+    cliente_enviar('evento_ok', {id = ev.id})
+end
+
+local function mercado_passo(agora)
+    if not adaptador.jogo_carregado() or not (M.snapshot and M.snapshot.fase == 'jogo') then return end
+    if agora - M.ultimo_mercado < INTERVALO_MERCADO then return end
+    M.ultimo_mercado = agora
+    local grupos = {}
+    for i, g in ipairs(adaptador.listar_mercadorias()) do
+        if i > 80 then break end
+        grupos[i] = {chave = g.chave, nome = texto.para_utf8(g.nome), quantidade = g.quantidade, valor = g.valor}
+    end
+    cliente_enviar('mercado', {grupos = grupos})
+end
+
 -- mensagens do servidor ---------------------------------------------------------
 
 local TRATAR = {}
@@ -318,6 +369,13 @@ function TRATAR.manifesto(d)
 end
 function TRATAR.mundo_parte(d) M.parte_pendente = d end
 function TRATAR.sincronia(d) aplicar_sincronia(d) end
+function TRATAR.eventos(d)
+    -- só aplica com a fortaleza aberta; sem confirmação o servidor reenvia depois
+    if not adaptador.jogo_carregado() then return end
+    local registro = eventos_aplicados()
+    for _, ev in ipairs(d.lista or {}) do aplicar_evento(ev, registro) end
+end
+function TRATAR.mercado(d) M.mercados[d.reino] = d.grupos or {} end
 function TRATAR.aviso(d) anunciar(tostring(d.texto), COLOR_LIGHTCYAN) end
 function TRATAR.conversa(d) registrar(('%s: %s'):format(tostring(d.de), tostring(d.texto)), COLOR_WHITE) end
 function TRATAR.erro(d)
@@ -390,6 +448,7 @@ local function cliente_passo(agora)
     end
     verificar_mundo_da_sala()
     download_passo(agora)
+    mercado_passo(agora)
     if agora - M.ultimo_relogio >= INTERVALO_RELOGIO then
         M.ultimo_relogio = agora
         cliente_enviar('relogio', {tick = adaptador.tick_absoluto(), pausado = adaptador.pausado(),
@@ -520,6 +579,33 @@ function definir_mundo(pasta) return enviar('definir_mundo', {pasta = pasta}) en
 function reconectar_agora()
     M = RT.M
     if M then M.config.auto = true; M.falhas = 0; M.ultima_tentativa = -1e9 end
+end
+
+-- diplomacia e comércio ---------------------------------------------------------
+
+function declarar_guerra(reino) return enviar('declarar_guerra', {reino = reino}) end
+function romper_tratado(reino, tratado) return enviar('romper_tratado', {reino = reino, tratado = tratado}) end
+function cancelar_proposta(id) return enviar('cancelar_proposta', {id = id}) end
+function pedir_mercado(reino) return enviar('pedir_mercado', {reino = reino}) end
+function mercado_de(reino) M = RT.M return M and M.mercados[reino] end
+
+-- envia uma mensagem que leva itens já retirados da fortaleza; se não der para enviar, devolve os itens
+local function enviar_com_itens(tipo, dados, itens)
+    M = RT.M
+    local ok = M and M.con and M.con.viva and cliente_enviar(tipo, dados)
+    if not ok and itens and #itens > 0 then adaptador.criar_itens(itens) end
+    return ok
+end
+
+-- tipo: 'paz' | 'alianca' | 'passagem' | 'troca' (troca: oferta = itens retirados, pedido = {{chave, nome, quantidade}})
+function propor(para, tipo, oferta, pedido)
+    return enviar_com_itens('propor', {para = para, tipo = tipo, oferta = oferta, pedido = pedido}, oferta)
+end
+function responder_proposta(id, aceitar, itens)
+    return enviar_com_itens('responder_proposta', {id = id, aceitar = aceitar, itens = itens}, itens)
+end
+function enviar_caravana(para, itens)
+    return enviar_com_itens('enviar_caravana', {para = para, itens = itens}, itens)
 end
 
 -- pastas de mundo (recém-gerado) que o host pode compartilhar

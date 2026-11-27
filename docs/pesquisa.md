@@ -45,6 +45,14 @@ Nota: API de nomes é `dfhack.translation.translateName` (o antigo `dfhack.Trans
 | Criar unidades (`modtools/create-unit`) | ❌ quebrado no 53.x (usa `world.arena_spawn`, renomeado para `world.arena` com estrutura diferente); upstream também quebrado |
 | Persistência (`dfhack.persistent.saveSiteData/saveWorldData`) | ✅ |
 
+Comércio entre fortalezas (v0.4):
+- `dfhack.items.canTrade` recusa itens trazidos no embarque (são `foreign`) — usamos filtro próprio
+  (sem artefato, tarefa, dono, inventário, proibido/despejo/derreter, recipiente com conteúdo).
+- Retirar: `dfhack.items.remove(item)`. Criar: `dfhack.items.createItem(unidade, tipo, subtipo, mattype, matindex)`
+  com material via `dfhack.matinfo.find(token)` e subtipo via `dfhack.items.findSubtype('TIPO:ID')`;
+  depois `dfhack.items.moveToGround` no depósito de comércio (`building_tradedepotst`) ou junto a um cidadão.
+- Valor: `dfhack.items.getValue`; nome: `dfhack.items.getReadableDescription`.
+
 **Consequência:** para guerra entre jogadores precisamos do nosso próprio criador de unidades (adaptar o truque da arena
 à estrutura nova, ou criar `df.unit` manualmente). É o maior risco técnico até agora → tarefa dedicada antes da v0.5.
 

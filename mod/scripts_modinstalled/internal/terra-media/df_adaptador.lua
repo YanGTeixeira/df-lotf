@@ -272,3 +272,133 @@ function ir_para_regiao_embarque(x, y)
     s.zoom_cent_x, s.zoom_cent_y = x * 16 + 8, y * 16 + 8   -- o zoom usa quadrados locais (16 por região)
     return true
 end
+
+-------------------------------------------------------------------------------
+-- Mercadorias (comércio entre reinos)
+-------------------------------------------------------------------------------
+
+-- tipos de item que podem ir numa caravana (sem comida/bebida em recipientes, por enquanto)
+TIPOS_COMERCIO = {
+    BAR = true, BLOCKS = true, WOOD = true, BOULDER = true, ROUGH = true, SMALLGEM = true,
+    CLOTH = true, THREAD = true, SKIN_TANNED = true,
+    WEAPON = true, ARMOR = true, HELM = true, SHOES = true, GLOVES = true, PANTS = true, SHIELD = true,
+    AMMO = true, TOOL = true, FIGURINE = true, AMULET = true, RING = true, CROWN = true, BRACELET = true,
+    EARRING = true, SCEPTER = true, GOBLET = true, INSTRUMENT = true, TOY = true, TOTEM = true,
+    BARREL = true, BIN = true, BUCKET = true, BOX = true, BAG = true, FLASK = true, CAGE = true,
+}
+
+local function item_comerciavel(it)
+    local f = it.flags
+    if f.artifact or f.in_job or f.owned or f.in_inventory or f.forbid or f.dump or f.melt then return false end
+    if not item_disponivel(it) then return false end
+    if not TIPOS_COMERCIO[df.item_type[it:getType()]] then return false end
+    if #dfhack.items.getContainedItems(it) > 0 then return false end   -- recipiente com coisas dentro
+    return true
+end
+
+-- identificação do item igual em todos os computadores (tokens, não índices)
+local function serializar(it)
+    local t = it:getType()
+    local tipo = df.item_type[t]
+    local def = dfhack.items.getSubtypeDef(t, it:getSubtype())
+    local mi = dfhack.matinfo.decode(it)
+    local material = mi and mi:getToken() or '?'
+    local subtipo = def and def.id or nil
+    return {
+        chave = tipo .. ':' .. (subtipo or '') .. ':' .. material,
+        tipo = tipo, subtipo = subtipo, material = material,
+        pilha = it:getStackSize(), qualidade = it:getQuality(),
+        valor = dfhack.items.getValue(it),
+    }
+end
+
+local function descricao(it)
+    return dfhack.items.getReadableDescription(it)   -- já na fonte do DF
+end
+
+-- grupos de mercadorias disponíveis: {{chave, nome (fonte do DF), quantidade, valor}} (mais valiosos primeiro)
+function listar_mercadorias()
+    local grupos, lista = {}, {}
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        if item_comerciavel(it) then
+            local s = serializar(it)
+            local g = grupos[s.chave]
+            if not g then
+                g = {chave = s.chave, nome = descricao(it), quantidade = 0, valor = 0}
+                grupos[s.chave] = g
+                lista[#lista + 1] = g
+            end
+            g.quantidade = g.quantidade + 1
+            g.valor = g.valor + s.valor
+        end
+    end
+    table.sort(lista, function(a, b) return a.valor > b.valor end)
+    return lista
+end
+
+-- retira da fortaleza `quantidade` itens de cada chave e devolve os itens serializados.
+-- selecao = {{chave, quantidade}}; nome_utf8(desc) converte o nome para UTF-8 (rede)
+function retirar_mercadorias(selecao, nome_utf8)
+    local quer = {}
+    for _, l in ipairs(selecao) do quer[l.chave] = (quer[l.chave] or 0) + l.quantidade end
+    local escolhidos = {}
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        if item_comerciavel(it) then
+            local s = serializar(it)
+            if (quer[s.chave] or 0) > 0 then
+                quer[s.chave] = quer[s.chave] - 1
+                s.nome = nome_utf8 and nome_utf8(descricao(it)) or nil
+                escolhidos[#escolhidos + 1] = {item = it, dados = s}
+            end
+        end
+    end
+    for _, falta in pairs(quer) do
+        if falta > 0 then return nil, 'Faltam itens para a carga.' end
+    end
+    local itens = {}
+    for _, e in ipairs(escolhidos) do
+        dfhack.items.remove(e.item)
+        itens[#itens + 1] = e.dados
+    end
+    return itens
+end
+
+-- quantos itens comerciáveis existem de cada chave
+function contar_mercadorias()
+    local c = {}
+    for _, g in ipairs(listar_mercadorias()) do c[g.chave] = g.quantidade end
+    return c
+end
+
+-- onde as caravanas descarregam: o depósito de comércio, ou perto de um cidadão
+local function local_descarga()
+    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT or {}) do
+        return xyz2pos(b.centerx, b.centery, b.z)
+    end
+    local u = dfhack.units.getCitizens(true)[1]
+    return u and xyz2pos(dfhack.units.getPosition(u)) or nil
+end
+
+-- cria na fortaleza os itens de uma caravana; retorna quantos foram criados
+function criar_itens(itens)
+    local u = dfhack.units.getCitizens(true)[1]
+    if not u then return 0 end
+    local pos = local_descarga()
+    local n = 0
+    for _, s in ipairs(itens) do
+        local ok = pcall(function()
+            local t = df.item_type[s.tipo]
+            local sub = s.subtipo and dfhack.items.findSubtype(s.tipo .. ':' .. s.subtipo) or -1
+            local mi = dfhack.matinfo.find(s.material)
+            if not t or not mi then return end
+            for _, novo in ipairs(dfhack.items.createItem(u, t, sub, mi.type, mi.index) or {}) do
+                if s.pilha and s.pilha > 1 then novo.stack_size = s.pilha end
+                if s.qualidade and s.qualidade > 0 then pcall(function() novo.quality = s.qualidade end) end
+                if pos then dfhack.items.moveToGround(novo, pos) end
+                n = n + 1
+            end
+        end)
+        if not ok then dfhack.printerr('terra-media: falha ao criar item ' .. tostring(s.chave)) end
+    end
+    return n
+end

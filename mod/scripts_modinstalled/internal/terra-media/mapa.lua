@@ -94,9 +94,11 @@ function custo_aresta(a, b)
     return dist * DIAS_POR_UNIDADE * mult
 end
 
--- menor tempo de marcha (dias) e caminho, por Dijkstra
-function rota(origem, destino)
+-- menor tempo de marcha (dias) e caminho, por Dijkstra.
+-- proibidas (opcional): {regiao_id = true} que a rota não pode atravessar (origem e destino sempre valem)
+function rota(origem, destino, proibidas)
     if not POR_ID[origem] or not POR_ID[destino] then return nil end
+    proibidas = proibidas or {}
     local dist, anterior, visitado = {[origem] = 0}, {}, {}
     while true do
         local atual, melhor
@@ -107,8 +109,10 @@ function rota(origem, destino)
         if atual == destino then break end
         visitado[atual] = true
         for _, v in ipairs(VIZINHOS[atual]) do
+            if proibidas[v] and v ~= destino then goto continue end
             local nd = melhor + custo_aresta(atual, v)
             if not dist[v] or nd < dist[v] then dist[v], anterior[v] = nd, atual end
+            ::continue::
         end
     end
     local caminho = {destino}

@@ -109,8 +109,23 @@ sugestão de embarque na tela de escolha do local com botão "Ir para o local su
 em `dfhack-config/mods/terra_media/`. Limitação: após baixar o mundo é preciso reiniciar o DF (ele só lista mundos
 ao abrir) — a sala reconecta sozinha.
 
-### v0.4 — Economia, comércio e diplomacia
-Caravanas reais entre fortalezas de jogadores, tratados, alianças, passagem, reputação.
+### v0.4 — Economia, comércio e diplomacia ✅
+Botão **Diplomacia** no mapa. Relações por par (paz/guerra) com tratados de **aliança** e **passagem**; guerra só
+por decisão do jogador (desfaz tratados e propostas pendentes); propostas de paz/aliança/passagem/troca; reputação
+(0–100, começa em 50: guerra contra aliado −25, contra quem dá passagem −10, guerra −5, romper aliança −10,
+romper passagem −3, troca concluída +2, presente +1, paz +2). **Caravanas** com itens reais: saem da fortaleza
+na hora, viajam pela rota do mapa (regiões de quem está em guerra com o remetente são evitadas) e chegam como
+evento datado (data do remetente + dias de marcha; se o destinatário já passou dessa data, chegam "agora") no
+depósito de comércio (ou junto a um cidadão). **Trocas** com depósito em garantia: a oferta sai ao propor,
+volta se for recusada/cancelada ou se não houver rota; ao aceitar, cada perna parte na data de quem envia.
+Batedores avisam o destinatário. Cada jogador publica seu "mercado" (80 itens mais valiosos) para o outro
+montar o pedido. Eventos são reenviados até o destino confirmar e aplicados uma única vez (marcados no save).
+A janela de sincronia do par encolhe para o tempo de marcha quando há guerra ou caravana em trânsito.
+Reinos da IA respondem na hora (paz se reputação ≥ 0, passagem ≥ 40, aliança ≥ 70; trocas recusadas) e
+consomem caravanas quando o jogador mais lento alcança a data de chegada.
+Limitações: comida/bebida e itens dentro de recipientes ainda não são comercializáveis; IA não troca;
+passagem só terá efeito real com exércitos (v0.5); itens são validados por confiança (o cliente informa o que
+retirou).
 
 ### v0.5 — Guerra
 Esquadrões enviados contra outro jogador chegam como cerco no DF dele; resultado volta ao atacante. Conquista de territórios.

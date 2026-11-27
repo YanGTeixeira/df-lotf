@@ -21,10 +21,12 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     multiplayer.lua                        host/cliente, relógio, sincronia, reconexão, download do mundo
     mapa.lua                               mapa estratégico (puro): regiões, fronteiras, marcha, territórios
     embarque.lua                           sugestão de embarque de cada reino no mundo do DF (puro)
+    diplomacia.lua                         relações, tratados, reputação, propostas, caravanas/eventos (puro)
 scripts_modactive/                         só em mundos com o mod ativo
   terra-media.lua                          script de controle (liga no carregamento do mapa, ciclo diário)
   terra-media/painel.lua                   painel do reino + botões "Reino/Sala/Mapa" (overlay) no mapa
   terra-media/mapa.lua                     tela do mapa estratégico
+  terra-media/diplomacia.lua               tela de diplomacia/comércio + composição de carga (caravana/troca)
 ```
 
 Regras:
@@ -57,6 +59,15 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
    (`--token` reconecta como o mesmo jogador; `--dia-offset -20` simula alguém 20 dias atrás; `--interativo` aceita comandos.)
 4. Para matar o jogador falso use `pgrep -f "^python3 -u ferramentas/jogador_falso"` (não use `pkill -f jogador_falso`:
    ele casa com o próprio comando do shell).
+
+## Testar diplomacia e comércio
+- `jogador_falso.py ... --mercado` publica um mercado falso (barras de ferro, carvalho);
+  `--aceitar-propostas` aceita toda proposta (fabrica o pedido de uma troca);
+  `--roteiro "5:declarar_guerra:{\"com\":\"erebor\"};10:dias:35"` envia mensagens em horários fixos
+  (`dias` muda o dia do jogador falso). Ele confirma (`evento_ok`) e imprime os eventos que recebe.
+- Os itens criados/retirados ficam só na memória: **não salve** a fortaleza de teste.
+- `terra-media/diplomacia` abre a tela. Para fechar telas do mod pelo WSL:
+  `lua "dfhack.screen.dismiss(dfhack.gui.getCurViewscreen())"` (só quando o foco for `dfhack/lua/...`).
 
 ## Testar o mundo compartilhado
 - Host (pode ser na tela de título): criar sala, `definir_mundo('region2')` (ou botão "Escolher mundo").
