@@ -1,0 +1,110 @@
+# Middle-earth: Realms of Dwarf Fortress — Plano de Ação
+
+> Documento vivo. Última revisão: 2026-11-26.
+
+## 1. Decisões já tomadas
+
+| Tema | Decisão |
+|---|---|
+| Papel do DF | Cada jogador roda o **próprio Dwarf Fortress**; sua fortaleza **é** o seu reino. |
+| Rodadas | Só existem na **fase de lobby** (criar mundo, escolher reinos, preparar). Depois o jogo corre em tempo real no DF de cada um. |
+| Sala | O **host** cria o mundo multiplayer e abre a sala; os outros conectam. **2 a 4 jogadores**; só inicia com no mínimo 2. |
+| Período | Terceira Era (~3018, Guerra do Anel). Personagens canônicos podem existir. |
+| Alianças | Livres: cada jogador decide com quem se alia ou guerreia. |
+| Reinos sem jogador | Controlados por IA. |
+| Interface | **Tudo dentro do jogo** (telas/overlays do DFHack), sem app web obrigatório. |
+| Linguagem | **Lua** (DFHack) para o mod; RAWs para conteúdo. Ferramentas auxiliares só se a Fase 0 provar necessário. |
+| Idioma | Português (código, docs e conteúdo). |
+| Versões | Compatível com DF Steam/itch/clássico e com ou sem tradução (dfint). |
+| Licença | Projeto de fãs, sem fins lucrativos. |
+| Sincronia de tempo | Nenhum jogador pode ficar mais de **15 dias de jogo** à frente do mais lento (pausa automática). |
+| Ausência | Com ≥2 jogadores conectados, a IA assume os reinos de quem saiu; se sobrar só 1, o jogo pausa com aviso. |
+| Guerra | Só acontece por decisão do jogador que controla o reino atacante. Soldados enviados = soldados reais do atacante (fidelidade máxima; depende do criador de unidades — ver `docs/pesquisa.md`). |
+| Base técnica | DF 53.10 + DFHack 53.10-r2 validados (Fase 0). Acompanhar versões novas do DFHack. |
+
+## 2. Arquitetura
+
+```
+ ┌───────────── PC do HOST ─────────────┐        ┌──── PC do JOGADOR ────┐
+ │ Dwarf Fortress + DFHack + mod        │        │ DF + DFHack + mod     │
+ │  ├─ fortaleza do host (ex.: Erebor)  │        │  └─ fortaleza (Gondor)│
+ │  ├─ cliente do mod (UI in-game)      │  TCP   │     cliente do mod    │
+ │  └─ SERVIDOR da sala (Lua)  ◄────────┼─JSON───┼──►                    │
+ │       estado oficial salvo no save   │        │                       │
+ └──────────────────────────────────────┘        └───────────────────────┘
+```
+
+- **Servidor da sala** roda dentro do DFHack do host (plugin `luasocket`), guarda o estado oficial
+  (jogadores, reinos, diplomacia, exércitos em trânsito, caravanas, eventos) e o persiste junto do save.
+  *Plano B* (se a Fase 0 mostrar que Lua dentro do DF não aguenta): pequeno executável auxiliar iniciado pelo próprio mod.
+- **Cliente do mod** (todos, inclusive o host): lê a fortaleza (população, estoques, militares), envia ao servidor,
+  recebe eventos e os aplica com segurança (caravanas, diplomatas, cercos, migrantes, mensagens).
+- **Camada de adaptação**: todo acesso a `df.*` fica isolado em `mod/scripts/.../df/` para que mudanças de versão do DF
+  afetem um único lugar.
+- **Protocolo**: mensagens JSON delimitadas por linha `{"v":1,"tipo":"...","seq":n,"dados":{...}}`, com handshake que
+  confere versão do mod, versão do DF e identidade do mundo.
+
+### Mundo compartilhado
+Todos precisam do **mesmo mundo**. Abordagem: o mod traz um **preset de geração da Terra-média** (parâmetros de elevação,
+chuva, temperatura, selvageria + seeds fixas). "Criar mundo multiplayer" = gerar a partir desse preset; o handshake compara
+a identidade do mundo. Plano B: o host envia a pasta `region` compactada.
+
+### Tempo
+Cada DF tem seu próprio relógio. Proposta: **sincronização elástica** — nenhum jogador pode ficar mais de N dias de jogo à
+frente do mais lento; quem passar do limite é pausado automaticamente pelo mod. Eventos entre reinos (cerco, caravana)
+chegam ao destino na data de jogo correta.
+
+### Compatibilidade de versão
+DFHack é atrelado à versão exata do DF; a cada atualização do DF sai um DFHack correspondente. O mod usa só a API do
+DFHack (não offsets de memória), então funciona em qualquer build suportada pelo DFHack. Numa mesma sala todos devem ter a
+mesma versão do mod (e idealmente do DF) — o handshake avisa/bloqueia.
+
+## 3. Fases
+
+### Fase 0 — Pesquisa técnica (protótipos descartáveis)
+1. Instalar DFHack na versão 53.10 e verificar convivência com dfint e com builds não-Steam.
+2. `luasocket` no DFHack: servidor e cliente TCP não bloqueantes, rodando com o jogo pausado e despausado.
+3. Leitura: civs/entidades, sites, figuras históricas, unidades, itens, estoques.
+4. Escrita: criar caravana, diplomata, invasão/cerco, migrantes, itens; enviar esquadrões em missões (raid) para outro site.
+5. Persistência de dados do mod dentro do save.
+6. UI: tela/overlay do DFHack (`gui`, `widgets`, `overlay`).
+7. Geração de mundo por preset com mapas de parâmetros; ver se é determinística entre máquinas.
+8. Mod RAW mínimo (pasta `mods/`, formato 50+) carregando 1 civ e 1 material.
+9. Resultado: `docs/pesquisa.md` com o que é possível e as versões travadas.
+
+### v0.1 — Núcleo do mod (single-player)
+Estrutura do mod, camada de adaptação ao DF, modelo de estado do reino (recursos, população por função, militares),
+persistência no save, painel do reino in-game.
+
+### v0.2 — Multiplayer
+Servidor da sala (Lua), lobby in-game: criar sala, conectar por IP:porta, escolher reino, botão "pronto", início com ≥2.
+Rodadas da fase de preparação, handshake de versão/mundo, reconexão.
+
+### v0.3 — Terra-média
+Preset de mundo, locais fixos de embarque de Erebor, Gondor, Lothlórien e Mordor, mapa estratégico de regiões in-game.
+
+### v0.4 — Economia, comércio e diplomacia
+Caravanas reais entre fortalezas de jogadores, tratados, alianças, passagem, reputação.
+
+### v0.5 — Guerra
+Esquadrões enviados contra outro jogador chegam como cerco no DF dele; resultado volta ao atacante. Conquista de territórios.
+
+### v0.6 — IA
+Reinos sem jogador (e facções como Rohan, Isengard) agindo via IA estratégica + comportamento nativo das civs do DF.
+
+### v0.7 — Conteúdo completo
+RAWs: anões, elfos, homens, hobbits, orcs; fauna, flora, materiais, armas, armaduras, construções.
+
+### v0.8 — Integração e balanceamento → v1.0 — Release pública
+
+## 4. Estrutura do repositório
+
+```
+mod/                          # pasta que vai para Dwarf Fortress/mods/
+  info.txt
+  objects/                    # RAWs (criaturas, entidades, materiais...)
+  scripts_modactive/          # Lua carregado quando o mod está ativo no save
+  scripts_modinstalled/       # Lua disponível sempre (lobby, criar mundo)
+docs/
+ferramentas/                  # scripts de dev (deploy para o DF, testes)
+```

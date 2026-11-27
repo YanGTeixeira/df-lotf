@@ -1,0 +1,68 @@
+# Fase 0 — Pesquisa técnica (resultados)
+
+Testado em 2026-11-26, DF **53.10** (build não-Steam, reporta `win64 STEAM`) + **DFHack 53.10-r2** + dfint (tradução PT).
+Protótipos em `prototipos/fase0/`.
+
+## Versões
+| Item | Resultado |
+|---|---|
+| DFHack 53.10-r2 na build não-Steam | ✅ funciona (`dfhack.getDFVersion()` = `v0.53.10 win64 STEAM`) |
+| Convivência com dfint | ✅ o `dfhooks.dll` do DFHack é um chainloader e carrega `dfhooks_dfint.dll` também |
+| Versão mais nova disponível | DF 53.17 / DFHack 53.17-r1 — o mod deve seguir a API do DFHack, não offsets |
+
+## Rede (`plugins.luasocket`)
+✅ Servidor TCP dentro do DF, não bloqueante, conduzido por `dfhack.timeout(1,'frames',...)`.
+O timer roda **com o jogo pausado** e na tela de título (~100 frames/s).
+Testado: linha dividida em 2 pacotes, mensagem de 20 KB, várias linhas num pacote, desconexão.
+
+Bugs do plugin que precisam de contorno (já implementado no protótipo):
+- `server:accept()` sem cliente pendente retorna um objeto com `client_id == 0` (em Lua `0` é verdadeiro). Checar `client_id > 0`.
+- `receive('*l')` em modo não bloqueante **descarta linhas parciais**. Solução: `receive(1)` em loop com `pcall`,
+  buffer próprio em Lua; erro contendo `block` = sem dados; outro erro = conexão caiu.
+- `select()` retorna verdadeiro também quando o socket está pronto para escrita — inútil para saber se há dados.
+- Setar não bloqueante em socket aceito funciona (`c:setNonblocking()`).
+
+## Leitura do jogo
+✅ Data/tick/pausa, site e civ do jogador, cidadãos/militares/crianças, estoques por tipo de item, riqueza,
+civilizações do mundo por raça, sites, figuras históricas, exércitos, relações diplomáticas.
+Nota: API de nomes é `dfhack.translation.translateName` (o antigo `dfhack.TranslateName` não existe mais).
+
+## Escrita no jogo
+| Ação | Resultado |
+|---|---|
+| Caravana de outra civ (`timed_events`, tipo `Caravan`) | ✅ chegou em < 40 s de jogo |
+| Migrantes (`Migrants`) | ✅ evento aceito (chega no ritmo do jogo) |
+| Ataque nativo (`EvaluateAttackAndSendImmediateArmy`) | ⚠️ processado, mas a IA do DF **decide** se manda exército — não é confiável para guerra entre jogadores |
+| Criar unidades (`modtools/create-unit`) | ❌ quebrado no 53.x (usa `world.arena_spawn`, renomeado para `world.arena` com estrutura diferente); upstream também quebrado |
+| Persistência (`dfhack.persistent.saveSiteData/saveWorldData`) | ✅ |
+
+**Consequência:** para guerra entre jogadores precisamos do nosso próprio criador de unidades (adaptar o truque da arena
+à estrutura nova, ou criar `df.unit` manualmente). É o maior risco técnico até agora → tarefa dedicada antes da v0.5.
+
+## Mod de RAWs
+✅ Mod `terra_media` (formato 50+, `info.txt` + `objects/`) instalado em `%APPDATA%/Bay 12 Games/Dwarf Fortress/mods/`
+é reconhecido; ativado via DFHack na tela "Criar novo mundo" (mesma lógica do `gui/mod-manager`) e o material
+`MITHRIL` aparece em `world.raws.inorganics` do mundo gerado.
+
+## Geração de mundo
+- ✅ `"Dwarf Fortress.exe" -gen <id> <seed> "<preset>"` gera mundo sem interação (~100 s, região de bolso), **mas sem mods**.
+- ✅ Pela tela "Criar novo mundo" o DFHack consegue ativar mods e o jogo gera o mundo com eles.
+- ⏳ Pendente: determinismo (mesma seed + mesmos mods ⇒ mesmo mundo em máquinas diferentes) e mapas de parâmetros
+  (elevação/chuva etc.) para a geografia da Terra-média. Plano B: host transfere a pasta do mundo (~25 MB) pela sala.
+
+## dfint (tradução)
+- Traduz strings em memória, inclusive títulos de presets (`REGIÃO DE BOLSO`) → **nunca comparar por texto exibido**, sempre por id/token.
+- O errorlog mostra tokens de RAW traduzidos (`DESCRIÇÃO`, `PADRÃO`) → o dfint pode corromper o parsing de alguns RAWs.
+  Precisamos testar nosso mod com e sem dfint.
+
+## Automação de testes (dev)
+- `dfhack-run.exe` (porta RPC local) executa Lua no jogo rodando a partir do WSL.
+- Navegação de menus por teclado simulado (`gui.simulateInput`) não funciona no título; cliques reais via PowerShell funcionam.
+- `load-save` do DFHack também está quebrado no 53.10 (campo `sel_menu_line` não existe).
+
+## Pendências da Fase 0
+1. Criador de unidades próprio (bloqueia guerra real).
+2. Missões de esquadrão (raid) para outro site — interceptar para virar ataque a outro jogador.
+3. Determinismo da geração de mundo / mapas de parâmetros.
+4. Overlay/tela própria do DFHack (baixo risco).
+5. Teste em rede real entre 2 PCs (firewall do Windows pede permissão na primeira vez).
