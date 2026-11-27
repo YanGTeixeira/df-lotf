@@ -489,3 +489,257 @@ function criar_itens(itens)
     end
     return n
 end
+
+-------------------------------------------------------------------------------
+-- Início direto (v0.8): leitura das telas do DF e ações do condutor
+-- O teclado simulado é ignorado nas telas novas do DF; o clique simulado funciona (P-01): posicionamos o mouse
+-- lógico (células + pixels) e mandamos '_MOUSE_L' no MESMO comando (a cada quadro o DF relê o mouse real).
+-------------------------------------------------------------------------------
+
+local function tela_df() return dfhack.gui.getDFViewscreen(true) end
+
+-- pixels por célula da janela atual (o clique precisa das duas coordenadas)
+local function pixels_por_celula()
+    local g = df.global.gps
+    local w = (g.screen_pixel_x and g.screen_pixel_x > 0) and g.screen_pixel_x // math.max(1, g.dimx) or 10
+    local h = (g.screen_pixel_y and g.screen_pixel_y > 0) and g.screen_pixel_y // math.max(1, g.dimy) or 16
+    return w, h
+end
+
+function clicar(x, y)
+    local g = df.global.gps
+    local pw, ph = pixels_por_celula()
+    g.mouse_x, g.mouse_y = x, y
+    g.precise_mouse_x, g.precise_mouse_y = x * pw + pw // 2, y * ph + ph // 2
+    require('gui').simulateInput(tela_df(), '_MOUSE_L')
+end
+
+-- aviso de ajuda do DF ("Bem-vindo", "Por sua conta agora!") aberto por cima da tela
+local function aviso_aberto()
+    local ok, v = pcall(function() return df.global.game.main_interface.help.open end)
+    return ok and v or false
+end
+
+function fechar_aviso()
+    pcall(function() df.global.game.main_interface.help.open = false end)
+end
+
+local function civs_tm()
+    local res = {}
+    for _, e in ipairs(df.global.world.entities.all) do
+        if e.type == df.historical_entity_type.Civilization and e.entity_raw then
+            local cod = e.entity_raw.code
+            if cod:find('^TM_') then res[cod] = e.id end
+        end
+    end
+    return res
+end
+
+-- descreve a tela atual do DF como tabela simples (o condutor decide em cima disto)
+function ler_tela()
+    local v = tela_df()
+    local g = df.global.gps
+    local t = {dimx = g.dimx, dimy = g.dimy, aviso = aviso_aberto()}
+    if jogo_carregado() then
+        t.tipo = 'fortaleza'
+        local civ = df.historical_entity.find(df.global.plotinfo.civ_id)
+        t.civ = civ and civ.entity_raw.code or nil
+        t.pasta = df.global.world.cur_savegame.save_dir
+    elseif df.viewscreen_titlest:is_instance(v) then
+        t.tipo, t.modo, t.menu, t.mundos = 'titulo', v.mode, {}, {}
+        for _, x in ipairs(v.menu_line_id) do t.menu[#t.menu + 1] = df.main_choice_type[x] end
+        for _, r in ipairs(v.region_choice) do t.mundos[#t.mundos + 1] = r.filename_noext end
+    elseif df.viewscreen_new_regionst:is_instance(v) then
+        t.tipo = 'novo_mundo'
+        t.mod_ativo = false
+        for _, m in ipairs(v.object_load_order_id) do if m.value == 'terra_media' then t.mod_ativo = true end end
+        t.mod_disponivel = t.mod_ativo
+        for _, m in ipairs(v.available_id) do if m.value == 'terra_media' then t.mod_disponivel = true end end
+        t.carregando = v.raw_load
+        -- o gerador pergunta o que fazer quando rejeitaria o mundo (ex.: "civilização agrícola sem colheitas")
+        t.rejeicao = (tonumber(v.reject_dialogue) or 0) ~= 0 or v.reject_dialogue == true
+        local w = df.global.world
+        t.estado_geracao = w.worldgen_status.state
+        t.pronto = not v.raw_load and w.worldgen_status.state == 10 and w.world_data ~= nil
+            and (w.world_data.world_width or 0) > 0
+        if t.pronto then
+            t.civs = civs_tm()
+            t.pasta = w.cur_savegame.save_dir
+        end
+        t.detalhado = v.doing_params == 1 or v.doing_params == true
+        local wp = w.worldgen.worldgen_parms
+        t.dim_gerando = (not v.raw_load and (t.estado_geracao or 0) > 0) and wp.dim_x or nil
+    elseif df.viewscreen_choose_game_typest:is_instance(v) then
+        t.tipo, t.tipos = 'tipo_jogo', {}
+        for _, x in ipairs(v.gametypes) do t.tipos[#t.tipos + 1] = df.game_type[x] or tostring(x) end
+    elseif df.viewscreen_choose_start_sitest:is_instance(v) then
+        t.tipo = 'local'
+        t.escolhendo_civ, t.escolhendo_embarque = v.choosing_civilization, v.choosing_embark
+        t.civ_atual = df.global.plotinfo.civ_id
+        t.civs = {}
+        for _, e in ipairs(v.start_civ) do t.civs[#t.civs + 1] = {id = e.id, codigo = e.entity_raw.code} end
+        local l = v.location
+        t.quadrado = {x = l.region_pos.x, y = l.region_pos.y}
+        t.retangulo = {x1 = l.embark_pos_min.x, y1 = l.embark_pos_min.y, x2 = l.embark_pos_max.x, y2 = l.embark_pos_max.y}
+        t.pasta = df.global.world.cur_savegame.save_dir
+    elseif df.viewscreen_setupdwarfgamest:is_instance(v) then
+        t.tipo = 'preparacao'
+        t.expedicao = #v.s_unit
+    elseif df.viewscreen_adopt_regionst:is_instance(v) then
+        t.tipo = 'carregando'
+    else
+        t.tipo = 'outra'
+        t.nome = tostring(v._type)
+    end
+    return t
+end
+
+-- ações que não são clique ------------------------------------------------------
+
+-- ativa o mod na lista de mods da tela "Criar novo mundo" (mesma lógica do gui/mod-manager)
+function ativar_mod_novo_mundo(id)
+    local s = tela_df()
+    if not df.viewscreen_new_regionst:is_instance(s) then return false end
+    for _, v in ipairs(s.object_load_order_id) do if v.value == id then return true end end
+    local campos = {'id', 'numeric_version', 'earliest_compat_numeric_version', 'src_dir', 'name',
+                    'displayed_version', 'mod_header'}
+    for i, v in ipairs(s.available_id) do
+        if v.value == id then
+            for _, c in ipairs(campos) do
+                local x = s['available_' .. c][i]
+                s['object_load_order_' .. c]:insert('#', type(x) == 'userdata' and x:new() or x)
+            end
+            for _, c in ipairs(campos) do s['available_' .. c]:erase(i) end
+            return true
+        end
+    end
+    return false
+end
+
+-- Parâmetros do mundo da Terra-média (modo detalhado). Ao carregar os RAWs o DF copia o preset SELECIONADO
+-- para os parâmetros do gerador, então escrevemos no preset 0 (o selecionado ao abrir a tela) — só na memória,
+-- nada é gravado em prefs/ — e devolvemos o original quando a geração começa (restaurar_preset).
+-- cfg = {dim = 65, anos = 50, minimos = {Mountains = {quadrados, regioes}, ...}, maligno = {quadrados, regioes}}
+local PRESET_ORIGINAL = nil
+
+function preparar_parametros_mundo(cfg)
+    local s = tela_df()
+    if not df.viewscreen_new_regionst:is_instance(s) or #s.worldgen_presets == 0 then return false end
+    -- base: preset do DF com esse tamanho; entre "ilha" e "região", a região (menos exigência de oceano na borda)
+    local base
+    for _, pr in ipairs(s.worldgen_presets) do
+        if pr.dim_x == cfg.dim and (not base or pr.complete_ocean_edge_min < base.complete_ocean_edge_min) then
+            base = pr
+        end
+    end
+    if not base then return false end
+    local alvo = s.worldgen_presets[0]
+    if not PRESET_ORIGINAL then
+        PRESET_ORIGINAL = df.worldgen_parms:new()
+        PRESET_ORIGINAL:assign(alvo)
+    end
+    if base ~= alvo then alvo:assign(base) end
+    alvo.end_year = cfg.anos
+    alvo.playable_civilization_required = 1
+    -- vagas de civilização: os povos originais do DF também disputam (num mundo de 10 vagas sobraram 3 reinos)
+    if cfg.civilizacoes then alvo.total_civ_number = math.max(alvo.total_civ_number, cfg.civilizacoes) end
+    for tipo, m in pairs(cfg.minimos or {}) do
+        local i = df.world_region_type[tipo]
+        alvo.region_counts[0][i] = math.max(alvo.region_counts[0][i], m[1])
+        alvo.region_counts[1][i] = math.max(alvo.region_counts[1][i], m[2])
+    end
+    if cfg.maligno then
+        alvo.evil_sq_counts_0 = math.max(alvo.evil_sq_counts_0, cfg.maligno[1])
+        alvo.evil_sq_counts_1 = math.max(alvo.evil_sq_counts_1, cfg.maligno[2])
+    end
+    return true
+end
+
+function restaurar_preset()
+    local s = tela_df()
+    if PRESET_ORIGINAL and df.viewscreen_new_regionst:is_instance(s) and #s.worldgen_presets > 0 then
+        s.worldgen_presets[0]:assign(PRESET_ORIGINAL)
+    end
+    if PRESET_ORIGINAL then PRESET_ORIGINAL:delete() end
+    PRESET_ORIGINAL = nil
+end
+
+-- tela de título: volta do submenu (lista de mundos) para o menu principal
+function titulo_menu_principal()
+    local s = tela_df()
+    if df.viewscreen_titlest:is_instance(s) then s.mode = 0 end
+end
+
+-- tela de embarque: retângulo de embarque em coordenadas ABSOLUTAS (16 por quadrado de região).
+-- Vale o que estiver gravado na hora do clique no mapa (testado: o clique só confirma)
+function definir_retangulo_embarque(x1, y1, x2, y2)
+    local s = tela_embarque()
+    if not s then return false end
+    local l = s.location
+    l.embark_pos_min.x, l.embark_pos_min.y = x1, y1
+    l.embark_pos_max.x, l.embark_pos_max.y = x2, y2
+    return true
+end
+
+-- pasta do mundo carregado (ou recém-gerado)
+function pasta_mundo_atual()
+    local ok, p = pcall(function() return df.global.world.cur_savegame.save_dir end)
+    return ok and p ~= '' and p or nil
+end
+
+-- retira o excesso de itens de alguns tipos (ex.: {THREAD = 30}); devolve quantos itens foram retirados
+function limitar_itens(limites)
+    local contagem, retirar = {}, {}
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        local tipo = df.item_type[it:getType()]
+        local lim = limites[tipo]
+        if lim and not it.flags.in_inventory and not it.flags.in_building then
+            local n = (contagem[tipo] or 0) + it:getStackSize()
+            contagem[tipo] = n
+            if n > lim then retirar[#retirar + 1] = it end
+        end
+    end
+    for _, it in ipairs(retirar) do dfhack.items.remove(it) end
+    return #retirar
+end
+
+-- posição da fortaleza no mundo: quadrado de região e tamanho do mundo
+function local_fortaleza()
+    local m, wd = df.global.world.map, df.global.world.world_data
+    if not jogo_carregado() or not wd then return nil end
+    return {x = m.region_x // 16, y = m.region_y // 16, largura = wd.world_width, altura = wd.world_height}
+end
+
+-- contagem dos itens essenciais da expedição (reinos.ESSENCIAIS): unidades de bebida, de sementes e picaretas
+function contar_essenciais()
+    local c = {DRINK = 0, SEEDS = 0, PICK = 0}
+    local pick = dfhack.items.findSubtype('WEAPON:ITEM_WEAPON_PICK')
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        local tipo = df.item_type[it:getType()]
+        if tipo == 'DRINK' or tipo == 'SEEDS' then
+            c[tipo] = c[tipo] + it:getStackSize()
+        elseif tipo == 'WEAPON' and it:getSubtype() == pick then
+            c.PICK = c.PICK + 1
+        end
+    end
+    return c
+end
+
+-- apaga um mundo que o próprio mod acabou de gerar e descartou (faltava um reino). Por segurança só apaga
+-- uma pasta direta de save/ que tem world.dat e NÃO tem world.sav (ou seja, nenhuma fortaleza foi salva nela)
+function apagar_mundo_gerado(pasta)
+    if type(pasta) ~= 'string' or pasta == '' or pasta:find('[/\\]') or pasta:find('%.%.') then return false end
+    local dir = pasta_saves() .. pasta
+    if not dfhack.filesystem.isdir(dir) or not dfhack.filesystem.isfile(dir .. '/world.dat')
+            or dfhack.filesystem.exists(dir .. '/world.sav') then
+        return false
+    end
+    for _, nome in ipairs(dfhack.filesystem.listdir(dir) or {}) do
+        local f = dir .. '/' .. nome
+        if nome ~= '.' and nome ~= '..' then
+            if dfhack.filesystem.isdir(f) then return false end    -- nada de subpastas num mundo recém-gerado
+            os.remove(f)
+        end
+    end
+    return dfhack.filesystem.rmdir(dir)
+end

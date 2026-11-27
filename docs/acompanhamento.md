@@ -3,16 +3,16 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-27.
 
 ## Onde estamos
-- **Versão estável:** v0.7 — Reino estratégico, regras da partida, modo offline, rede local e IA básica.
-- **Próxima:** v0.8 — Início direto.
+- **Versão estável:** v0.8 — Início direto (do título à fortaleza escolhendo só o reino).
+- **Próxima:** v0.9 — Guerra I.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
 | Módulo | Estado | Observação |
 |---|---|---|
 | 01 Visão geral | ✅ documentado | |
-| 02 Raças e reinos | 🟡 | 4 reinos com modificadores; todos jogam como anões do DF (L-02) |
-| 03 Geração do mundo / início | 🟡 | mundo compartilhado e sugestão de embarque; embarque ainda manual (L-01) |
+| 02 Raças e reinos | 🟡 | ficha completa (RAC-01); cada reino joga com a própria raça (RAC-02, v0.8); regras por raça na v0.10 |
+| 03 Geração do mundo / início | 🟡 | início direto offline e LAN (v0.8); estruturas procedurais na v0.13 |
 | 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio entre todos, recipientes, renda de território; faltam guerra/saque (v0.9) |
 | 05 IA | 🟡 | economia própria, propõe e avalia trocas/tratados/acordos, responde pelo ausente, log legível; sem guerra (v0.9) |
 | 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) | faltam ameaças e tributos |
@@ -25,7 +25,7 @@
 | 13 Vitória | 🟡 | regras da partida, fim por tempo, placar e histórico mensal (v0.7); conquista na v0.9 |
 | 14 Arte | 🟡 | mapa, brasões, moldura; sem sprites de criaturas |
 | 15 Requisitos técnicos | ✅ documentado | 13 limitações (L-13: IP local) |
-| 16 Testes | 🟡 | 63 testes automáticos (fumaça das telas nos 2 idiomas, simulação de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
+| 16 Testes | 🟡 | 72 testes automáticos (68 sem fortaleza) (fumaça das telas nos 2 idiomas, simulação de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -78,11 +78,40 @@
       (`PLANT_MAT:`) diferentes das dos itens reais (`PLANT:`); "1º" virava "1?" com o dfint; ações da IA
       sem tradução no placar.
 
+## v0.8 — progresso
+- [x] Entidades RAW por reino (`TM_EREBOR/GONDOR/LOTHLORIEN/MORDOR`), geradas dos RAWs do DF: base de fortaleza
+      anã + raça, cultura, biomas e cultivo do povo; sem agressão nativa (cerco, roubo); uma civilização por reino
+- [x] Mundo procedural com o terreno dos reinos garantido (mínimos de montanha, floresta, planície e terra maligna
+      no gerador); descarta e gera outro (até 3) se faltar a civilização de algum reino (MUN-02)
+- [x] Locais escolhidos **juntos** para os 4 reinos (melhor soma de afinidades, distância mínima, Erebor ao lado
+      da montanha); mesmo resultado em todos os computadores (MUN-03)
+- [x] Condutor de telas (título → mundo → fortaleza → civilização → local → avisos → "Jogar agora") por baixo de
+      uma tela de progresso, com plano B na mensagem de erro (MUN-05)
+- [x] Expedição do reino: complemento por reino, essenciais que faltam (bebida, sementes, picareta) e limite de
+      linha; aplicada uma vez por fortaleza (MUN-04)
+- [x] Ficha do reino: raça, cultura, vantagens, desvantagens, tecnologias, unidades, estruturas, bioma (RAC-01)
+- [x] Quadrado do DF ↔ região do mapa estratégico, guardado no save e mostrado no painel (MUN-06)
+- [x] Sala: "Ir para a fortaleza", início da partida leva à fortaleza, "Gerar mundo" (host LAN) (MUN-01)
+- [x] Mundo baixado depois que o DF abriu é achado sem reiniciar (L-01)
+- [x] Roteiro (2026-11-27), sem salvar nenhuma fortaleza:
+  1. `terra-media/inicio lothlorien`: mundo 65x65 com os 4 reinos, 7 elfos, retângulo exato, complemento.
+  2. Offline pela sala (Erebor): 7 anões na borda da montanha, região "erebor", ~30 s.
+  3. Rede local: host "Gerar mundo" → jogador falso (Mordor) baixa → Iniciar → host em Gondor (7 humanos).
+  4. Mundo copiado para uma pasta nova com o DF aberto: a lista é remontada e a fortaleza de Gondor abre.
+  5. `terra-media/inicio mordor`: 7 goblins TM_MORDOR com o equipamento do reino.
+- [x] Correções do roteiro: rejeição BAD_FARMER (cultivo vinha da base anã); preset detalhado sobrescrevia os
+      parâmetros; Erebor faltava (poucas civilizações no mundo); a tela de progresso travava a exportação do
+      mundo; elfos sem bebida/sementes; o "pronto" do gerador sobrava da geração anterior e o clique de volta ao
+      menu podia se perder.
+
 ## Problemas conhecidos
 - Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.13/v0.14.
 - O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.14.
 - Telas do DF com tradução quebrada (dfint) — v0.14.
-- Após baixar o mundo é preciso reiniciar o DF (L-01/P-01).
+- As posições dos cliques do início direto foram medidas numa janela 2560x1080; outras resoluções ainda não
+  foram testadas (o condutor desiste com plano B) — v0.14.
+- O local de cada reino segue o terreno, não a geografia da Terra-média (Mordor pode cair no "Harad" do mapa
+  estratégico) — MUN-09, pós-1.0.
 - O host de rede local precisa descobrir o próprio IP com `ipconfig` (L-13).
 - Pesos da pontuação não são editáveis na tela (padrão fixo) — v0.12.
 

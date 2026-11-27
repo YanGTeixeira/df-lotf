@@ -225,6 +225,10 @@ function PainelReino:atualizar()
         {text = t(L('painel.comida_para') .. ' '), pen = COLOR_GREY},
         {text = t(dias and L('geral.dias', {n = num(dias)}) or '-'), pen = (dias or 0) < 30 and COLOR_RED or COLOR_LIGHTGREEN},
         {text = t(dias and dias < 30 and ('  ' .. L('painel.estoque_baixo')) or ''), pen = COLOR_RED},
+        NEWLINE,
+        -- onde a fortaleza fica no mundo do DF e a região do mapa estratégico (MUN-06)
+        {text = t(e.local_df and L('painel.local_df', {x = e.local_df.x, y = e.local_df.y,
+                  regiao = e.local_df.regiao and L('regiao.' .. e.local_df.regiao) or '-'}) or ''), pen = COLOR_GREY},
     })
 end
 

@@ -44,8 +44,8 @@ Lista consolidada (detalhes no módulo indicado):
 
 | ID | Limitação | Alternativa | Módulo |
 |---|---|---|---|
-| L-01 | DF não cria fortaleza sem as telas de embarque | ✅ P-01: o mod conduz as telas por **clique simulado** (teclado é ignorado); posições dependem do tamanho da janela → conferir cada tela e cair no plano B (um clique "Embarcar") | 03 |
-| L-02 | Elfos/homens do DF não são jogáveis em fortaleza | ✅ P-03: civ de outra raça vira origem do embarque (fortaleza de elfos criada); a entidade vem incompleta (sem reações, picaretas, comida) → entidades RAW próprias por reino + complemento em tempo de jogo | 02 |
+| L-01 | DF não cria fortaleza sem as telas de embarque | ✅ P-01: o mod conduz as telas por **clique simulado** (teclado é ignorado); posições dependem do tamanho da janela → conferir cada tela e cair no plano B (um clique "Embarcar"). v0.8: início direto completo; mundo baixado com o DF aberto é achado sem reiniciar; outras resoluções a testar (v0.14) | 03 |
+| L-02 | Elfos/homens do DF não são jogáveis em fortaleza | ✅ P-03: civ de outra raça vira origem do embarque (fortaleza de elfos criada); a entidade vem incompleta (sem reações, picaretas, comida) → entidades RAW próprias por reino + complemento em tempo de jogo. v0.8: feito (`TM_*`, 4 raças jogáveis) | 02 |
 | L-03 | Um DF = uma fortaleza; reinos da IA não têm fortaleza | simulação estratégica com as mesmas regras, calibrada por dados reais | 04, 05 |
 | L-04 | Geografia da Terra-média no gerador | world painter (pós-1.0); hoje mapa estratégico abstrato | 03 |
 | L-05 | `create-unit` quebrado no DF 53 (confirmado de novo na P-02) | plano B (D-19) até a v0.12: batalha estratégica com baixas reais; criador próprio pesquisado no começo da v0.12 | 07 |

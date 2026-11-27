@@ -191,6 +191,24 @@ fortaleza), roteiro offline e LAN com jogador falso (registrado em `acompanhamen
 faziam a fortaleza ignorar a renda (registro agora por partida); `deploy.sh` atômico (o título lia arquivos pela
 metade); placar recalculado a cada censo; "1º" ilegível com o dfint.
 
+### v0.8 — Início direto ✅
+Do título à fortaleza escolhendo **só o reino**, offline e em rede local. **Entidades RAW por reino**
+(`TM_EREBOR/GONDOR/LOTHLORIEN/MORDOR`, geradas por `ferramentas/gerar_entidades.py` dos RAWs instalados): a base
+de fortaleza vem da entidade anã; raça, língua, biomas, ética, equipamento e cultivo vêm do povo; cerco e roubo
+nativos foram retirados (a guerra é do mod). **Mundo**: procedural, com mínimos de montanha, floresta, planície
+e terra maligna no gerador para garantir o terreno de cada reino (D-24); se faltar civilização, é descartado e
+gerado outro (até 3). **Locais** escolhidos juntos para os 4 reinos, separados e iguais em todos os computadores.
+**Condutor** (`condutor.lua`, puro + `inicio.lua`): título → mundo → fortaleza → civilização → local → avisos →
+"Jogar agora" por clique simulado, por baixo de uma tela de progresso com a ficha do reino; erro com plano B.
+**Expedição** do reino (complemento + bebida/sementes/picareta que faltarem), **ficha** completa (RAC-01),
+quadrado do DF ↔ região do mapa estratégico no painel (MUN-06). Na sala: "Ir para a fortaleza", início da
+partida leva direto à fortaleza, "Gerar mundo" no host. Mundo baixado com o DF aberto é achado sem reiniciar.
+**Testado**: 72 testes; os 4 reinos chegaram à fortaleza com a raça certa (anões, humanos, elfos, goblins);
+roteiro offline e LAN com jogador falso (registrado em `acompanhamento.md`).
+**Correções do roteiro:** rejeição BAD_FARMER do gerador; preset detalhado sobrescrevia os parâmetros; Erebor
+faltava (poucas civilizações); a tela de progresso travava a exportação do mundo; elfos sem bebida/sementes;
+estado "pronto" do gerador sobrando da geração anterior; clique de volta ao menu perdido.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

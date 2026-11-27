@@ -98,7 +98,7 @@ Imagens na interface (v0.4.1):
 ### Mundo compartilhado (v0.3.1)
 - Pasta de mundo recém-gerado tem `world.dat`; save de fortaleza tem `world.sav` (só a primeira é compartilhada).
 - O DF monta a lista "Iniciar jogo em mundo existente" **só ao abrir** (`viewscreen_titlest.region_choice`, com
-  cabeçalhos lidos do `world.dat`): depois de baixar o mundo é preciso reiniciar o DF. Nome da pasta é livre
+  cabeçalhos lidos do `world.dat`): depois de baixar o mundo era preciso reiniciar o DF (resolvido na v0.8: passar por "Criar novo mundo" e voltar remonta a lista). Nome da pasta é livre
   (`region2-tm` aparece normalmente).
 - Pasta de saves = `dfhack.filesystem.getBaseDir() .. 'save/'` (`dfhack.getSavePath()` aponta para o save atual,
   e na instalação não portátil a pasta do jogo é outra).
@@ -174,6 +174,21 @@ falta calcular a célula a partir do `zoom_cent` (ou reescrever `embark_pos_*` a
 (4) só aparecem civilizações que o mundo permite (`start_civ`) — ver P-03.
 **Bug achado:** a caixa "sugestão de embarque" do mod cobria os avisos e o "Confirmar" do DF; movida para o
 canto inferior esquerdo.
+
+### Complementos da v0.8 (início direto)
+- **Parâmetros do gerador**: `worldgen_parms.region_counts[k][world_region_type]` (k 0 = quadrados, 1 = regiões,
+  2 = grandes) e `evil_sq_counts_*` garantem terreno; `total_civ_number` alto (24) evita que civilizações do DF
+  ocupem as vagas dos reinos. No modo simples o DF sobrescreve tudo ao clicar "Criar"; no detalhado ele copia o
+  preset **selecionado** para `world.worldgen.worldgen_parms` quando os RAWs carregam → escrever no preset 0
+  (memória) e devolver o original quando a geração começa.
+- **Rejeição BAD_FARMER** (`map_reject_type` 52): civilização com marcas de cultivo sem plantas no bioma. As
+  marcas de cultivo têm de vir do povo, não da base anã; sem a reserva `ANY_LAND`.
+- `worldgen_status.state == 10` continua valendo depois que a geração acaba (até numa nova visita à tela).
+- Passar por "Criar novo mundo" e voltar ao menu remonta a lista de mundos do título → a ressalva (3) acima caiu.
+- Telas `NO_LOGIC` (`loadgame`, `adopt_region`, `export_region`, `choose_game_type`, `worldst`): com um ZScreen
+  por cima, o DFHack não chama a lógica delas e a tela para.
+- A civilização escolhida na tela de local é `plotinfo.civ_id`; "Confirmar" dos avisos muda de linha conforme
+  o número de avisos (o condutor varre y = 2..24). O popup de ajuda fecha com `main_interface.help.open = false`.
 
 ## P-04 — Receitas e oficinas em tempo de jogo — **sim**
 Testado em 2026-11-27 na fortaleza de teste (`region77`, sem salvar).

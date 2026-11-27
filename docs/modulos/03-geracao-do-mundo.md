@@ -9,17 +9,19 @@ O mundo também ganha **estruturas procedurais** (ruínas, torres, minas esqueci
 - Mapa estratégico abstrato com 26 regiões da Terceira Era, fronteiras, terrenos e tempo de marcha (`mapa.lua`). ✅
 - Mundo compartilhado: o host escolhe uma pasta de mundo e os jogadores baixam pela sala. ✅
 - Sugestão de embarque por afinidade de terreno + botão "Ir para o local sugerido" na tela de embarque. ✅
-- O jogador ainda passa pela criação de mundo, pela escolha do local e pela preparação do embarque do DF. ❌
+- **Início direto (v0.8)**: o mod gera (ou acha) o mundo, escolhe juntos os locais dos 4 reinos e conduz as telas
+  de embarque sozinho, por baixo de uma tela de progresso (`condutor.lua` + `terra-media/inicio`). ✅
+- Mundo procedural com o terreno dos reinos garantido pelos mínimos do gerador (D-24). ✅
 
 ## Requisitos
 | ID | Requisito | Estado | Versão |
 |---|---|---|---|
-| MUN-01 | Tela de seleção de reinos como primeira etapa da partida (offline e online) | 🟡 (existe na sala/painel) | 0.8 |
-| MUN-02 | Mundo da partida pronto automaticamente (gerar com preset do mod ou receber do host) | 🟡 | 0.8 |
-| MUN-03 | Local de embarque escolhido pelo jogo conforme o bioma preferido do reino | 🟡 (sugestão) | 0.8 |
-| MUN-04 | Expedição, itens e animais iniciais definidos pelo reino (sem tela de preparação) | 🔬 | 0.8 |
-| MUN-05 | Do clique em "Jogar" até a fortaleza rodando sem nenhuma tela do DF de embarque | 🔬 | 0.8 |
-| MUN-06 | Regiões do mapa estratégico ligadas a regiões reais do mundo do DF (onde cada reino está) | 🟡 | 0.8 |
+| MUN-01 | Tela de seleção de reinos como primeira etapa da partida (offline e online) | ✅ | 0.8 |
+| MUN-02 | Mundo da partida pronto automaticamente (gerar com preset do mod ou receber do host) | ✅ | 0.8 |
+| MUN-03 | Local de embarque escolhido pelo jogo conforme o bioma preferido do reino | ✅ | 0.8 |
+| MUN-04 | Expedição, itens e animais iniciais definidos pelo reino (sem tela de preparação) | ✅ (complemento + essenciais) | 0.8 |
+| MUN-05 | Do clique em "Jogar" até a fortaleza rodando sem nenhuma tela do DF de embarque | ✅ (offline e LAN) | 0.8 |
+| MUN-06 | Regiões do mapa estratégico ligadas a regiões reais do mundo do DF (onde cada reino está) | ✅ | 0.8 |
 | MUN-07 | Estruturas procedurais: ruínas, fortalezas abandonadas, minas, torres, acampamentos, monumentos, cidades destruídas, florestas especiais, cavernas, passagens, locais históricos | ⏳ | 0.13 |
 | MUN-08 | Estruturas com variação de aparência, local, recursos e eventos; algumas exploráveis, conquistáveis, reconstruíveis ou usáveis como ponto estratégico | ⏳ | 0.13 |
 | MUN-09 | Geografia do DF parecida com a da Terra-média (montanhas, Mordor, florestas nos lugares certos) | 🔬 | pós-1.0 |
@@ -47,7 +49,8 @@ Título do DF → [Terra-média: Jogar] → Offline | Criar sala | Entrar com c�
   por baixo de uma tela de carregamento própria (o jogador não interage com elas): define o local, aplica o perfil
   de expedição e confirma. Precisa da pesquisa **P-01** (teclas simuladas nessas telas, ou chamar as ações delas
   pelo DFHack). Se não for possível automatizar 100%, o plano B é deixar só **um** clique visível ("Embarcar")
-  com tudo pré-preenchido.
+  com tudo pré-preenchido. **Resolvida na v0.8** por clique simulado; as posições dos botões dependem do tamanho
+  da janela (medidas em 2560x1080) — se uma tela não responder, o mod para e explica o plano B.
 - **L-04 Geografia.** Pintar mapas de parâmetros pela memória não funcionou (pesquisa da v0.3). O caminho é o
   *world painter*/preset avançado — pesquisa pós-1.0. Até lá, o mapa estratégico é abstrato e cada reino embarca
   no lugar do mundo do DF que melhor combina com seu bioma.

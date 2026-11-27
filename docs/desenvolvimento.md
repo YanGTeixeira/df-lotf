@@ -4,13 +4,15 @@
 ```
 info.txt                                   metadados do mod (ID terra_media)
 arte/                                      PNGs gerados por ferramentas/gerar_arte.py (não edite à mão)
-objects/                                   RAWs
+objects/                                   RAWs (entity_terra_media.txt é GERADO por ferramentas/gerar_entidades.py)
 scripts_modinstalled/                      disponível sempre (tela de título e dentro do mundo)
   terra-media/sala.lua                     tela da sala + overlays: indicador (fortaleza), botão (título),
                                            sugestão de embarque (tela de escolha do local)
   terra-media/nova-partida.lua             tela "Nova partida": modo (sozinho / rede local) e regras; no lobby o
                                            host usa a mesma tela para alterar as regras
   terra-media/placar.lua                   placar: ranking, categorias, evolução mensal; decisões da IA (host)
+  terra-media/inicio.lua                   início direto: tela de progresso + laço que executa o condutor
+                                           (`terra-media/inicio <reino> [pasta]`, `gerar`, `parar`)
   terra-media/testes.lua                   testes automáticos (rodam dentro do DF)
   internal/terra-media/
     df_adaptador.lua                       ÚNICO arquivo que lê df.* (e arquivos) — tudo sai como tabela Lua simples
@@ -27,7 +29,9 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     rede.lua                               TCP não bloqueante sobre plugins.luasocket (linhas + blocos binários)
     multiplayer.lua                        host/cliente, relógio, sincronia, reconexão, download do mundo
     mapa.lua                               mapa estratégico (puro): regiões, fronteiras, marcha, territórios
-    embarque.lua                           sugestão de embarque de cada reino no mundo do DF (puro)
+    embarque.lua                           escolha conjunta dos locais dos reinos no mundo do DF; quadrado do
+                                           DF <-> região do mapa estratégico (puro)
+    condutor.lua                           início direto: decide o próximo clique a partir da tela lida (puro)
     diplomacia.lua                         relações, tratados, reputação, propostas, acordos recorrentes,
                                            caravanas/eventos (puro)
     regras.lua                             regras da partida: modo, duração, IA, reinos, pesos (puro)
@@ -88,6 +92,31 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
 - O registro de eventos aplicados (no save da fortaleza) é zerado quando muda o id da partida (`S.est.id`): os ids
   de evento recomeçam a cada sala nova.
 
+## Início direto (v0.8)
+- `terra-media/inicio <reino>` gera um mundo novo e embarca; `terra-media/inicio <reino> <pasta>` usa um mundo que
+  já existe; `terra-media/inicio gerar` só gera (usado pelo botão "Gerar mundo" da sala). Na sala, "Ir para a
+  fortaleza" e o início da partida chamam o mesmo caminho (`multiplayer.ir_para_fortaleza`).
+- Divisão: `condutor.lua` (puro) recebe a tela lida por `df_adaptador.ler_tela()` e devolve ações (`clicar`,
+  `parametros`, `ativar_mod`, `retangulo`, `apagar_mundo`...); `inicio.lua` executa as ações a cada 40 quadros.
+  A mesma ação repetida `LIMITE` vezes na mesma tela vira erro `inicio.erro.travou` (com plano B na mensagem).
+- **Clique simulado**: `gps.mouse_x/y` e `precise_mouse_x/y` + `_MOUSE_L` no mesmo comando (o DF sobrescreve o
+  mouse a cada quadro). Posições em `condutor.POS`, medidas em 256x67 células; o teclado é ignorado nas telas novas.
+- **Parâmetros do mundo**: no modo detalhado o DF copia o preset **selecionado** para `world.worldgen.worldgen_parms`
+  quando os RAWs carregam; por isso escrevemos os mínimos de terreno no preset 0 (em memória) e devolvemos o
+  original assim que a geração começa (`restaurar_preset`). O modo simples sobrescreve tudo ao clicar "Criar".
+- O estado do gerador (`worldgen_status.state == 10`) **sobra** da geração anterior: o condutor só aceita "pronto"
+  depois de clicar em "Criar" e ver o gerador trabalhar.
+- A lista de mundos do título só é montada quando a tela é criada: para achar um mundo baixado depois que o DF
+  abriu, o condutor passa por "Criar novo mundo" e volta (sem reiniciar o DF).
+- Se faltar civilização de algum reino, o mundo é descartado (guardado, apagado no título) e outro é gerado, até
+  `MAX_MUNDOS`. `apagar_mundo_gerado` só apaga pasta direta de `save/` com `world.dat` e **sem** `world.sav`.
+- A tela de progresso só fica por cima das telas que o condutor usa: as telas `NO_LOGIC` do DF (ex.:
+  `export_region`) param de rodar se houver um ZScreen por cima.
+- Entidades: `python3 ferramentas/gerar_entidades.py` lê os RAWs do DF instalado e regenera
+  `mod/objects/entity_terra_media.txt` (base de fortaleza da entidade anã + raça/cultura/cultivo de cada povo).
+- Testar sem salvar: matar o DF (`Stop-Process -Name 'Dwarf Fortress' -Force`) e apagar a pasta `regionN` criada
+  no teste (confira a data antes). Nunca use `load-save` (não validado no DF 53).
+
 ## Testar o multiplayer sem um segundo DF
 1. No DF: botão **Sala** → criar sala (porta 27016). Ou via WSL:
    `./dfhack-run.exe lua "reqscript('internal/terra-media/multiplayer').criar_sala(27016, 'Host')"`
@@ -95,7 +124,8 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
 3. Do WSL (o Windows é o gateway padrão, ex.: 172.30.128.1):
    `python3 ferramentas/jogador_falso.py --host 172.30.128.1 --mundo "<id>" --nome Bruno --reino gondor --pronto --tick-base <tick> --dia-offset 0 --duracao 120`
    (`--token` reconecta como o mesmo jogador; `--dia-offset -20` simula alguém 20 dias atrás; `--interativo` aceita comandos;
-   `--ticks-por-segundo 100` faz a data andar sozinha, necessário para a partida da v0.7 avançar.)
+   `--ticks-por-segundo 100` faz a data andar sozinha, necessário para a partida da v0.7 avançar;
+   `--baixar-mundo <pasta>` baixa o mundo da sala — sem isso o host não consegue iniciar a partida.)
 4. Para matar o jogador falso use `pgrep -f "^python3 -u ferramentas/jogador_falso"` (não use `pkill -f jogador_falso`:
    ele casa com o próprio comando do shell).
 

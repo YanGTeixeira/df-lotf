@@ -22,7 +22,7 @@
 ## Versões concluídas
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
-e LAN — detalhes em `historico.md`.
+e LAN · v0.8 início direto — detalhes em `historico.md`.
 
 ---
 
@@ -60,7 +60,7 @@ em rede local com 2 jogadores + IAs (jogador falso na mesma máquina conta como 
 > (plano B: um clique "Embarcar"); escolha de local que evita quadrado só de montanha/água; entidade RAW própria
 > por reino (TM_*) com `SITE_CONTROLLABLE`, e complemento em tempo de jogo (reações, picareta, comida/bebida).
 
-## v0.8 — Início direto
+## v0.8 — Início direto ✅ (2026-11-27)
 **Objetivo:** do título à fortaleza escolhendo só o reino.
 **Escopo:** MUN-01..06, RAC-01, RAC-02. **Depende de:** P-01, P-03.
 **Critérios:** offline e online: "Jogar" → reino → fortaleza rodando, sem telas de embarque do DF; cada reino

@@ -97,6 +97,17 @@ function JanelaSala:init()
     end
     -- atalhos da partida em andamento (lado a lado; a largura depende do idioma)
     local botoes_partida, x = {}, 0
+    -- início direto: tenta de novo levar o jogador até a fortaleza (fora de uma fortaleza)
+    local bt_fortaleza = tema.Botao{frame = {t = 0, l = 0}, key = 'CUSTOM_F', label = L('sala.ir_fortaleza'),
+        cor = COLOR_YELLOW,
+        enabled = function() return not dfhack.isMapLoaded() end,
+        motivo = function() return L('erro.so_fora_fortaleza') end,
+        on_activate = function()
+            local ok, err = mp().ir_para_fortaleza()
+            if not ok then tema.mensagem(L('sala.ir_fortaleza'), ler(err), COLOR_YELLOW) end
+        end}
+    botoes_partida[1] = bt_fortaleza
+    x = bt_fortaleza.frame.w + 1
     for _, def in ipairs({{'CUSTOM_SHIFT_M', 'botao.mapa', 'terra-media/mapa'},
                           {'CUSTOM_D', 'botao.diplomacia', 'terra-media/diplomacia'},
                           {'CUSTOM_SHIFT_R', 'botao.seu_reino', 'terra-media/painel'},
@@ -140,6 +151,16 @@ function JanelaSala:init()
                 return not sou_host() and L('erro.so_host_mundo') or L('erro.partida_comecou')
             end,
             on_activate = function() self:escolher_mundo() end},
+        tema.Botao{key = 'CUSTOM_G', label = L('sala.gerar_mundo'), visible = function() return no_lobby() and not offline() end,
+            enabled = function() return sou_host() and no_lobby() and not dfhack.isMapLoaded() end,
+            motivo = function()
+                if not sou_host() then return L('erro.so_host_mundo') end
+                return dfhack.isMapLoaded() and L('erro.so_fora_fortaleza') or L('erro.partida_comecou')
+            end,
+            on_activate = function()
+                local ok, err = mp().gerar_mundo_da_sala()
+                if not ok then tema.mensagem(L('sala.gerar_mundo'), ler(err), COLOR_YELLOW) end
+            end},
         tema.Botao{key = 'CUSTOM_SHIFT_E', label = L('sala.alterar_regras'), visible = no_lobby,
             enabled = function() return sou_host() and no_lobby() end,
             motivo = function() return L('erro.so_host_regras') end,

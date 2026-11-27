@@ -20,6 +20,7 @@ local estado_mod = reqscript('internal/terra-media/estado')
 local reinos = reqscript('internal/terra-media/reinos')
 local multiplayer = reqscript('internal/terra-media/multiplayer')
 local idioma = reqscript('internal/terra-media/idioma')
+local embarque = reqscript('internal/terra-media/embarque')
 local repeatUtil = require('repeat-util')
 
 local CHAVE = 'terra-media'
@@ -50,6 +51,32 @@ function escolher_reino(id)
     return true
 end
 
+-- onde a fortaleza fica no mundo do DF e a região correspondente do mapa estratégico (MUN-06)
+local function registrar_local()
+    local l = adaptador.local_fortaleza()
+    if not l then return end
+    l.regiao = embarque.regiao_do_quadrado(l.x, l.y, l.largura, l.altura)
+    estado.local_df = l
+end
+
+-- fortaleza recém-criada pelo início direto (terra-media/inicio): reino da sala + complemento da expedição.
+-- O complemento só é aplicado uma vez por fortaleza (fica marcado no save).
+function aplicar_inicio(reino_id)
+    if not estado then return false end
+    if reino_id and reinos.obter(reino_id) then estado_mod.escolher_reino(estado, reino_id) end
+    local criados, retirados = 0, 0
+    if estado.reino and not estado.expedicao_aplicada then
+        criados = adaptador.criar_itens(reinos.itens_expedicao(estado.reino))
+            + adaptador.criar_itens(reinos.itens_faltando(estado.reino, adaptador.contar_essenciais()))
+        retirados = adaptador.limitar_itens(reinos.LIMITES_EXPEDICAO)
+        estado.expedicao_aplicada = true
+    end
+    registrar_local()
+    salvar()
+    atualizar_censo()
+    return true, criados, retirados
+end
+
 -- coleta dados do DF, resume e guarda no estado
 function atualizar_censo()
     if not estado or not adaptador.jogo_carregado() then return nil end
@@ -74,9 +101,11 @@ end
 local function carregar()
     estado = estado_mod.normalizar(adaptador.ler_dados(estado_mod.CHAVE, nil))
     if not estado.reino then
-        -- sugestão inicial pela raça; o jogador confirma no painel
-        estado.sugestao = reinos.sugerir_por_raca(adaptador.info_fortaleza().raca)
+        -- reino pela entidade do mod (mundo gerado com o mod); senão, sugestão pela raça (o jogador confirma)
+        local civ = adaptador.ler_tela().civ
+        estado.sugestao = reinos.por_entidade(civ) or reinos.sugerir_por_raca(adaptador.info_fortaleza().raca)
     end
+    registrar_local()
     if estado.ativo then ligar() end
     multiplayer.carregar()
 end

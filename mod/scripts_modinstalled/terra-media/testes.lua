@@ -308,7 +308,9 @@ teste('embarque sugerido', function()
     em(5, 5).tipo, em(5, 5).vegetacao = 'Forest', 90             -- floresta no centro
     em(0, 0).tipo = 'Ocean'
     local s = embarque.sugerir({largura = 10, altura = 10, celulas = cel}, reinos.ORDEM)
-    igual(s.erebor.x .. ',' .. s.erebor.y, '7,2', 'Erebor na montanha')
+    -- montanha pura não aceita embarque (P-03): Erebor fica colado nela
+    assert(math.abs(s.erebor.x - 7) <= 1 and math.abs(s.erebor.y - 2) <= 1, 'Erebor na borda da montanha')
+    assert(not (s.erebor.x == 7 and s.erebor.y == 2), 'Erebor não embarca em montanha pura')
     igual(s.mordor.x .. ',' .. s.mordor.y, '8,7', 'Mordor na terra maldita')
     igual(s.lothlorien.x .. ',' .. s.lothlorien.y, '5,5', 'Lórien na floresta')
     local vistos = {}
@@ -680,9 +682,12 @@ if adaptador.jogo_carregado() then
         for _, it in ipairs(tirados) do
             local cat = sim.CHAVES[it.chave]
             igual((sim.classificar(it)), cat, it.chave)
-            local esperado = sim.item_de(cat).valor
-            assert(it.valor >= esperado * 0.5 and it.valor <= esperado * 2,
-                   ('%s: valor no DF %s longe do VALOR %s'):format(cat, it.valor, esperado))
+            -- por unidade: a fortaleza pode ter pilhas (ex.: 10 barras do complemento de Erebor)
+            local ref = sim.item_de(cat)
+            local esperado = ref.valor / math.max(1, ref.pilha or 1)
+            local unit = it.valor / math.max(1, it.pilha or 1)
+            assert(unit >= esperado * 0.5 and unit <= esperado * 2,
+                   ('%s: valor no DF %s longe do VALOR %s'):format(cat, unit, esperado))
         end
     end)
     teste('persistencia ida e volta', function()
@@ -1225,6 +1230,215 @@ teste('sala: avisos e erros viajam como mensagens', function()
     -- a mensagem sobrevive à ida e volta pelo protocolo (JSON)
     local volta = P.decodificar(P.codificar('aviso', av.dados))
     igual(idioma.ler(volta.dados.msg):find('Ana', 1, true) ~= nil, true)
+end)
+
+
+-- início direto (v0.8) -------------------------------------------------------------------
+local condutor = reqscript('internal/terra-media/condutor')
+
+-- roda o condutor numa sequência de telas e devolve as ações (primeira ação de cada passo)
+local function conduzir(c, telas)
+    local res = {}
+    for _, tela in ipairs(telas) do
+        tela.dimx, tela.dimy = tela.dimx or 256, tela.dimy or 67
+        local a = condutor.decidir(c, tela)
+        res[#res + 1] = a
+    end
+    return res
+end
+
+teste('condutor: offline gera o mundo e embarca', function()
+    local c = condutor.novo{modo = 'jogar', civ = 'TM_GONDOR', necessarias = {'TM_EREBOR', 'TM_GONDOR'}}
+    local menu = {'Continue', 'Start', 'NewWorld', 'TestingArena'}
+    local a = conduzir(c, {
+        {tipo = 'titulo', modo = 0, menu = menu, mundos = {}},
+        {tipo = 'novo_mundo', aviso = true},
+        {tipo = 'novo_mundo', mod_ativo = false, mod_disponivel = true},
+        {tipo = 'novo_mundo', mod_ativo = true, detalhado = false},
+        {tipo = 'novo_mundo', mod_ativo = true, detalhado = true},
+        {tipo = 'novo_mundo', mod_ativo = true, detalhado = true, carregando = true},
+        {tipo = 'novo_mundo', mod_ativo = true, estado_geracao = 6, dim_gerando = 65},
+        {tipo = 'novo_mundo', mod_ativo = true, rejeicao = true, estado_geracao = 1},
+        {tipo = 'novo_mundo', pronto = true, pasta = 'region9', civs = {TM_GONDOR = 5}},
+    })
+    igual(a[1].acoes[1].tipo, 'clicar'); igual(a[1].acoes[1].y, 34 + 3 * 2, 'linha "Criar novo mundo"')
+    igual(a[2].acoes[1].tipo, 'fechar_aviso')
+    igual(a[3].acoes[1].tipo, 'ativar_mod')
+    igual(a[4].chave, 'novo:detalhado')
+    igual(a[5].acoes[1].tipo, 'parametros', 'mínimos de terreno antes de criar')
+    igual(a[5].acoes[1].parametros.dim, 65); igual(a[5].acoes[2].x, 256 - 64)
+    igual(a[6].chave, 'esperar')
+    igual(a[7].acoes[1].tipo, 'restaurar_preset', 'devolve o preset do jogador')
+    igual(a[8].chave, 'novo:rejeicao')
+    -- faltou TM_EREBOR: o mundo é guardado, apagado no título e outro é gerado
+    igual(a[9].chave, 'novo:descartar:1'); igual(c.faltando[1], 'TM_EREBOR')
+    local b = conduzir(c, {
+        {tipo = 'titulo', modo = 0, menu = menu},
+        {tipo = 'titulo', modo = 0, menu = menu},
+        -- o estado do gerador ainda diz "pronto" (sobra do mundo descartado): não pode ser aceito
+        {tipo = 'novo_mundo', mod_ativo = true, detalhado = true, pronto = true, estado_geracao = 10,
+         pasta = 'region9', civs = {TM_GONDOR = 5}},
+        {tipo = 'novo_mundo', mod_ativo = true, detalhado = true, pronto = true, estado_geracao = 10,
+         pasta = 'region9', civs = {TM_GONDOR = 5}},
+        {tipo = 'novo_mundo', mod_ativo = true, estado_geracao = 3, dim_gerando = 65},
+        {tipo = 'novo_mundo', pronto = true, estado_geracao = 10, pasta = 'region9',
+         civs = {TM_GONDOR = 5, TM_EREBOR = 6}},
+    })
+    igual(b[1].acoes[1].tipo, 'apagar_mundo'); igual(b[1].acoes[1].pasta, 'region9')
+    igual(b[2].chave, 'titulo:novo', 'gera de novo')
+    igual(b[3].acoes[1].tipo, 'parametros', 'ignora o "pronto" que sobrou')
+    igual(b[4].chave, 'esperar', 'clicou em Criar: espera o gerador começar')
+    igual(b[5].acoes[1].tipo, 'restaurar_preset')
+    igual(b[6].chave, 'novo:jogar', 'mesmo nome de pasta (a antiga foi apagada)')
+    igual(c.gerado, 'region9'); igual(#c.faltando, 0)
+end)
+
+teste('condutor: depois de MAX_MUNDOS segue com o que tem', function()
+    local c = condutor.novo{modo = 'jogar', civ = 'TM_EREBOR', necessarias = {'TM_EREBOR'}}
+    c.mundos = condutor.MAX_MUNDOS - 1
+    c.criou, c.viu_gerar = true, true
+    local a = conduzir(c, {{tipo = 'novo_mundo', pronto = true, pasta = 'r', civs = {}}})
+    igual(a[1].chave, 'novo:jogar'); igual(#c.faltando, 1)
+end)
+
+teste('condutor: civilização, local, avisos e embarque', function()
+    local c = condutor.novo{modo = 'jogar', pasta = 'region9', civ = 'TM_MORDOR', quadrado = {x = 10, y = 20}}
+    local civs = {{id = 28, codigo = 'TM_GONDOR'}, {id = 34, codigo = 'TM_MORDOR'}}
+    local L0 = {tipo = 'local', civs = civs, civ_atual = 28}
+    local a = conduzir(c, {
+        {tipo = 'titulo', modo = 0, menu = {'Continue', 'Start', 'NewWorld'}},
+        {tipo = 'titulo', modo = 1, mundos = {'region3', 'region9'}},
+        {tipo = 'carregando'},
+        {tipo = 'tipo_jogo', tipos = {'DWARF_MAIN', 'ADVENTURE_MAIN'}},
+        L0,
+        {tipo = 'local', civs = civs, civ_atual = 28, escolhendo_civ = true},
+        {tipo = 'local', civs = civs, civ_atual = 34, escolhendo_civ = true},
+        {tipo = 'local', civs = civs, civ_atual = 34},
+        {tipo = 'local', civs = civs, civ_atual = 34, escolhendo_embarque = true},
+        {tipo = 'local', civs = civs, civ_atual = 34, escolhendo_embarque = true},
+        {tipo = 'preparacao'},
+        {tipo = 'fortaleza', civ = 'TM_MORDOR', pasta = 'region9'},
+    })
+    igual(a[1].chave, 'titulo:iniciar'); igual(a[2].acoes[1].y, 34 + 3, '2ª linha da lista de mundos')
+    igual(a[3].chave, 'esperar'); igual(a[4].chave, 'tipo:fortaleza')
+    igual(a[5].chave, 'local:abrir_civ'); igual(a[6].acoes[1].y, 4 + 3, 'linha de Mordor')
+    igual(a[7].chave, 'local:fechar_civ')
+    igual(a[8].acoes[1].tipo, 'ir_quadrado'); igual(a[8].acoes[1].x, 10)
+    igual(a[9].acoes[1].tipo, 'retangulo')
+    igual(a[9].acoes[1].r.x1, 10 * 16 + 6); igual(a[9].acoes[1].r.y2, 20 * 16 + 6 + 3)
+    igual(a[10].acoes[1].x, 7, 'procura o Confirmar'); igual(a[10].acoes[1].y, condutor.CONFIRMAR_Y[1])
+    igual(a[11].chave, 'preparacao:jogar')
+    igual(a[12].acoes[1].tipo, 'fim')
+end)
+
+teste('condutor: lista de mundos recarrega; local recusado tenta outro', function()
+    local c = condutor.novo{modo = 'jogar', pasta = 'baixado', civ = 'TM_EREBOR', quadrado = {x = 3, y = 3}}
+    local a = conduzir(c, {
+        {tipo = 'titulo', modo = 1, mundos = {'region3'}},
+        {tipo = 'titulo', modo = 0, menu = {'Continue', 'Start', 'NewWorld'}},
+        {tipo = 'novo_mundo', pronto = true, estado_geracao = 10, pasta = 'velho'},
+        -- o DF perdeu o clique (tela recém-aberta): continua tentando, sem ligar para o "pronto" antigo
+        {tipo = 'novo_mundo', pronto = true, estado_geracao = 10, pasta = 'velho'},
+        {tipo = 'titulo', modo = 0, menu = {'Continue', 'Start', 'NewWorld'}},
+        {tipo = 'titulo', modo = 1, mundos = {'baixado', 'region3'}},
+    })
+    igual(a[1].acoes[1].tipo, 'menu_principal'); igual(a[2].chave, 'titulo:novo', 'passa por Criar novo mundo')
+    igual(a[3].chave, 'novo:voltar'); igual(a[4].chave, 'novo:voltar', 'repete o clique')
+    igual(a[5].chave, 'titulo:iniciar'); igual(a[6].chave, 'titulo:mundo'); igual(c.recarregou, true)
+    -- sem Confirmar em nenhuma linha: próximo retângulo dentro do quadrado
+    local civs = {{id = 1, codigo = 'TM_EREBOR'}}
+    local emb = {tipo = 'local', civs = civs, civ_atual = 1, escolhendo_embarque = true}
+    conduzir(c, {emb})                                   -- retângulo 1
+    for _ = condutor.CONFIRMAR_Y[1], condutor.CONFIRMAR_Y[2] do conduzir(c, {emb}) end
+    local b = conduzir(c, {emb})[1]
+    igual(b.chave, 'local:retangulo:2'); igual(b.acoes[1].r.x1, 3 * 16 + condutor.DESLOCAMENTOS[2][1])
+end)
+
+teste('condutor: desiste quando a tela não responde', function()
+    local c = condutor.novo{modo = 'jogar', pasta = 'p', civ = 'TM_EREBOR'}
+    local a
+    for _ = 1, condutor.LIMITE + 1 do a = conduzir(c, {{tipo = 'preparacao'}})[1] end
+    igual(a.acoes[1].tipo, 'erro'); igual(a.acoes[1].motivo, 'inicio.erro.travou')
+end)
+
+teste('embarque: escolha conjunta separa os reinos', function()
+    local embarque = reqscript('internal/terra-media/embarque')
+    local cel = {}
+    for x = 0, 29 do for y = 0, 29 do
+        cel[#cel + 1] = {x = x, y = y, elevacao = 40, chuva = 50, vegetacao = 40, temperatura = 60, maldade = 10,
+                         vulcanismo = 5, selvageria = 20, tipo = 'Grassland'}
+    end end
+    local function em(x, y) return cel[x * 30 + y + 1] end
+    -- tudo o que os reinos gostam está amontoado no mesmo canto
+    for x = 20, 23 do for y = 8, 11 do em(x, y).tipo = 'Mountains' end end
+    for x = 18, 25 do em(x, 13).tipo, em(x, 13).vegetacao = 'Forest', 95 end
+    for x = 24, 26 do for y = 14, 16 do em(x, y).maldade, em(x, y).vulcanismo = 95, 70 end end
+    local s = embarque.sugerir({largura = 30, altura = 30, celulas = cel}, reinos.ORDEM)
+    for _, a in ipairs(reinos.ORDEM) do
+        assert(s[a], 'sem local para ' .. a)
+        local m = s[a].x .. ',' .. s[a].y
+        assert(em(s[a].x, s[a].y).tipo ~= 'Mountains', a .. ' em montanha pura')
+        for _, b in ipairs(reinos.ORDEM) do
+            if a < b then
+                local dx, dy = (s[a].x - s[b].x) / 29 * 100, (s[a].y - s[b].y) / 29 * 100
+                assert(dx * dx + dy * dy >= embarque.SEPARACAO_MINIMA ^ 2, a .. ' perto demais de ' .. b .. ' ' .. m)
+            end
+        end
+    end
+    -- determinístico: mesma entrada, mesmo resultado (todos os jogadores calculam igual)
+    local s2 = embarque.sugerir({largura = 30, altura = 30, celulas = cel}, reinos.ORDEM)
+    for _, id in ipairs(reinos.ORDEM) do igual(s2[id].x .. ',' .. s2[id].y, s[id].x .. ',' .. s[id].y, id) end
+end)
+
+teste('embarque: mapa estratégico <-> quadrados do DF (MUN-06)', function()
+    local embarque = reqscript('internal/terra-media/embarque')
+    for _, r in ipairs(mapa.REGIOES) do
+        local x, y = embarque.quadrado_da_regiao(r.id, 65, 65)
+        assert(x >= 0 and x < 65 and y >= 0 and y < 65, r.id)
+    end
+    local x, y = embarque.quadrado_da_regiao(mapa.capital('erebor'), 65, 65)
+    igual(embarque.regiao_do_quadrado(x, y, 65, 65), mapa.capital('erebor'), 'ida e volta')
+end)
+
+teste('reinos: ficha, entidade e expedição (RAC-01)', function()
+    local idioma = reqscript('internal/terra-media/idioma')
+    for _, id in ipairs(reinos.ORDEM) do
+        local r = reinos.obter(id)
+        assert(r.entidade and r.bioma and #r.tecnologias > 0 and #r.unidades > 0 and #r.estruturas > 0, id)
+        igual(reinos.por_entidade(r.entidade), id)
+        assert(#r.vantagens > 0 and #r.desvantagens > 0, id .. ' sem vantagens/desvantagens')
+        assert(idioma.bruto('bioma.' .. r.bioma, idioma.PADRAO), 'bioma ' .. r.bioma)
+        for _, it in ipairs(reinos.itens_expedicao(id)) do assert(it.tipo and it.material, id) end
+    end
+    -- essenciais: elfos sem bebida/sementes/picareta recebem; orcs não recebem bebida nem sementes
+    local f = reinos.itens_faltando('lothlorien', {DRINK = 0, SEEDS = 0, PICK = 0})
+    local n = {}
+    for _, it in ipairs(f) do n[it.chave] = (n[it.chave] or 0) + 1 end
+    igual(n['essencial:DRINK'], 6); igual(n['essencial:SEEDS'], 2); igual(n['essencial:PICK'], 2)
+    igual(#reinos.itens_faltando('erebor', {DRINK = 60, SEEDS = 30, PICK = 2}), 0, 'nada falta')
+    local m = reinos.itens_faltando('mordor', {DRINK = 0, SEEDS = 0, PICK = 0})
+    igual(#m, 2, 'Mordor só recebe picaretas')
+end)
+
+teste('entidades RAW dos reinos (P-03)', function()
+    local base = dfhack.filesystem.getBaseDir() .. 'mods/terra_media/objects/entity_terra_media.txt'
+    local f = io.open(base, 'r')
+    assert(f, 'arquivo de entidades não instalado: ' .. base)
+    local txt = f:read('*a')
+    f:close()
+    local raca = {TM_EREBOR = 'DWARF', TM_GONDOR = 'HUMAN', TM_LOTHLORIEN = 'ELF', TM_MORDOR = 'GOBLIN'}
+    for _, id in ipairs(reinos.ORDEM) do
+        local ent = reinos.obter(id).entidade
+        local bloco = txt:match('%[ENTITY:' .. ent .. '%](.-)%[ENTITY:') or txt:match('%[ENTITY:' .. ent .. '%](.*)$')
+        assert(bloco, 'entidade ausente: ' .. ent)
+        assert(bloco:find('[SITE_CONTROLLABLE]', 1, true), ent .. ' não é jogável')
+        assert(bloco:find('[CREATURE:' .. raca[ent] .. ']', 1, true), ent .. ' raça')
+        assert(bloco:find('[DIGGER:', 1, true), ent .. ' sem picareta')
+        assert(bloco:find('[POSITION:EXPEDITION_LEADER]', 1, true), ent .. ' sem líder da expedição')
+        assert(not bloco:find('[SIEGER]', 1, true) and not bloco:find('[BABYSNATCHER]', 1, true),
+               ent .. ' com agressão nativa (a guerra é do mod)')
+        assert(bloco:find('[MAX_STARTING_CIV_NUMBER:1]', 1, true), ent .. ' deve ser uma civilização só')
+    end
 end)
 
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida

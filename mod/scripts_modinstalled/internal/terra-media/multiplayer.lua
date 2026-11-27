@@ -305,7 +305,7 @@ local function receber_blob(bytes)
     elseif fim then
         M.mundo_local, M.dl = dl.pasta, nil
         informar_mundo('ok', 1)
-        -- o DF só lê a lista de mundos ao abrir: é preciso reiniciar (a sala reconecta sozinha)
+        -- a lista de mundos do DF é recarregada pelo início direto (passa por "Criar novo mundo"): sem reiniciar
         anunciar(Msg('mundo.baixado', {pasta = dl.pasta}), COLOR_LIGHTGREEN)
     end
 end
@@ -386,6 +386,14 @@ end
 function TRATAR.sala(d)
     local antes = M.snapshot and M.snapshot.fase
     M.snapshot = d
+    if d.fase == 'jogo' and antes == 'lobby' and not adaptador.jogo_carregado() then
+        -- início direto (v0.8): o mod leva o jogador até a fortaleza do seu reino
+        anunciar(Msg('sala.indo_fortaleza'), COLOR_LIGHTCYAN)
+        dfhack.timeout(30, 'frames', function()
+            local ok, err = ir_para_fortaleza()
+            if not ok then anunciar(err, COLOR_YELLOW) end
+        end)
+    end
     if d.fase == 'fim' and antes == 'jogo' then
         local res = d.partida and d.partida.resultado
         local v = res and res.vencedores or {}
@@ -690,6 +698,48 @@ function forcar_download(valor)
 end
 
 -- visão do estado para a interface
+-- Início direto (v0.8) ----------------------------------------------------------------------------------
+
+local function fechar_telas_do_mod()
+    -- as telas do DFHack por cima impedem o DF de carregar o mundo (NO_LOGIC_SCREENS)
+    for _, nome in ipairs({'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}) do
+        pcall(function()
+            local s = reqscript(nome)
+            if s.view then s.view:dismiss() end
+        end)
+    end
+end
+
+-- leva o jogador até a fortaleza do seu reino (título -> mundo da partida -> embarque).
+-- Offline sem mundo: gera um mundo novo com o mod e guarda a pasta para a partida.
+function ir_para_fortaleza()
+    M = RT.M
+    if not M or not M.papel then return false, Msg('erro.sem_sala') end
+    local eu = meu_jogador()
+    if not (eu and eu.reino) then return false, Msg('erro.escolha_reino_antes') end
+    if adaptador.jogo_carregado() then return false, Msg('erro.so_fora_fortaleza') end
+    local pasta = M.mundo_local
+    if offline() then pasta = pasta or M.pasta_offline end
+    if not offline() and not pasta then return false, Msg('erro.mundo_baixando') end
+    local inicio = reqscript('terra-media/inicio')
+    if inicio.ativo() then return true end
+    fechar_telas_do_mod()
+    return inicio.comecar{reino = eu.reino, pasta = pasta,
+                          ao_concluir = function(p) if offline() and p then RT.M.pasta_offline = p end end}
+end
+
+-- host da rede local: gera um mundo com o mod e o define como mundo da sala
+function gerar_mundo_da_sala()
+    M = RT.M
+    if not M or M.papel ~= 'host' then return false, Msg('erro.so_host_mundo') end
+    if adaptador.jogo_carregado() then return false, Msg('erro.so_fora_fortaleza') end
+    fechar_telas_do_mod()
+    return reqscript('terra-media/inicio').comecar{modo = 'gerar', ao_gerar = function(p)
+        if p then definir_mundo(p) end
+        pcall(dfhack.run_script, 'terra-media/sala')
+    end}
+end
+
 function estado()
     M = RT.M
     if not M or not M.papel then return {papel = nil} end

@@ -9,13 +9,16 @@ não só a aparência.
 - `reinos.lua`: 4 reinos com nome, título, povo, raças do DF e **modificadores** dos índices estratégicos
   (mineração, metalurgia, equipamento, agricultura, militar, comércio, recrutamento, floresta). ✅
 - Escolha do reino no painel e na sala; sugestão pela raça da civilização do DF. ✅
-- Hoje toda fortaleza é de **anões** do DF (o embarque padrão); o reino escolhido muda só os índices. 🟡
+- Ficha completa por reino (raça, cultura, vantagens, desvantagens, tecnologias, unidades, estruturas, bioma),
+  mostrada no início direto. ✅
+- Cada reino joga com a **própria raça** (entidades `TM_*`): anões, humanos, elfos e goblins (v0.8). ✅
+- Regras próprias por raça (necessidades, desmatamento, hierarquia) ainda não — v0.10. ⏳
 
 ## Requisitos
 | ID | Requisito | Estado | Versão |
 |---|---|---|---|
-| RAC-01 | Reino tem: raça, cultura, vantagens, desvantagens, tecnologias iniciais, unidades, estruturas, bioma preferido | 🟡 | 0.8 |
-| RAC-02 | A fortaleza de cada reino é jogada com a **raça certa** (elfos em Lothlórien, homens em Gondor, orcs em Mordor) | 🔬 | 0.8 |
+| RAC-01 | Reino tem: raça, cultura, vantagens, desvantagens, tecnologias iniciais, unidades, estruturas, bioma preferido | ✅ (dados e ficha; efeitos na v0.10/0.11) | 0.8 |
+| RAC-02 | A fortaleza de cada reino é jogada com a **raça certa** (elfos em Lothlórien, homens em Gondor, orcs em Mordor) | ✅ | 0.8 |
 | RAC-03 | Anões: montanha/subterrâneo; mineração, metalurgia, gemas, grandes salões; **bebida** essencial para humor e moral | ⏳ | 0.10 |
 | RAC-04 | Elfos: natureza, floresta, beleza, música, artesanato; **destruir natureza** reduz felicidade e produtividade | ⏳ | 0.10 |
 | RAC-05 | Homens: adaptáveis a vários biomas; agricultura, comércio, expansão, diplomacia, poder militar | ⏳ | 0.10 |
@@ -47,7 +50,9 @@ não só a aparência.
   embarque automático escolha a civ certa. Elfos e humanos do DF original não são `SITE_CONTROLLABLE`; o mod
   precisa de entidades próprias. **Alternativa** se a pesquisa P-03 falhar: manter anões como raça física da
   fortaleza e aplicar a cultura do reino por regras do mod (necessidades, pensamentos, receitas, unidades
-  criadas) — pior, mas funcional.
+  criadas) — pior, mas funcional. **Resolvida na v0.8**: entidades `TM_*` geradas dos RAWs (base de fortaleza
+  anã + cultura do povo) e complemento da expedição em tempo de jogo (goblins não comem nem bebem; elfos vêm sem
+  picareta, bebida e sementes).
 - Mudanças em RAW só valem em **mundos novos** (o mundo compartilhado precisa ser gerado com o mod ativo).
 
 ## Dependências
