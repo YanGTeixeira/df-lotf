@@ -126,3 +126,28 @@ Imagens na interface (v0.4.1):
 3. Determinismo da geração de mundo / mapas de parâmetros.
 4. Overlay/tela própria do DFHack (baixo risco).
 5. Teste em rede real entre 2 PCs (firewall do Windows pede permissão na primeira vez).
+
+---
+
+# Fase 2 — Pesquisa técnica II (v0.6)
+
+Protótipos em `prototipos/fase2/`. Resposta de cada pergunta: **sim / não / sim com ressalvas**.
+
+## P-05 — Online sem servidor pago (D-20) — **sim, com ressalvas**
+Testado em 2026-11-27 (`p05-online.lua`, 4/4).
+
+| Pergunta | Resultado |
+|---|---|
+| UPnP de dentro do DF | ❌ O Lua do DFHack não tem `os.execute`/`io.popen` (não abre programas), o `luasocket` não tem UDP (a descoberta SSDP é UDP) nem informa o IP local, e `connect` a um endereço mudo trava ~21 s — adivinhar o roteador é inviável. `package.loadlib` existe (DLL nativa), mas exigiria distribuir binário: descartado. |
+| UPnP pelo Windows | ✅ A API nativa `HNetCfg.NATUPnP` (COM) conversa com o roteador sem instalar nada: neste PC respondeu e listou os mapeamentos (só leitura). Caminho: um script `abrir_porta.ps1` (texto, auditável) que o host roda uma vez para abrir/fechar a porta. **Falta** o teste de abrir de verdade e conectar de fora — muda a configuração do roteador, só com autorização do autor. |
+| Túnel TCP gratuito | ✅ (pesquisa) **bore** (`bore local 27016 --to bore.pub`): um executável, sem conta, TCP puro — compatível com o luasocket; devolve `bore.pub:<porta>`. playit.gg: TCP personalizado parece ser do plano pago; zrok tem plano gratuito com TCP mas exige conta. ngrok: TCP gratuito exige cartão. **Falta** teste real (expõe a porta na internet — só com autorização). |
+| Código de convite | ✅ base31 sem letras ambíguas: IP+porta → `TM-T6PSBKB2SW`; túnel conhecido+porta → `TM-HFGQ`. Aceita minúsculas e hífens. |
+| Copiar o código | ✅ `dfhack.internal.setClipboardTextCp437` / `getClipboardTextCp437` funcionam (o protótipo devolve o conteúdo anterior). |
+| IP público do host | Possível via HTTP simples (TCP) a um serviço "qual é meu IP" — não executado; o jogador pode também colar o endereço do túnel. |
+| Migração de host | ✅ A cópia da sala (`para_salvar`) com os tokens trocados por **MD5** (`dfhack.internal.md5`) tem ~0,9 KB, atravessa o protocolo e, restaurada noutro DF, aceita a volta de cada jogador pelo próprio token (mesmo id e reino), recusa token falso e quem não estava na partida, e mantém diplomacia e guerras idênticas. O antigo host volta como jogador. |
+
+**Consequências para a v0.8:** (1) sala continua no host; (2) "Entrar com código" + botão copiar; (3) três modos de
+alcance na tela da sala: *porta aberta automaticamente* (script UPnP), *túnel bore* (campo para colar o endereço
+que o bore mostra) e *porta manual*; (4) o host envia a cópia da sala a cada mudança relevante; se ele sumir por
+N minutos, os clientes oferecem "assumir a sala" (o primeiro a aceitar vira host e gera código novo);
+(5) o mundo não precisa migrar: todos os clientes já baixaram a mesma pasta.
