@@ -198,3 +198,25 @@ Testado em 2026-11-27 na fortaleza de teste (`region77`, sem salvar).
 - **Decisão:** a batalha dentro do DF só entra na v0.12; até lá vale o plano B já decidido (D-19): batalha
   estratégica com baixas reais (soldados do reino humano morrem/ficam feridos de verdade na fortaleza). A
   pesquisa de criação de unidades e de missões de esquadrão (soldados saindo do mapa) volta no começo da v0.12.
+
+## P-03 — Raças jogáveis (elfos, homens, orcs) — **sim, com ressalvas**
+Testado em 2026-11-27 em mundo novo (`region78`, gerado por `-gen 78 RANDOM "POCKET REGION"`, sem salvar).
+- O mundo tinha civilizações de anões (MOUNTAIN), elfos (FOREST), humanos (PLAINS) e goblins (EVIL), mas só os
+  anões eram oferecidos como origem. Como no `embark-anyone` do DFHack, inserir as civs em
+  `viewscreen_choose_start_sitest.start_civ` (+ `start_civ_nem_num/entpop_num/site_num`) as faz aparecer na tela
+  "Escolha a civilização de origem".
+- **Escrever `selected_civ` não basta** (a expedição saiu de anões). Escolher pela própria tela (clique simulado na
+  caixa da civ) funciona: o painel de vizinhos troca e a expedição (`setupdwarfgamest.s_unit`) sai com **7 elfos**.
+  A fortaleza abre com `plotinfo.civ_id` = civ élfica, cidadãos ELF, texto "Um élfico Posto avançado".
+- **A fortaleza élfica não é jogável sem ajuda do mod:** a entidade FOREST tem 0 reações e 0 edifícios
+  personalizados permitidos, nenhuma ferramenta de escavação (`resources.digger_type` vazio, nenhuma picareta),
+  nenhuma comida/bebida/semente na expedição e itens iniciais sem sentido (499 fios, 53 armas). As oficinas
+  básicas aparecem no menu de construção (não dependem da entidade).
+- Copiar em tempo de jogo as reações/edifícios da entidade anã para a élfica funciona (P-04).
+- **Ressalvas / caminho:** (1) cada reino terá **entidade RAW própria** (TM_EREBOR, TM_GONDOR, TM_LOTHLORIEN,
+  TM_MORDOR) com `SITE_CONTROLLABLE`, reações, edifícios, ferramentas de escavação e itens permitidos — com ela
+  o DF oferece a civ sozinho, mas exige mundo gerado **com o mod**; (2) até lá, ou como complemento, o mod
+  completa a entidade e a expedição em tempo de jogo (reações, `digger_type`, picaretas, comida e bebida criadas
+  com `dfhack.items.createItem`); (3) comportamento das raças do DF (éticas dos elfos sobre árvores, orcs/goblins
+  não precisarem comer etc.) precisa ser conferido em jogo antes da v0.10; (4) local do embarque precisa evitar
+  quadrados só de montanha ou água ("Você não pode embarcar inteiramente em água ou montanhas").
