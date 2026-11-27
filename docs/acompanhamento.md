@@ -3,29 +3,29 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-27.
 
 ## Onde estamos
-- **Versão estável:** v0.9 — Guerra I (exércitos, marcha, batalha estratégica, conquista, tratados de guerra).
-- **Próxima:** v0.10 — Raças e eventos.
+- **Versão estável:** v0.10 — Raças e eventos (regras por povo, necessidades, eventos aleatórios e da Terceira Era).
+- **Próxima:** v0.11 — Tecnologias, IA completa e vitória completa.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
 | Módulo | Estado | Observação |
 |---|---|---|
 | 01 Visão geral | ✅ documentado | |
-| 02 Raças e reinos | 🟡 | ficha completa (RAC-01); cada reino joga com a própria raça (RAC-02, v0.8); regras por raça na v0.10 |
+| 02 Raças e reinos | 🟡 | ficha completa (RAC-01); cada reino joga com a própria raça (RAC-02, v0.8); regras e necessidades por povo (RAC-03..07, v0.10); personalidade da IA por raça na v0.11 |
 | 03 Geração do mundo / início | 🟡 | início direto offline e LAN (v0.8); estruturas procedurais na v0.13 |
-| 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio, recipientes, renda de território; saque e abastecimento dos exércitos (v0.9) |
+| 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio, recipientes, renda de território; saque e abastecimento dos exércitos (v0.9); bem-estar muda produtividade e moral (ECO-07, v0.10) |
 | 05 IA | 🟡 | economia, trocas/tratados/acordos, responde pelo ausente, log; ataca, chama aliados, faz ultimatos (v0.9) |
 | 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) + tratados de guerra (v0.9) | ultimato, tributo, vassalagem, cessão, chamado |
 | 07 Guerras | 🟡 | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); batalha no DF na v0.12 |
 | 08 Multiplayer / offline | 🟡 | offline (sem rede) e LAN com regras e IAs (v0.7); internet real na v0.16 |
 | 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
-| 10 Localização | ✅ (v0.5) | PT/EN, 869 chaves; falta só LOC-09 (itens do mod, v0.13) |
+| 10 Localização | ✅ (v0.5) | PT/EN, 978 chaves; falta só LOC-09 (itens do mod, v0.13) |
 | 11 Itens | ⏳ | só mithril de teste |
-| 12 Progressão e eventos | ⏳ | |
+| 12 Progressão e eventos | 🟡 | 9 eventos aleatórios + 7 da Terceira Era (v0.10); tecnologias na v0.11 |
 | 13 Vitória | 🟡 | fim por tempo, placar e histórico (v0.7); conquista total (v0.9) |
 | 14 Arte | 🟡 | mapa, brasões, moldura; sem sprites de criaturas |
-| 15 Requisitos técnicos | ✅ documentado | 14 limitações (L-14: fortaleza vazia) |
-| 16 Testes | 🟡 | 85 testes automáticos (fumaça das telas nos 2 idiomas, simulação de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
+| 15 Requisitos técnicos | ✅ documentado | 16 limitações (L-15: migrantes forçados; L-16: sem pensamento de corte de árvore) |
+| 16 Testes | 🟡 | 97 testes automáticos (fumaça das telas nos 2 idiomas, simulação de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -132,7 +132,33 @@
       saía como suprimento (o DF marca o conteúdo como `in_inventory`) e o exército marchava com sede; a tela de
       tratados pedia layout antes de existir (pego pelo teste de fumaça).
 
+## v0.10 — progresso
+- [x] `racas.lua`: 5 necessidades com peso por povo → felicidade, moral, produtividade; mesmo cálculo para humano
+      (censo com camas e árvores derrubadas) e IA (modelo com moradia e cortes) (RAC-07, D-29)
+- [x] Regras próprias com efeito medido: anões (bebida essencial, amor ao ouro, rancor), elfos (desmatamento,
+      beleza, vida longa, talans), homens (adaptáveis, comércio, expansão), orcs (hierarquia, sede de conquista,
+      força e armas) (RAC-03..06)
+- [x] Efeitos: produtividade na produção da IA e na renda de território; moral na batalha; no DF, estresse diário
+      e pensamento triste dos elfos a cada árvore derrubada (`eventful`) (ECO-07)
+- [x] `eventos.lua`: 9 eventos aleatórios com o mesmo efeito na IA (modelo) e no humano (DF: itens, síndrome
+      `TM_PESTE`, mortes, migrantes, perdas, pensamentos) (PRO-06, PRO-07, D-30)
+- [x] 7 eventos da Terceira Era em momentos fixos da partida (PRO-08); regras "Eventos aleatórios" e "Eventos da
+      Terceira Era" na Nova partida e no lobby
+- [x] Tela Povo (`terra-media/povo`, botão no painel): necessidades, regras da raça, efeitos, acontecimentos
+- [x] Testes: 97 automáticos
+- [x] Roteiro no DF (2026-11-27, `terra-media/inicio lothlorien`, mundo novo apagado depois, nada salvo):
+  1. Árvore marcada e derrubada pelos elfos: `eventful` disparou, pensamento `ArtDefacement`, estresse +6000 por elfo.
+  2. Pelo handler do cliente: veio de mithril (21 itens), febre negra em 3 elfos, espada obra-prima de prata,
+     inundação (comida destruída), disputa (estresse), onda de migrantes agendada; avisos em PT no DF.
+  3. Sala offline (1 ano, eventos frequentes): dia 20 "A Sombra em Dol Guldur" para todos e efeito em Lothlórien
+     aplicado no DF; dia 56 wargs atacam Gondor (IA) e Mordor forja uma arma lendária; tela Povo em PT e EN.
+- [x] Correções do roteiro: invasões exterminavam um reino recém-criado (bando do tamanho da defesa, baixas até
+      25%, 2 meses sem eventos); textos longos cortados na tela Povo; tokens de pensamento inexistentes no DF 53.
+
 ## Problemas conhecidos
+- A onda de migrantes forçada pode trazer ninguém (o DF decide) — L-15.
+- Mordor (IA) fica pequeno e com moral baixa em partidas longas só com IAs (agricultura fraca + regras dos orcs) —
+  balanceamento na v0.17.
 - Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.13/v0.14.
 - O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.14.
 - Telas do DF com tradução quebrada (dfint) — v0.14.

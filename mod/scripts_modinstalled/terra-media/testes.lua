@@ -1564,6 +1564,330 @@ teste('sala: ultimato, prazo, cessão e tributo na partida (DIP-05/06)', functio
     assert(mo.rec.ferro < 100, 'Mordor pagou a parcela')
 end)
 
+-------------------------------------------------------------------------------
+-- v0.10: raças e eventos
+-------------------------------------------------------------------------------
+local racas = reqscript('internal/terra-media/racas')
+local eventos = reqscript('internal/terra-media/eventos')
+
+-- reino "bem abastecido" de 20 pessoas: 120 dias de comida e bebida, camas para todos
+local function ctx_base(reino, extra)
+    local c = {reino = reino, pop = {total = 20, criancas = 2, soldados = 4, nobres = 1, artesaos = 3},
+               rec = {alimentos = 240, bebida = 480, armas = 10}, moradia = 20, arvores = 0, regioes = 1,
+               guerra = {dias_paz = 10}, efeitos = {}, dia = 100}
+    for k, v in pairs(extra or {}) do c[k] = v end
+    return c
+end
+local function rec(t) local r = {alimentos = 240, bebida = 480, armas = 10} for k, v in pairs(t) do r[k] = v end return r end
+local function regra(bem, id) for _, r in ipairs(bem.regras) do if r.id == id then return r end end end
+
+teste('raças: necessidades viram felicidade, moral e produtividade (RAC-07, ECO-07)', function()
+    for _, id in ipairs(reinos.ORDEM) do
+        local bom = racas.avaliar(ctx_base(id))
+        local ruim = racas.avaliar(ctx_base(id, {rec = {alimentos = 0, bebida = 0, armas = 0}, moradia = 0, fome = 3}))
+        for _, k in ipairs(racas.NECESSIDADES) do
+            assert(bom.necessidades[k] >= 0 and bom.necessidades[k] <= 100, id .. ': necessidade fora da faixa ' .. k)
+        end
+        assert(bom.felicidade > ruim.felicidade + 15, id .. ': fome e falta de casa entristecem')
+        assert(bom.produtividade > ruim.produtividade, id .. ': povo infeliz produz menos')
+        assert(bom.moral > ruim.moral, id .. ': moral acompanha')
+        assert(#bom.regras >= 3, id .. ': pelo menos 3 regras próprias')
+    end
+    -- efeitos temporários somam e vencem
+    local c = ctx_base('gondor', {efeitos = {{felicidade = -20, moral = -10, ate = 150}, {moral = 5, ate = 50}}})
+    local com = racas.avaliar(c)
+    local sem = racas.avaliar(ctx_base('gondor'))
+    igual(com.felicidade, sem.felicidade - 20, 'efeito ativo')
+    igual(#racas.limpar_efeitos(c.efeitos, 100), 1, 'o vencido sai da lista')
+    assert(racas.estresse_diario({felicidade = 10}) > 0 and racas.estresse_diario({felicidade = 90}) < 0,
+           'no DF: infeliz ganha estresse, feliz alivia')
+    igual(racas.estresse_diario({felicidade = 50}), 0)
+    igual(racas.fator_moral(nil), 1); igual(racas.fator_moral(50), 1)
+    assert(racas.fator_moral(100) > racas.fator_moral(0))
+end)
+
+teste('raças: anões — bebida essencial, amor ao ouro, rancor (RAC-03)', function()
+    local com = racas.avaliar(ctx_base('erebor'))
+    local sem = racas.avaliar(ctx_base('erebor', {rec = rec({bebida = 10})}))      -- 2,5 dias de bebida
+    assert(regra(sem, 'bebida_essencial').ativa and not regra(com, 'bebida_essencial').ativa)
+    assert(com.felicidade - sem.felicidade >= 25, 'sem bebida o anão perde o humor')
+    assert(com.produtividade - sem.produtividade >= 0.15, 'e produz menos')
+    assert(sem.estresse > 0, 'no DF: estresse extra sem bebida')
+    -- homens sem bebida sofrem bem menos
+    local h_com, h_sem = racas.avaliar(ctx_base('gondor')), racas.avaliar(ctx_base('gondor', {rec = rec({bebida = 10})}))
+    assert((com.felicidade - sem.felicidade) > (h_com.felicidade - h_sem.felicidade) + 10, 'a bebida pesa mais aos anões')
+    local rico = racas.avaliar(ctx_base('erebor', {rec = rec({ouro = 40, gemas = 20, mithril = 2})}))
+    assert(rico.felicidade > com.felicidade and regra(rico, 'amor_ao_ouro').ativa, 'ouro e gemas alegram')
+    local atacado = racas.avaliar(ctx_base('erebor', {guerra = {dias_atacado = 20, dias_paz = 0}}))
+    igual(atacado.moral - com.moral, 12, 'rancor: moral +15 e felicidade -5 (moral = 0,6·fel + ...)')
+end)
+
+teste('raças: elfos — desmatamento, beleza, vida longa, talans (RAC-04)', function()
+    local base = racas.avaliar(ctx_base('lothlorien'))
+    local desmatou = racas.avaliar(ctx_base('lothlorien', {arvores = 10}))   -- 5 árvores por 10 elfos no mês
+    assert(regra(desmatou, 'desmatamento').ativa and not regra(base, 'desmatamento').ativa)
+    assert(base.felicidade - desmatou.felicidade >= 30, 'elfos perdem humor ao desmatar')
+    assert(desmatou.produtividade < base.produtividade, 'e produtividade')
+    local homens = racas.avaliar(ctx_base('gondor', {arvores = 10}))
+    igual(homens.felicidade, racas.avaliar(ctx_base('gondor')).felicidade, 'homens não ligam para árvores')
+    local belo = racas.avaliar(ctx_base('lothlorien', {pop = {total = 20, criancas = 2, soldados = 2, nobres = 1, artesaos = 8},
+                                                       rec = rec({roupas = 40, tecido = 20})}))
+    assert(belo.felicidade > base.felicidade, 'beleza e artesanato alegram')
+    igual(racas.natalidade('lothlorien'), 0.4, 'vida longa: nascem poucos')
+    assert(racas.resistencia_doenca('lothlorien') < 0.5, 'e quase não adoecem')
+    igual(racas.avaliar(ctx_base('lothlorien', {moradia = 0})).felicidade, base.felicidade, 'talans: moradia não pesa')
+    assert(racas.avaliar(ctx_base('erebor', {moradia = 0})).felicidade < racas.avaliar(ctx_base('erebor')).felicidade,
+           'para os anões, pesa')
+    -- no modelo: elfos derrubam bem menos árvores pela mesma madeira
+    local e, g = simulacao.novo_ia('lothlorien'), simulacao.novo_ia('gondor')
+    for _ = 1, 56 do simulacao.passo_dia(e, {}) simulacao.passo_dia(g, {}) end
+    assert(e.cortes < g.cortes * 0.3, ('colheita gentil: %.1f x %.1f'):format(e.cortes, g.cortes))
+end)
+
+teste('raças: homens — adaptáveis, comércio, expansão (RAC-05)', function()
+    igual(racas.multiplicador_renda('gondor'), 1.15); igual(racas.multiplicador_renda('erebor'), 1)
+    local base = racas.avaliar(ctx_base('gondor'))
+    local comercio = racas.avaliar(ctx_base('gondor', {dias_comercio = 20}))
+    assert(comercio.moral > base.moral and regra(comercio, 'comercio').ativa, 'caravana recente anima')
+    igual(racas.avaliar(ctx_base('gondor', {dias_comercio = 200})).moral, base.moral, 'comércio antigo não conta')
+    local grande = racas.avaliar(ctx_base('gondor', {regioes = 5}))
+    assert(grande.moral >= base.moral + 12, 'expansão: cada região dá moral')
+    assert(racas.natalidade('gondor') > 1)
+    -- renda de território na partida: Gondor recebe mais que um reino neutro com as mesmas regiões
+    local S = sala_offline()
+    sala.processar(S, 1, msg('iniciar'), 0)
+    sala.processar(S, 1, msg('relogio', {tick = 10 * P.TICKS_POR_DIA}), 0)
+    S.est.bem.gondor = {produtividade = 1}
+    local r = partida.renda_do_reino(S, 'gondor')
+    local bruto = simulacao.renda_territorio('gondor', partida.territorios_produtivos(S))
+    for k, v in pairs(bruto) do assert(math.abs(r[k] - v * 1.15) < 1e-9, 'adaptáveis: +15% em ' .. k) end
+end)
+
+teste('raças: orcs — hierarquia, sede de conquista, força e armas (RAC-06)', function()
+    local base = racas.avaliar(ctx_base('mordor'))
+    local sem_chefes = racas.avaliar(ctx_base('mordor', {pop = {total = 20, criancas = 2, soldados = 1, nobres = 0, artesaos = 3}}))
+    assert(regra(sem_chefes, 'hierarquia').ativa and not regra(base, 'hierarquia').ativa)
+    assert(sem_chefes.moral < base.moral and sem_chefes.disputa >= 3, 'sem hierarquia: moral cai e disputas crescem')
+    local vitoria = racas.avaliar(ctx_base('mordor', {guerra = {dias_vitoria = 10, dias_paz = 0}}))
+    local paz = racas.avaliar(ctx_base('mordor', {guerra = {dias_paz = 300}}))
+    assert(vitoria.moral >= base.moral + 20, 'vitória anima os orcs')
+    assert(paz.moral <= base.moral - 15 and paz.estresse > 0, 'paz longa os deixa inquietos')
+    local desarmado = racas.avaliar(ctx_base('mordor', {rec = rec({armas = 0})}))
+    igual(base.moral - desarmado.moral, 15, 'armas: +10 com arsenal, -5 sem')
+    local seco = racas.avaliar(ctx_base('mordor', {rec = rec({bebida = 0})}))
+    igual(seco.felicidade, base.felicidade, 'orcs não precisam de bebida')
+end)
+
+teste('simulação: produtividade e natalidade mudam a economia (ECO-07)', function()
+    local a, b = simulacao.novo_ia('erebor'), simulacao.novo_ia('erebor')
+    for _ = 1, 168 do
+        simulacao.passo_dia(a, {produtividade = 1.2})
+        simulacao.passo_dia(b, {produtividade = 0.6})
+    end
+    assert(simulacao.riqueza(a) > simulacao.riqueza(b) * 1.1, 'povo feliz produz mais')
+    assert(a.moradia > 0, 'artesãos constroem moradia')
+    modelo_valido(a, 'a'); modelo_valido(b, 'b')
+    -- natalidade: o mesmo reino com natalidade 0 não tem filhos
+    local c = simulacao.novo_ia('gondor')
+    c.rec.alimentos, c.rec.bebida = 5000, 5000
+    c.pop.trabalhadores = 60
+    local nasc = 0
+    for _ = 1, 200 do
+        for _, o in ipairs(simulacao.passo_dia(c, {natalidade = 0})) do if o.tipo == 'nascimento' then nasc = nasc + 1 end end
+    end
+    igual(nasc, 0)
+    igual(simulacao.adicionar_pop(c, 3), 3); assert(simulacao.perder(c, 'alimentos', 0.5) > 0)
+end)
+
+teste('guerra: a moral pesa na batalha (ECO-07)', function()
+    local alta = guerra.defesa_da_regiao('gondor', {populacao = {total = 20, soldados = 5}}, 'minas_tirith', 100)
+    local baixa = guerra.defesa_da_regiao('gondor', {populacao = {total = 20, soldados = 5}}, 'minas_tirith', 0)
+    local neutra = guerra.defesa_da_regiao('gondor', {populacao = {total = 20, soldados = 5}}, 'minas_tirith')
+    assert(alta.mult > neutra.mult and neutra.mult > baixa.mult)
+    -- muitas batalhas iguais, só a moral muda: o animado vence mais
+    local function mata(moral)
+        local v = 0
+        for s = 1, 40 do
+            local ex = {tropas = tropas(30, 15), postura = 'equilibrada', recuo = 0.75, fome = 0, rng = s * 7919, moral = moral}
+            v = v + guerra.batalha(ex, {n = 30, forca_media = 15, mult = 1}).perdas_d
+        end
+        return v
+    end
+    local a, b = mata(100), mata(0)
+    assert(a > b * 1.1, ('exército animado mata mais (%d x %d)'):format(a, b))
+end)
+
+-- sorteio previsível
+local function semente(s) return function() s = (s * 1103515245 + 12345) % 2147483648 return s / 2147483648 end end
+
+teste('eventos: sorteio determinístico, condições e tipos (PRO-06)', function()
+    local ctx = {reino = 'erebor', resumo = {populacao = {total = 30}, abastecimento_dias = 60},
+                 bem = {moral = 60, disputa = 1, necessidades = {comida = 80}}, terrenos = {montanha = 2},
+                 terreno_capital = 'montanha', conquistadas = {}, resistencia = 1}
+    local a, b = {}, {}
+    local sa, sb = semente(5), semente(5)
+    for i = 1, 50 do a[i] = tostring(eventos.sortear(ctx, sa, 'frequentes')) b[i] = tostring(eventos.sortear(ctx, sb, 'frequentes')) end
+    igual(table.concat(a, ','), table.concat(b, ','), 'mesma semente, mesmos eventos (todos os computadores)')
+    igual(eventos.sortear(ctx, semente(1), 'nenhum'), nil, 'regra "nenhum" desliga')
+    local p = eventos.pesos(ctx)
+    igual(p.revolta, 0, 'sem revolta com moral alta')
+    assert(p.mina_rara > eventos.PESO_BASE.mina_rara, 'montanha favorece mina rara')
+    local triste = {reino = 'mordor', resumo = {populacao = {total = 30}, abastecimento_dias = 5},
+                    bem = {moral = 20, disputa = 6}, terrenos = {}, conquistadas = {'x'}}
+    p = eventos.pesos(triste)
+    assert(p.revolta > 0 and p.disputa_interna > eventos.PESO_BASE.disputa_interna * 5, 'moral baixa: revolta e disputa')
+    igual(p.migracao, 0, 'sem comida ninguém migra')
+    local elfo = eventos.pesos({reino = 'lothlorien', resumo = {populacao = {total = 30}, abastecimento_dias = 60},
+                                bem = {moral = 60}, resistencia = racas.resistencia_doenca('lothlorien')})
+    assert(elfo.epidemia < eventos.PESO_BASE.epidemia * 0.5, 'elfos quase não adoecem')
+    -- todo tipo gera um evento com mensagem
+    local s = semente(9)
+    for _, id in ipairs(reinos.ORDEM) do
+        ctx.reino = id
+        for _, tipo in ipairs(eventos.TIPOS) do
+            local ev = eventos.gerar(tipo, ctx, s)
+            assert(ev and ev.tipo == tipo and ev.reino == id, tipo)
+            assert(eventos.chave_msg(ev):find('^acontecimento%.'), tipo .. ': chave')
+        end
+    end
+    igual(eventos.gerar('mina_rara', {reino = 'erebor'}, semente(3)).variante, 'mithril', 'Erebor acha mithril')
+end)
+
+-- aplica um evento à força e devolve o que a sala mandou para o humano (Gondor)
+local function evento_humano(S)
+    for _, ev in pairs(S.diplo.eventos) do
+        if ev.tipo == 'acontecimento' and ev.para == 'gondor' then S.diplo.eventos[ev.id] = nil return ev end
+    end
+end
+
+teste('eventos: efeito no modelo da IA e no DF do humano (PRO-07)', function()
+    local S = sala_offline({eventos = 'nenhum', historicos = false})
+    sala.processar(S, 1, msg('iniciar'), 0)
+    sala.processar(S, 1, msg('relogio', {tick = 10 * P.TICKS_POR_DIA}), 0)
+    sala.processar(S, 1, msg('censo', {populacao = {total = 20, soldados = 4, trabalhadores = 10},
+                                      recursos = {alimentos = 200, bebida = 300}, indices = {}, camas = 12, arvores = 0}), 0)
+    sala.processar(S, 1, msg('relogio', {tick = 11 * P.TICKS_POR_DIA}), 0)
+    local avisos = {}
+    -- IA: mina de mithril em Erebor entra no estoque do modelo
+    local m = S.est.modelos.erebor
+    local antes = {m.rec.minerio, m.rec.mithril}
+    partida.aplicar_evento(S, eventos.gerar('mina_rara', {reino = 'erebor'}, semente(2)), avisos)
+    assert(m.rec.minerio > antes[1] and m.rec.mithril > antes[2], 'minério e mithril no modelo')
+    -- IA: desastre tira estoque; migração soma gente; efeito temporário entra no bem-estar
+    local mad = m.rec.alimentos
+    partida.aplicar_evento(S, {tipo = 'desastre', reino = 'erebor', variante = 'inundacao',
+                               perda = {cat = 'alimentos', frac = 0.5}, temporario = {felicidade = -30, dias = 10}}, avisos)
+    assert(m.rec.alimentos < mad * 0.6, 'inundação estraga comida')
+    local fel = S.est.bem.erebor.felicidade
+    partida.atualizar_bem(S)
+    assert(S.est.bem.erebor.felicidade < fel, 'efeito temporário pesa na felicidade')
+    local pop = m.pop.total
+    partida.aplicar_evento(S, {tipo = 'migracao', reino = 'erebor', migrantes = 4}, avisos)
+    igual(m.pop.total, pop + 4)
+    -- IA: invasão luta contra a guarnição e mata gente de verdade no modelo
+    simulacao.tirar_soldados(m, m.pop.soldados)
+    pop = m.pop.total
+    partida.aplicar_evento(S, {tipo = 'invasao', reino = 'erebor', invasao = {criatura = 'trolls', n = 6, forca = 45}}, avisos)
+    assert(m.pop.total < pop, 'trolls matam defensores')
+    assert(pop - m.pop.total <= math.ceil(pop * eventos.MAX_BAIXAS), 'mas não exterminam o reino')
+    -- humano: o evento vai para o DF com itens de verdade, mortes, doença e humor
+    partida.aplicar_evento(S, eventos.gerar('descoberta', {reino = 'gondor'}, semente(4)), avisos)
+    local ev = evento_humano(S)
+    assert(ev and #ev.itens >= 4 and ev.msg.k == 'acontecimento.descoberta', 'itens da descoberta')
+    assert(ev.humor and ev.humor.estresse < 0, 'alegria no DF')
+    partida.aplicar_evento(S, {tipo = 'epidemia', reino = 'gondor', doenca = 0.3, temporario = {saude = -40, dias = 56}}, avisos)
+    ev = evento_humano(S)
+    igual(ev.doenca, 0.3, 'doença no DF')
+    partida.aplicar_evento(S, {tipo = 'invasao', reino = 'gondor', invasao = {criatura = 'trolls', n = 8, forca = 45}}, avisos)
+    ev = evento_humano(S)
+    assert(ev.mortos > 0 and ev.msg.p.mortos == ev.mortos, 'baixas da invasão vão para o DF')
+    assert(S.est.censos.gondor.populacao.total < 20, 'e para o censo guardado')
+    partida.aplicar_evento(S, eventos.gerar('migracao', {reino = 'gondor'}, semente(4)), avisos)
+    ev = evento_humano(S)
+    assert(ev.migrantes, 'migrantes do DF')
+    -- revolta numa região conquistada: ela fica livre (vale igual para todos)
+    S.territorios.morannon = 'gondor'
+    partida.aplicar_evento(S, {tipo = 'revolta', reino = 'gondor', variante = 'regiao', regiao_livre = 'morannon'}, avisos)
+    igual(S.territorios.morannon, nil, 'região revoltada fica livre')
+    -- registro público dos acontecimentos e bem-estar no snapshot
+    local snap = sala.snapshot(S).partida
+    assert(#snap.acontecimentos >= 7, 'acontecimentos no snapshot')
+    assert(snap.bem.gondor and snap.bem.gondor.felicidade and #snap.bem.gondor.regras == 3, 'bem-estar no snapshot')
+    assert(#snap.efeitos.gondor >= 1, 'efeitos no snapshot')
+end)
+
+teste('eventos: partida de 2 anos com eventos e a Terceira Era (PRO-06..08)', function()
+    local function rodar_partida(r)
+        local S = sala_offline(r)
+        sala.processar(S, 1, msg('iniciar'), 0)
+        local tick = 100 * P.TICKS_POR_DIA
+        for _ = 1, 2 * 336 + 10 do
+            tick = tick + P.TICKS_POR_DIA
+            sala.processar(S, 1, msg('censo', {populacao = {total = 25, soldados = 5, trabalhadores = 12, nobres = 1},
+                                              recursos = {alimentos = 300, bebida = 400}, indices = {}, camas = 25}), 0)
+            local saidas = sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+            for _, x in ipairs(saidas) do
+                if x.tipo == 'eventos' then
+                    for _, ev in ipairs(x.dados.lista) do sala.processar(S, 1, msg('evento_ok', {id = ev.id}), 0) end
+                end
+            end
+            if S.fase == 'fim' then break end
+        end
+        return S
+    end
+    local S = rodar_partida({anos = 2, eventos = 'frequentes', historicos = true})
+    igual(S.fase, 'fim')
+    local hist, alea, tipos = 0, 0, {}
+    for _ in pairs(S.est.historicos) do hist = hist + 1 end
+    for _, a in ipairs(S.est.acontecimentos) do
+        if a.k:find('^acontecimento%.') then alea = alea + 1 tipos[a.k] = true end
+    end
+    igual(hist, #eventos.HISTORICOS, 'todos os eventos da Terceira Era acontecem')
+    assert(alea >= 8, 'eventos aleatórios ao longo da partida (' .. alea .. ')')
+    for _, id in ipairs(sala.reinos_livres(S)) do modelo_valido(S.est.modelos[id], id) end
+    local n = 0
+    for _ in pairs(tipos) do n = n + 1 end
+    print(('    2 anos: %d históricos, %d aleatórios (%d tipos), moral %d/%d/%d/%d'):format(hist, alea, n,
+        S.est.bem.erebor and S.est.bem.erebor.moral or -1, S.est.bem.gondor.moral,
+        S.est.bem.lothlorien and S.est.bem.lothlorien.moral or -1, S.est.bem.mordor and S.est.bem.mordor.moral or -1))
+    -- regras desligadas: nada acontece
+    local S2 = rodar_partida({anos = 1, eventos = 'nenhum', historicos = false})
+    igual(#S2.est.acontecimentos, 0, 'sem eventos quando a regra desliga')
+    -- salvar e restaurar mantém efeitos, históricos feitos e acontecimentos
+    local json = require('json')
+    local S3 = sala.restaurar(json.decode(json.encode(sala.para_salvar(S))),
+        {mundo_id = 'M1', versao_mod = 'v', reinos_validos = REINOS_IDS, gerar_token = function() return 'x' end})
+    igual(#S3.est.acontecimentos, #S.est.acontecimentos)
+    assert(S3.est.historicos.cerco_de_gondor, 'históricos feitos ficam no save')
+end)
+
+teste('regras: eventos e Terceira Era', function()
+    local r = regras.padrao('offline')
+    igual(r.eventos, 'normais'); igual(r.historicos, true)
+    local n = regras.normalizar({eventos = 'raros', historicos = false})
+    igual(n.eventos, 'raros'); igual(n.historicos, false)
+    igual(regras.normalizar({eventos = 'x'}).eventos, 'normais')
+    for _, e in ipairs(regras.EVENTOS) do assert(eventos.FREQUENCIA[e], e) end
+    igual(#regras.descricao(r), 4)
+end)
+
+-- no DF (só com uma fortaleza carregada): humor, camas, perdas — sem deixar marcas
+teste('DF: humor, camas e perdas (adaptador v0.10)', function()
+    local a = reqscript('internal/terra-media/df_adaptador')
+    if not a.jogo_carregado() then return end
+    local antes = a.estresse_medio()
+    if not antes then return end
+    local n = a.afetar_humor(10000, nil, nil, 1)
+    assert(n > 0, 'cidadãos afetados')
+    assert(a.estresse_medio() >= antes + 9000, 'o estresse sobe de verdade')
+    a.afetar_humor(-10000, nil, nil, 1)
+    assert(math.abs(a.estresse_medio() - antes) <= 1, 'e volta')
+    assert(a.contar_camas() >= 0)
+    igual(a.perder_itens('alimentos', 0), 0, 'fração zero não destrói nada')
+    igual(a.perder_itens('xyz', 1), 0, 'categoria desconhecida')
+    assert(type(df.job_type.FellTree) == 'number', 'trabalho de corte existe')
+end)
+
 teste('catálogos: mesmas chaves e parâmetros', function()
     local pt, en = idioma.catalogo('pt'), idioma.catalogo('en')
     local n = 0
@@ -1611,6 +1935,26 @@ teste('catálogos: chaves geradas pelo código existem', function()
                         'economia.migrantes', 'economia.morte'}) do existe('ia.acao.' .. v) end
     for tp in pairs(reqscript('internal/terra-media/diplomacia').TIPOS_PROPOSTA) do existe('ia.tipo.' .. tp) end
     for _, linha in ipairs(regras.descricao(regras.padrao('lan'))) do existe(linha.k) end
+    -- v0.10
+    local racas = reqscript('internal/terra-media/racas')
+    local eventos = reqscript('internal/terra-media/eventos')
+    for _, e in ipairs(regras.EVENTOS) do existe('regras.eventos.' .. e) end
+    for _, k in ipairs(racas.NECESSIDADES) do existe('povo.nec.' .. k) end
+    for _, p in pairs(racas.POVOS) do
+        for _, id in ipairs(p.regras) do existe('raca.regra.' .. id .. '.nome') existe('raca.regra.' .. id .. '.texto') end
+    end
+    for _, tp in ipairs(eventos.TIPOS) do existe('evento_nome.' .. tp) end
+    for c in pairs(eventos.CRIATURAS) do existe('criatura.' .. c) end
+    for _, h in ipairs(eventos.HISTORICOS) do existe('historico.' .. h.id .. '.nome') existe('historico.' .. h.id .. '.texto') end
+    local s = function() return 0.5 end
+    for _, id in ipairs(reinos.ORDEM) do
+        for _, tp in ipairs(eventos.TIPOS) do
+            local ev = eventos.gerar(tp, {reino = id, conquistadas = {'x'}, terreno_capital = 'montanha'}, s)
+            existe(eventos.chave_msg(ev))
+        end
+    end
+    for v in pairs(eventos.DESASTRES) do existe('acontecimento.desastre.' .. v) end
+    existe('acontecimento.revolta.capital')
 end)
 teste('idioma: parâmetros, plural, chaves aninhadas e troca', function()
     local antes = idioma.atual()
@@ -1861,7 +2205,7 @@ teste('telas abrem em todos os idiomas', function()
     local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}
     if dfhack.isMapLoaded() then
         for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia', 'terra-media/exercito',
-                            {'terra-media/tratados', 'mordor'}}) do
+                            {'terra-media/tratados', 'mordor'}, 'terra-media/povo'}) do
             telas[#telas + 1] = s
         end
     end

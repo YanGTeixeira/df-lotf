@@ -21,6 +21,7 @@ local reinos = reqscript('internal/terra-media/reinos')
 local multiplayer = reqscript('internal/terra-media/multiplayer')
 local idioma = reqscript('internal/terra-media/idioma')
 local embarque = reqscript('internal/terra-media/embarque')
+local racas = reqscript('internal/terra-media/racas')
 local repeatUtil = require('repeat-util')
 
 local CHAVE = 'terra-media'
@@ -77,25 +78,88 @@ function aplicar_inicio(reino_id)
     return true, criados, retirados
 end
 
+-- árvores derrubadas nos últimos 28 dias (desmatamento, RAC-04)
+local DIAS_CORTES = 28
+local function cortes_recentes()
+    local agora = adaptador.tick_absoluto() or 0
+    local l = {}
+    for _, t in ipairs(estado.cortes or {}) do
+        if agora - t < DIAS_CORTES * adaptador.TICKS_POR_DIA then l[#l + 1] = t end
+    end
+    estado.cortes = l
+    return #l
+end
+
+-- uma árvore caiu: elfos sofrem na hora (pensamento + estresse); todos os povos guardam a conta
+local function arvore_derrubada()
+    if not estado then return end
+    estado.cortes = estado.cortes or {}
+    table.insert(estado.cortes, adaptador.tick_absoluto() or 0)
+    cortes_recentes()
+    local regras = racas.povo(estado.reino).regras
+    for _, id in ipairs(regras) do
+        if id == 'desmatamento' then
+            adaptador.afetar_humor(racas.ESTRESSE_CORTE, racas.HUMOR_CORTE.pensamento, racas.HUMOR_CORTE.emocao, 1)
+            local dia = (adaptador.tick_absoluto() or 0) // adaptador.TICKS_POR_DIA
+            if estado.aviso_corte_dia ~= dia then      -- um aviso por dia, no máximo
+                estado.aviso_corte_dia = dia
+                adaptador.anunciar(reqscript('internal/terra-media/texto').t(idioma.L('evento.arvore_elfos')), COLOR_LIGHTRED)
+            end
+        end
+    end
+end
+
+-- bem-estar do reino (racas.lua): o da partida (com eventos e guerra), ou o calculado aqui sem sala
+function bem_estar()
+    if not estado or not estado.reino then return nil end
+    local ok, mp = pcall(multiplayer.estado)
+    local p = ok and mp and mp.sala and mp.sala.partida
+    if p and p.bem and p.bem[estado.reino] then return p.bem[estado.reino], p end
+    local c = estado.ultimo_censo
+    if not c then return nil end
+    return racas.avaliar({reino = estado.reino, pop = c.populacao, rec = c.recursos, moradia = c.camas,
+                          arvores = c.arvores, regioes = 1, guerra = {}, efeitos = {}})
+end
+
+-- uma vez por dia: o humor dos cidadãos segue o bem-estar do povo (ECO-07)
+local function humor_do_dia()
+    local dia = (adaptador.tick_absoluto() or 0) // adaptador.TICKS_POR_DIA
+    if estado.humor_dia == dia then return end
+    estado.humor_dia = dia
+    local bem = bem_estar()
+    local d = racas.estresse_diario(bem)
+    if d ~= 0 then adaptador.afetar_humor(d, nil, nil, 1) end
+end
+
 -- coleta dados do DF, resume e guarda no estado
 function atualizar_censo()
     if not estado or not adaptador.jogo_carregado() then return nil end
     local bruto = adaptador.coletar()
     local resumo = censo.resumir(bruto, obter_reino())
     resumo.fortaleza = bruto.fortaleza
+    resumo.camas = adaptador.contar_camas()
+    resumo.arvores = cortes_recentes()
+    resumo.estresse = adaptador.estresse_medio()
     estado_mod.registrar_censo(estado, resumo, bruto.tick)
     salvar()
     pcall(multiplayer.informar_censo, resumo)    -- a sala usa para a IA, o placar e o histórico
     return resumo
 end
 
+local function ciclo_diario()
+    atualizar_censo()
+    if estado and estado.reino then pcall(humor_do_dia) end
+end
+
 local function ligar()
-    repeatUtil.scheduleEvery(CHAVE, adaptador.TICKS_POR_DIA, 'ticks', atualizar_censo)
+    repeatUtil.scheduleEvery(CHAVE, adaptador.TICKS_POR_DIA, 'ticks', ciclo_diario)
+    pcall(adaptador.ouvir_cortes, CHAVE, arvore_derrubada)
     atualizar_censo()
 end
 
 local function desligar()
     repeatUtil.cancel(CHAVE)
+    adaptador.parar_cortes(CHAVE)
 end
 
 local function carregar()

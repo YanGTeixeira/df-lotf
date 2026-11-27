@@ -18,6 +18,8 @@ local regras = reqscript('internal/terra-media/regras')
 local pontuacao = reqscript('internal/terra-media/pontuacao')
 local mapa = reqscript('internal/terra-media/mapa')
 local guerra = reqscript('internal/terra-media/guerra')
+local racas = reqscript('internal/terra-media/racas')
+local eventos = reqscript('internal/terra-media/eventos')
 
 local function M(k, p) return {k = k, p = p} end
 local function R(id) return '@reino.' .. tostring(id) end
@@ -30,18 +32,22 @@ DIAS_CANCELAR_PROPOSTA = 56     -- a IA desiste de propostas sem resposta depois
 
 function novo()
     return {inicio_tick = nil, tick = nil, dia = 0, modelos = {}, censos = {}, memorias = {}, historico = {},
-            log = {}, renda_acum = {}, placar = nil, resultado = nil, guerra = guerra.nova(), semente = 1}
+            log = {}, renda_acum = {}, placar = nil, resultado = nil, guerra = guerra.nova(), semente = 1,
+            -- v0.10: bem-estar por reino, efeitos temporários, memória de guerra, eventos e históricos feitos
+            bem = {}, efeitos = {}, memoria = {}, acontecimentos = {}, historicos = {}, semente_ev = 7}
 end
 
 function normalizar(E)
     E = type(E) == 'table' and E or novo()
-    for _, k in ipairs({'modelos', 'censos', 'memorias', 'historico', 'renda_acum'}) do
+    for _, k in ipairs({'modelos', 'censos', 'memorias', 'historico', 'renda_acum', 'bem', 'efeitos', 'memoria',
+                        'acontecimentos', 'historicos'}) do
         E[k] = type(E[k]) == 'table' and E[k] or {}
     end
     E.log = type(E.log) == 'table' and E.log or {}
     E.dia = tonumber(E.dia) or 0
     E.guerra = guerra.normalizar(E.guerra)
     E.semente = tonumber(E.semente) or 1
+    E.semente_ev = tonumber(E.semente_ev) or 7
     for r, m in pairs(E.modelos) do E.modelos[r] = simulacao.normalizar(m, r) end
     return E
 end
@@ -315,7 +321,7 @@ end
 local function renda_humanos(S)
     for _, r in ipairs(participantes(S)) do
         if not S.est.modelos[r] and not derrotado(S, r) then
-            local por_dia = simulacao.renda_territorio(r, territorios_produtivos(S))
+            local por_dia = renda_do_reino(S, r)
             local mes = {}
             for k, v in pairs(por_dia) do mes[k] = v * simulacao.DIAS_POR_MES end
             S.est.renda_acum[r] = S.est.renda_acum[r] or {}
@@ -340,6 +346,7 @@ local function mensal(S, executar, avisos)
     acordos_do_mes(S, executar, avisos)
     renda_humanos(S)
     politica_do_mes(S, avisos)
+    eventos_do_mes(S, executar, avisos)
 end
 
 -------------------------------------------------------------------------------
@@ -411,6 +418,9 @@ local function aplicar_guerra(S, a, avisos)
         avisos[#avisos + 1] = {para = a.ex.reino, msg = a.msg}
     elseif a.tipo == 'batalha' then
         avisos[#avisos + 1] = a.msg
+        lembrar(S, a.ex.reino, a.res.vitoria and 'vitoria' or 'derrota')
+        lembrar(S, a.defensor, 'atacado')
+        if not a.res.vitoria then lembrar(S, a.defensor, 'vitoria') end
         local kd = a.res.perdas_d
         local m = S.est.modelos[a.defensor]
         if kd > 0 then
@@ -466,7 +476,7 @@ function guerra_dia(S, avisos)
     local Gu = E.guerra
     local ctx = {diplo = S.diplo, territorios = S.territorios, dia = E.dia,
                  defesa = function(reino, regiao)
-                     return guerra.defesa_da_regiao(reino, resumo_reino(S, reino), regiao)
+                     return guerra.defesa_da_regiao(reino, resumo_reino(S, reino), regiao, moral(S, reino))
                  end}
     local ids = {}
     for id in pairs(Gu.exercitos) do ids[#ids + 1] = id end
@@ -512,6 +522,235 @@ function politica_do_mes(S, avisos)
 end
 
 -------------------------------------------------------------------------------
+-- Povos e eventos (v0.10): bem-estar por raça, efeitos temporários, eventos aleatórios e históricos
+-------------------------------------------------------------------------------
+
+-- memória de guerra de um reino (vitória, derrota, atacado, guerra = último dia em guerra)
+function lembrar(S, reino, o_que)
+    if not (S.est and reino) then return end
+    S.est.memoria[reino] = S.est.memoria[reino] or {}
+    S.est.memoria[reino][o_que] = S.est.dia
+end
+
+local function em_guerra_com_alguem(S, reino)
+    for _, o in ipairs(participantes(S)) do
+        if o ~= reino and diplo.em_guerra(S.diplo, reino, o) then return true end
+    end
+    return false
+end
+
+-- contexto do bem-estar (racas.avaliar): o MESMO para humano (censo) e IA (modelo)
+function contexto_racial(S, reino)
+    local E = S.est
+    local res = resumo_reino(S, reino)
+    local m = E.modelos[reino]
+    local pop = res.populacao or {}
+    local moradia, arvores, fome
+    if m then
+        moradia, arvores, fome = m.moradia, m.cortes, m.fome
+    else
+        local c = E.censos[reino] or {}
+        moradia = c.camas or pop.total          -- cliente antigo (sem camas no censo): não penaliza
+        arvores = c.arvores or 0
+    end
+    local mem = E.memoria[reino] or {}
+    local function desde(d) return d and (E.dia - d) or nil end
+    local uc = S.diplo and S.diplo.ultimo_comercio and S.diplo.ultimo_comercio[reino]
+    return {reino = reino, pop = pop, rec = res.recursos or {}, moradia = moradia, arvores = arvores, fome = fome,
+            regioes = simulacao.regioes_do_reino(reino, S.territorios),
+            dias_comercio = uc and E.tick and math.max(0, (E.tick - uc) / TICKS_POR_DIA) or nil,
+            guerra = {dias_atacado = desde(mem.atacado), dias_vitoria = desde(mem.vitoria),
+                      dias_paz = E.dia - (mem.guerra or 0)},
+            efeitos = E.efeitos[reino], dia = E.dia}
+end
+
+-- recalcula o bem-estar de todos os reinos (todo dia: efeitos vencem, estoques mudam)
+function atualizar_bem(S)
+    local E = S.est
+    for _, r in ipairs(participantes(S)) do
+        if derrotado(S, r) then
+            E.bem[r] = nil
+        else
+            if em_guerra_com_alguem(S, r) then lembrar(S, r, 'guerra') end
+            E.efeitos[r] = racas.limpar_efeitos(E.efeitos[r], E.dia)
+            E.bem[r] = racas.avaliar(contexto_racial(S, r))
+        end
+    end
+end
+
+-- moral do reino (0..100) para a batalha; nil = neutro
+function moral(S, reino)
+    local b = S.est and S.est.bem and S.est.bem[reino]
+    return b and b.moral or nil
+end
+
+-- renda diária de território já com a produtividade do povo e a regra dos homens (adaptáveis)
+function renda_do_reino(S, reino)
+    local r = simulacao.renda_territorio(reino, territorios_produtivos(S))
+    local b = S.est.bem[reino]
+    local f = (b and b.produtividade or 1) * racas.multiplicador_renda(reino)
+    for k, v in pairs(r) do r[k] = v * f end
+    return r
+end
+
+local function terrenos_do_reino(S, reino)
+    local t = {}
+    for regiao, dono in pairs(S.territorios or {}) do
+        if dono == reino then
+            local reg = mapa.regiao(regiao)
+            if reg then t[reg.terreno] = (t[reg.terreno] or 0) + 1 end
+        end
+    end
+    return t
+end
+
+-- regiões que o reino tomou de outros (podem se revoltar)
+local function conquistadas(S, reino)
+    local ini, l = mapa.territorios_iniciais(), {}
+    for regiao, dono in pairs(S.territorios or {}) do
+        if dono == reino and ini[regiao] ~= reino and regiao ~= mapa.capital(reino) then l[#l + 1] = regiao end
+    end
+    table.sort(l)
+    return l
+end
+
+local function contexto_evento(S, reino)
+    local reg = mapa.regiao(mapa.capital(reino))
+    return {reino = reino, resumo = resumo_reino(S, reino), bem = S.est.bem[reino], terrenos = terrenos_do_reino(S, reino),
+            terreno_capital = reg and reg.terreno, conquistadas = conquistadas(S, reino), pop_max = simulacao.POP_MAX,
+            resistencia = racas.resistencia_doenca(reino),
+            poder = guerra.poder(reino, resumo_reino(S, reino)) * guerra.FORTIFICACAO_CAPITAL}
+end
+
+-- criaturas atacam a capital: batalha estratégica contra a guarnição (a mesma da guerra)
+local function batalha_invasao(S, reino, inv)
+    local E = S.est
+    local tropas = {}
+    for i = 1, math.max(1, inv.n or 1) do tropas[i] = {forca = inv.forca or guerra.FORCA_BASE} end
+    local ex = {tropas = tropas, postura = 'agressiva', recuo = 0.75, fome = 0,
+                rng = (E.semente_ev * 31 + E.dia * 7919) % 2147483648}
+    local defesa = guerra.defesa_da_regiao(reino, resumo_reino(S, reino), mapa.capital(reino), moral(S, reino))
+    return guerra.batalha(ex, defesa)
+end
+
+-- sorteio dos eventos: semente própria (não mexe na sequência das revoltas)
+local function sorte_ev(E)
+    E.semente_ev = (E.semente_ev * 1103515245 + 12345) % 2147483648
+    return E.semente_ev / 2147483648
+end
+
+local function registrar_acontecimento(S, reino, chave, p)
+    local E = S.est
+    table.insert(E.acontecimentos, {dia = E.dia, reino = reino, k = chave, p = p})
+    while #E.acontecimentos > eventos.MAX_REGISTRO do table.remove(E.acontecimentos, 1) end
+end
+
+-- aplica um evento (aleatório ou histórico) ao reino ev.reino: modelo da IA ou fortaleza do humano (PRO-07)
+function aplicar_evento(S, ev, avisos)
+    local E = S.est
+    local r = ev.reino
+    if ev.noticia then
+        local k = eventos.chave_msg(ev)
+        registrar_acontecimento(S, nil, k, nil)
+        avisos[#avisos + 1] = M(k)
+        return
+    end
+    local m = E.modelos[r]
+    local chave = eventos.chave_msg(ev)
+    local p = {reino = R(r)}
+    if ev.historico then
+        -- a notícia geral já saiu; o reino afetado recebe só o efeito
+        chave, p.evento = 'historico.efeito', '@historico.' .. ev.historico .. '.nome'
+    end
+    local mortos = ev.mortos or 0
+    local perda = ev.perda
+    if ev.invasao then
+        local res = batalha_invasao(S, r, ev.invasao)
+        -- criaturas saqueiam e fogem: não exterminam o reino
+        local pop = (resumo_reino(S, r).populacao or {})
+        local adultos = math.max(0, (pop.total or 0) - (pop.criancas or 0))
+        res.perdas_d = math.min(res.perdas_d, math.ceil(adultos * eventos.MAX_BAIXAS))
+        mortos = mortos + res.perdas_d
+        p.criaturas, p.n, p.mortos = '@criatura.' .. ev.invasao.criatura, ev.invasao.n, res.perdas_d
+        p.resultado = res.vitoria and '@acontecimento.invasao_perdida' or '@acontecimento.invasao_repelida'
+        local t = res.vitoria and {moral = -10, felicidade = -10, dias = 56} or {moral = 5, felicidade = 5, dias = 56}
+        if res.vitoria then perda = {cat = 'alimentos', frac = 0.25} end
+        E.efeitos[r] = E.efeitos[r] or {}
+        table.insert(E.efeitos[r], {fonte = 'acontecimento.invasao', nome = 'evento_nome.invasao', felicidade = t.felicidade, moral = t.moral,
+                                    ate = E.dia + t.dias})
+        lembrar(S, r, 'atacado')
+        if ev.historico then
+            -- histórico com batalha: além da notícia geral, o reino recebe o resultado
+            chave = 'acontecimento.invasao'
+        end
+    end
+    local tmp = eventos.efeito_temporario(ev, E.dia)
+    if tmp then
+        E.efeitos[r] = E.efeitos[r] or {}
+        table.insert(E.efeitos[r], tmp)
+    end
+    if ev.regiao_livre and S.territorios[ev.regiao_livre] == r then
+        S.territorios[ev.regiao_livre] = nil
+        S.territorios_mudaram = true
+        p.regiao = '@regiao.' .. ev.regiao_livre
+    end
+    if perda then p.recurso = '@recurso.' .. perda.cat end
+    if ev.migrantes then p.n = p.n or ev.migrantes end
+    if m then
+        -- IA: o efeito vai direto no modelo
+        for cat, q in pairs(ev.itens or {}) do
+            local d = simulacao.CATALOGO[cat]
+            if d then m.rec[cat] = (m.rec[cat] or 0) + q * d.unidades end
+        end
+        if ev.extras then simulacao.receber(m, ev.extras) end
+        if ev.tesouro then m.tesouro = m.tesouro + ev.tesouro end
+        if perda then simulacao.perder(m, perda.cat, perda.frac) end
+        if mortos > 0 then simulacao.baixas(m, mortos) end
+        if ev.migrantes then simulacao.adicionar_pop(m, ev.migrantes) end
+        registrar(S, {reino = r, acao = 'evento.' .. (ev.historico or ev.tipo), motivo = M(chave, p)})
+    else
+        -- humano: o cliente aplica no DF (itens de verdade, doença, mortes, migrantes, humor)
+        local itens = {}
+        for cat, q in pairs(ev.itens or {}) do
+            for _ = 1, q do local it = simulacao.item_de(cat) if it then itens[#itens + 1] = it end end
+        end
+        for _, it in ipairs(ev.extras or {}) do itens[#itens + 1] = it end
+        if mortos > 0 then baixas_no_censo(S, r, mortos) end
+        diplo.novo_evento(S.diplo, {tipo = 'acontecimento', de = r, para = r, chegada_tick = 0, msg = M(chave, p),
+                                    itens = itens, perda = perda, mortos = mortos, migrantes = ev.migrantes,
+                                    doenca = ev.doenca, humor = ev.humor})
+    end
+    registrar_acontecimento(S, r, chave, p)
+end
+
+-- uma vez por mês, cada reino pode sofrer um evento aleatório (PRO-06), conforme a regra da partida
+function eventos_do_mes(S, executar, avisos)
+    local freq = (S.regras or {}).eventos or 'normais'
+    if (eventos.FREQUENCIA[freq] or 0) <= 0 then return end
+    local E = S.est
+    if E.dia < eventos.DIAS_CARENCIA then return end
+    for _, r in ipairs(participantes(S)) do
+        if not derrotado(S, r) then
+            local ctx = contexto_evento(S, r)
+            local tipo = eventos.sortear(ctx, function() return sorte_ev(E) end, freq)
+            if tipo then
+                local ev = eventos.gerar(tipo, ctx, function() return sorte_ev(E) end)
+                if ev then aplicar_evento(S, ev, avisos) end
+            end
+        end
+    end
+end
+
+-- eventos históricos da Terceira Era (PRO-08): em momentos fixos da duração da partida
+function historicos_do_dia(S, executar, avisos)
+    if (S.regras or {}).historicos == false then return end
+    local total = ((S.regras or {}).anos or 5) * simulacao.DIAS_POR_ANO
+    local lista = eventos.historicos_do_dia(S.est.dia, total, S.est.historicos, participantes(S),
+                                            function(r) return derrotado(S, r) end)
+    for _, ev in ipairs(lista) do aplicar_evento(S, ev, avisos) end
+end
+
+-------------------------------------------------------------------------------
 -- Dia estratégico
 -------------------------------------------------------------------------------
 
@@ -520,11 +759,13 @@ local function dia(S, executar, avisos)
     local dif = regras.parametros_ia(S.regras)
     E.dia = E.dia + 1
     E.tick = E.tick + TICKS_POR_DIA
+    atualizar_bem(S)
     for _, r in ipairs(reinos_ia(S)) do
         local m = E.modelos[r]
         if m then
-            local oc = simulacao.passo_dia(m, {eficiencia = dif.eficiencia,
-                                               renda = simulacao.renda_territorio(r, territorios_produtivos(S))})
+            local bem = E.bem[r] or {}
+            local oc = simulacao.passo_dia(m, {eficiencia = dif.eficiencia, renda = renda_do_reino(S, r),
+                                               produtividade = bem.produtividade, natalidade = bem.natalidade})
             for _, o in ipairs(oc) do
                 if o.tipo == 'migrantes' or o.tipo == 'morte' then
                     registrar(S, {reino = r, acao = 'economia.' .. o.tipo, motivo = M('ia.motivo.' .. o.tipo, {n = o.n})})
@@ -534,6 +775,7 @@ local function dia(S, executar, avisos)
     end
     guerra_dia(S, avisos)
     if S.fase == 'fim' then return end
+    historicos_do_dia(S, executar, avisos)
     ultimatos_vencidos(S, avisos)
     -- propostas da IA esquecidas pelo destinatário: desiste (os itens voltam)
     for _, p in pairs(S.diplo.propostas) do
@@ -595,6 +837,7 @@ function avancar(S, executar, tick_forcado, max_dias)
         E.inicio_tick, E.tick = tick, tick
         iniciar(S)
         E.placar = calcular_placar(S)
+        atualizar_bem(S)
         avisos[#avisos + 1] = M('aviso.relogio_partida', {anos = (S.regras or {}).anos or 5})
         return avisos
     end
@@ -629,8 +872,15 @@ function publico(S)
     local E = S.est
     if not E then return nil end
     local fim_tick = E.inicio_tick and (E.inicio_tick + regras.duracao_ticks(S.regras)) or nil
+    local bem, efeitos = {}, {}
+    for r, b in pairs(E.bem or {}) do bem[r] = racas.publico(b) end
+    for r, l in pairs(E.efeitos or {}) do efeitos[r] = l end
+    local ac = {}
+    local lista = E.acontecimentos or {}
+    for i = math.max(1, #lista - 29), #lista do ac[#ac + 1] = lista[i] end
     return {inicio_tick = E.inicio_tick, tick = E.tick, fim_tick = fim_tick, dia = E.dia, placar = E.placar,
-            resultado = E.resultado, guerra = guerra.publico(E.guerra), batedores = batedores(S)}
+            resultado = E.resultado, guerra = guerra.publico(E.guerra), batedores = batedores(S),
+            bem = bem, efeitos = efeitos, acontecimentos = ac}
 end
 
 function para_salvar(E)

@@ -19,3 +19,18 @@ Mithril: metal leve e resistente das Montanhas Sombrias. Teste de carregamento d
 	[IMPACT_YIELD:1400000][IMPACT_FRACTURE:2800000][IMPACT_STRAIN_AT_YIELD:100]
 	[MAX_EDGE:20000]
 	[ENVIRONMENT_SPEC:MINERAL:VEIN:5]
+
+Peste do mod (v0.10): não existe no mundo; só carrega a síndrome usada pelo evento "epidemia"
+(df_adaptador.adoecer procura a classe TM_DOENCA). Dura cerca de 16 dias.
+[INORGANIC:TM_PESTE]
+	[USE_MATERIAL_TEMPLATE:STONE_TEMPLATE]
+	[STATE_NAME_ADJ:ALL_SOLID:pedra da febre]
+	[DISPLAY_COLOR:0:0:1]
+	[TILE:'*']
+	[SPECIAL]
+	[SYNDROME]
+		[SYN_NAME:febre negra]
+		[SYN_CLASS:TM_DOENCA]
+		[CE_FEVER:SEV:40:PROB:100:START:0:PEAK:600:END:20000]
+		[CE_NAUSEA:SEV:30:PROB:100:START:0:PEAK:600:END:20000]
+		[CE_DROWSINESS:SEV:30:PROB:100:START:0:PEAK:600:END:20000]

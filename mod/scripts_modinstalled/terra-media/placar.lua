@@ -37,6 +37,7 @@ local function descrever_acao(acao)
         return L('ia.acao.' .. verbo, {tipo = '@ia.tipo.' .. tipo})
     end
     if ACOES_SIMPLES[acao] then return L('ia.acao.' .. acao) end
+    if acao:find('^evento%.') then return L('ia.acao.evento') end
     return acao
 end
 

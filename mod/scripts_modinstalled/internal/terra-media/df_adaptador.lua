@@ -920,3 +920,160 @@ function retirar_suprimentos(quer)
     for _, it in ipairs(remover) do dfhack.items.remove(it) end
     return tirou
 end
+
+-------------------------------------------------------------------------------
+-- Povos e eventos (v0.10): humor dos cidadãos, doença, perdas, migrantes, camas e árvores derrubadas
+-------------------------------------------------------------------------------
+
+local function cidadaos_vivos()
+    local l = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if not dfhack.units.isDead(u) and na_lista_ativa(u) then l[#l + 1] = u end
+    end
+    return l
+end
+
+-- `fracao` dos cidadãos, sorteados
+local function sortear_cidadaos(fracao)
+    local l = cidadaos_vivos()
+    local n = math.max(0, math.min(#l, math.ceil(#l * math.max(0, math.min(1, fracao or 1)))))
+    for i = #l, 2, -1 do local j = math.random(i) l[i], l[j] = l[j], l[i] end
+    local s = {}
+    for i = 1, n do s[i] = l[i] end
+    return s
+end
+
+local function personalidade(u)
+    local alma = u.status and u.status.current_soul
+    return alma and alma.personality or nil
+end
+
+-- estresse médio dos cidadãos (positivo = infelizes); nil sem ninguém
+function estresse_medio()
+    local soma, n = 0, 0
+    for _, u in ipairs(cidadaos_vivos()) do
+        local p = personalidade(u)
+        if p then soma, n = soma + p.stress, n + 1 end
+    end
+    return n > 0 and math.floor(soma / n) or nil
+end
+
+-- muda o humor de `fracao` dos cidadãos: estresse (positivo piora) e, se o DF tiver o pensamento/emoção
+-- pedidos (tokens de df.unit_thought_type / df.emotion_type), um pensamento visível na ficha. Retorna quantos
+function afetar_humor(estresse, pensamento, emocao, fracao)
+    local th = pensamento and df.unit_thought_type[pensamento]
+    local em = emocao and df.emotion_type[emocao]
+    local add
+    if th and em then
+        local ok, m = pcall(reqscript, 'add-thought')
+        add = ok and m.addEmotionToUnit or nil
+    end
+    local n = 0
+    for _, u in ipairs(sortear_cidadaos(fracao)) do
+        local p = personalidade(u)
+        if p then
+            if add then pcall(add, u, th, em, 0, 5, -1) end
+            p.stress = math.max(-1000000, math.min(1000000, p.stress + math.floor(estresse or 0)))
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- síndrome da doença do mod (classe TM_DOENCA no RAW inorganic_terra_media.txt); nil em mundos antigos
+local function sindrome_doenca()
+    for _, syn in ipairs(df.global.world.raws.mat_table.syndromes.all) do
+        for _, c in ipairs(syn.syn_class) do
+            if c.value == 'TM_DOENCA' then return syn end
+        end
+    end
+end
+
+-- epidemia: `fracao` dos cidadãos adoece (síndrome de verdade; sem ela, cansaço e estresse). Retorna quantos
+function adoecer(fracao)
+    local syn = sindrome_doenca()
+    local util = syn and require('syndrome-util')
+    local n = 0
+    for _, u in ipairs(sortear_cidadaos(fracao)) do
+        local ok = false
+        if util then ok = pcall(util.infectWithSyndrome, u, syn, util.ResetPolicy.NewInstance) end
+        if not ok then
+            pcall(function() u.counters2.exhaustion = math.max(u.counters2.exhaustion, 3000) end)
+            local p = personalidade(u)
+            if p then p.stress = p.stress + 5000 end
+        end
+        n = n + 1
+    end
+    return n
+end
+
+-- categorias que um desastre pode destruir (tipos de item do DF)
+local TIPOS_PERDA = {
+    alimentos = TIPOS_COMIDA,
+    madeira = {WOOD = true},
+    pedra = {BOULDER = true, BLOCKS = true},
+}
+
+-- desastre: destrói a fração `frac` do estoque da categoria (contado em unidades de pilha). Retorna quanto
+function perder_itens(cat, frac)
+    local tipos = TIPOS_PERDA[cat]
+    if not tipos then return 0 end
+    local itens, total = {}, 0
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        if tipos[df.item_type[it:getType()]] and item_disponivel(it) and not it.flags.in_building
+                and not (it.flags.in_inventory and dfhack.items.getHolderUnit(it)) and not it.flags.artifact then
+            itens[#itens + 1] = it
+            total = total + it:getStackSize()
+        end
+    end
+    local falta = math.floor(total * math.max(0, math.min(1, frac or 0)) + 0.5)
+    local tirou, remover = 0, {}
+    for i = #itens, 2, -1 do local j = math.random(i) itens[i], itens[j] = itens[j], itens[i] end
+    for _, it in ipairs(itens) do
+        if falta <= 0 then break end
+        local q = it:getStackSize()
+        if q <= falta then
+            remover[#remover + 1] = it
+            falta, tirou = falta - q, tirou + q
+        else
+            it.stack_size = q - falta
+            tirou, falta = tirou + falta, 0
+        end
+    end
+    for _, it in ipairs(remover) do dfhack.items.remove(it) end
+    return tirou
+end
+
+-- migração: uma onda de migrantes da civilização do jogador (o próprio DF decide quantos)
+function chamar_migrantes()
+    local civ = df.historical_entity.find(df.global.plotinfo.civ_id)
+    if not civ then return false end
+    local ok = pcall(function()
+        df.global.timed_events:insert('#', {new = true, type = df.timed_event_type.Migrants,
+            season = df.global.cur_season, season_ticks = df.global.cur_season_tick, entity = civ, feature_ind = -1})
+    end)
+    return ok
+end
+
+-- camas prontas (moradia)
+function contar_camas()
+    local n = 0
+    for _, b in ipairs(df.global.world.buildings.other.BED or {}) do
+        if b:getBuildStage() >= b:getMaxBuildStage() then n = n + 1 end
+    end
+    return n
+end
+
+-- avisa `fn()` a cada árvore derrubada na fortaleza (trabalho FellTree concluído)
+function ouvir_cortes(chave, fn)
+    local eventful = require('plugins.eventful')
+    eventful.enableEvent(eventful.eventType.JOB_COMPLETED, 10)
+    eventful.onJobCompleted[chave] = function(job)
+        if job.job_type == df.job_type.FellTree then pcall(fn) end
+    end
+end
+
+function parar_cortes(chave)
+    local ok, eventful = pcall(require, 'plugins.eventful')
+    if ok then eventful.onJobCompleted[chave] = nil end
+end

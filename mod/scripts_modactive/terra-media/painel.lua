@@ -119,6 +119,9 @@ function PainelReino:init()
             subviews = {
                 tema.Brasao{frame = {t = 0, l = 0}, reino = function() return (controle().obter_estado() or {}).reino end},
                 widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = 8, r = 0, h = 4}, auto_height = false},
+                -- povo e eventos (v0.10): necessidades, regras da raça, acontecimentos
+                tema.Botao{frame = {t = 1, r = 0}, key = 'CUSTOM_V', label = L('botao.povo'), cor = COLOR_YELLOW,
+                           on_activate = function() dfhack.run_script('terra-media/povo') end},
                 tema.Secao{frame = {t = 5, l = 0, w = 34}, texto = function() return self.titulo_pop or L('painel.populacao') end},
                 widgets.Label{view_id = 'pop', frame = {t = 6, l = 0, w = 34, h = 8}, auto_height = false},
                 tema.Secao{frame = {t = 5, l = 37, r = 0}, texto = L('painel.recursos')},

@@ -9,6 +9,7 @@ MODOS = {'offline', 'lan'}                       -- 'online' (internet) chega na
 DURACOES = {1, 2, 3, 5, 7, 10}                   -- anos
 DIFICULDADES = {'facil', 'normal', 'dificil'}
 AGRESSIVIDADES = {'pacifica', 'normal', 'agressiva'}
+EVENTOS = {'nenhum', 'raros', 'normais', 'frequentes'}   -- eventos aleatórios (PRO-06, v0.10)
 CATEGORIAS = {'populacao', 'riqueza', 'territorio', 'militar', 'economia'}   -- pontuação (VIT-03 parcial)
 PESOS_PADRAO = {populacao = 20, riqueza = 25, territorio = 20, militar = 15, economia = 20}
 REINOS_PADRAO = {'erebor', 'gondor', 'lothlorien', 'mordor'}
@@ -48,6 +49,8 @@ function padrao(modo)
         reinos = reinos,                                   -- reinos que participam (os livres viram IA)
         max_jogadores = modo == 'offline' and 1 or MAX_JOGADORES,
         condicoes = {tempo = true, conquista = true},      -- fim por tempo; conquista total (VIT-02, v0.9)
+        eventos = 'normais',                               -- frequência dos eventos aleatórios (v0.10)
+        historicos = true,                                 -- eventos históricos da Terceira Era (PRO-08)
         pesos = pesos,
     }
 end
@@ -60,6 +63,8 @@ function normalizar(r, reinos_validos)
     if contem(DURACOES, tonumber(r.anos)) then n.anos = tonumber(r.anos) end
     if contem(DIFICULDADES, r.dificuldade) then n.dificuldade = r.dificuldade end
     if contem(AGRESSIVIDADES, r.agressividade) then n.agressividade = r.agressividade end
+    if contem(EVENTOS, r.eventos) then n.eventos = r.eventos end
+    if type(r.historicos) == 'boolean' then n.historicos = r.historicos end
     if type(r.reinos) == 'table' then
         local lista, visto = {}, {}
         for _, id in ipairs(reinos_validos) do      -- mantém a ordem oficial
@@ -130,5 +135,7 @@ function descricao(r)
         {k = 'regras.linha_duracao', p = {n = r.anos}},
         {k = 'regras.linha_ia', p = {dificuldade = '@regras.dificuldade.' .. r.dificuldade,
                                      agressividade = '@regras.agressividade.' .. r.agressividade}},
+        {k = 'regras.linha_eventos', p = {eventos = '@regras.eventos.' .. r.eventos,
+                                          historicos = r.historicos and '@regras.historicos_sim' or '@regras.historicos_nao'}},
     }
 end

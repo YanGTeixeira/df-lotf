@@ -225,6 +225,21 @@ avalia tratados pela razão de forças. Conquista total encerra a partida, com v
 (`acompanhamento.md`). **Correções do roteiro:** fortaleza vazia encerrava o jogo; volta sem ninguém no mapa;
 bebida em barril não saía como suprimento; propostas de acordo perdiam os termos na sala.
 
+### v0.10 — Raças e eventos ✅
+Cada povo joga diferente. **`racas.lua`** (puro): cinco necessidades com peso por povo (comida, bebida, moradia,
+saúde, organização) viram felicidade, moral e produtividade, com o **mesmo cálculo** para humano (censo: camas,
+árvores derrubadas, estoques) e IA (modelo). Regras próprias: **anões** (bebida essencial, amor ao ouro, rancor),
+**elfos** (desmatamento, beleza e música, vida longa, talans), **homens** (adaptáveis +15% de renda, comércio,
+expansão) e **orcs** (hierarquia, sede de conquista, força e armas). Produtividade multiplica a produção da IA e a
+renda de território; moral pesa na batalha (0,8–1,2); no DF a felicidade vira estresse/alívio diário e cada
+árvore derrubada entristece os elfos (pensamento + estresse, via `eventful`). **`eventos.lua`** (puro): mina rara,
+epidemia (síndrome `TM_PESTE` no RAW), invasão de criaturas (batalha contra a guarnição), disputa interna,
+migração, desastres, descoberta, revolta e arma lendária — no modelo da IA e de verdade no DF do humano; 7 eventos
+históricos da Terceira Era. Regras novas da partida: frequência dos eventos e Terceira Era. **Tela Povo**
+(necessidades, regras da raça, efeitos passageiros, acontecimentos). **Testado:** 97 testes; roteiro no DF
+(`acompanhamento.md`). **Correções:** invasões exterminavam um reino recém-criado (bando agora do tamanho da
+defesa, baixas até 25%, 2 meses de carência); textos longos cortados na tela Povo.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

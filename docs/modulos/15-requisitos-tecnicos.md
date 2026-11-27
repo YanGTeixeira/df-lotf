@@ -58,6 +58,8 @@ Lista consolidada (detalhes no módulo indicado):
 | L-12 | Mudança em RAW só vale em mundo novo | mundo da partida sempre gerado com o mod ativo | 03 |
 | L-13 | O Lua do DFHack não descobre o IP local da máquina (sem `popen`; o luasocket não expõe as interfaces) | a sala mostra a dica de rodar `ipconfig` e usar o "Endereço IPv4"; pesquisar um jeito automático (ex.: `getsockname` de uma conexão UDP/TCP de saída) na v0.16 | 08 |
 | L-14 | Sem nenhum cidadão no mapa o DF para o tempo e encerra a fortaleza | guarnição mínima: pelo menos um adulto fica (D-27) | 07 |
+| L-15 | Onda de migrantes forçada (`timed_events` Migrants, igual ao `force Migrants` do DFHack) é aceita, mas o DF decide quantos vêm e pode mandar **ninguém** (testado numa fortaleza nova de elfos, 2026-11-27) | evento "migração" no humano avisa e tenta; o número real fica com o DF. Criar unidades depende do criador próprio (P-02, v0.12) | 12 |
+| L-16 | O DF 53 não tem pensamento de "árvore derrubada" | desmatamento élfico usa o pensamento `ArtDefacement` (tristeza) + estresse; tokens conferidos pelo adaptador (o que não existir vira só estresse) | 02 |
 
 ## Pesquisas técnicas (Fase 2, versão 0.6) — respondidas em 2026-11-27, ver `pesquisa.md`
 | ID | Pergunta | Bloqueia |

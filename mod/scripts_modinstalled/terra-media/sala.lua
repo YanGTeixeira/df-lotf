@@ -242,10 +242,10 @@ function JanelaSala:init()
                 widgets.Label{view_id = 'mundo', frame = {t = 13, l = 0, w = meio - 2, h = 2}, text = '',
                               auto_height = false, visible = function() return not offline() end},
                 tema.Secao{frame = {t = 12, l = meio, r = 0}, texto = L('sala.regras')},
-                widgets.Label{view_id = 'regras', frame = {t = 13, l = meio, r = 0, h = 3}, text = '', auto_height = false},
-                widgets.Panel{frame = {t = 16, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
+                widgets.Label{view_id = 'regras', frame = {t = 13, l = meio, r = 0, h = 4}, text = '', auto_height = false},
+                widgets.Panel{frame = {t = 17, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
                 widgets.Panel{
-                    frame = {t = 16, l = 0, r = 0, h = 9},
+                    frame = {t = 17, l = 0, r = 0, h = 9},
                     visible = function() return not no_lobby() end,
                     subviews = {
                         tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = L('sala.partida_andamento')},

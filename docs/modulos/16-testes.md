@@ -24,6 +24,19 @@
 - Guerra: marcha (tempo por terreno), eventos com semente fixa, resolução determinística com semente.
 - Vitória: pontuação com casos de empate, conquista total.
 
+## Situação (v0.10)
+- **97 testes automáticos** com a fortaleza carregada (93 sem fortaleza). A v0.10 acrescentou: necessidades →
+  felicidade/moral/produtividade para os 4 povos; 3–4 regras por povo, cada uma com efeito medido (anões sem
+  bebida, ouro, rancor; elfos e desmatamento, beleza, vida longa, talans; homens e renda +15%, comércio, expansão;
+  orcs e hierarquia, vitória/paz longa, armas); produtividade e natalidade na simulação; moral na batalha; sorteio
+  de eventos determinístico com condições; efeito de cada evento no modelo da IA e no evento do DF do humano;
+  partida de 2 anos com eventos frequentes e os 7 históricos (e com as regras desligadas, nada acontece);
+  save/restaurar; tokens do catálogo gerados pelo código; tela Povo nos 2 idiomas; adaptador (estresse sobe e
+  volta, camas, perdas).
+- Roteiro no DF (2026-11-27, mundo novo de Lothlórien, sem salvar): árvore derrubada pelo jogo → pensamento
+  triste e +6000 de estresse em cada elfo; mina, epidemia (síndrome `TM_PESTE` em 3 elfos), arma lendária
+  (espada obra-prima), inundação, disputa e migração aplicadas pelo mesmo handler do cliente.
+
 ## Situação (v0.7)
 - **63 testes automáticos** (`terra-media/testes`), todos passando com a fortaleza de teste carregada; sem
   fortaleza, os de integração são pulados.

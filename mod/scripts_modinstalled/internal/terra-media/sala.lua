@@ -337,7 +337,8 @@ function H.censo(S, con, d, agora, saidas, j)
     if S.fase == 'lobby' or not j.reino then return end
     S.est.censos[j.reino] = {populacao = numeros(d.populacao), recursos = numeros(d.recursos),
                              indices = numeros(d.indices), riqueza = tonumber(d.riqueza) or 0,
-                             abastecimento_dias = tonumber(d.abastecimento_dias), tick = j.tick}
+                             abastecimento_dias = tonumber(d.abastecimento_dias), tick = j.tick,
+                             camas = tonumber(d.camas), arvores = tonumber(d.arvores)}
     -- o placar mostra logo os números do censo (sem esperar o fim do mês); o histórico continua mensal
     if S.fase == 'jogo' then S.est.placar = partida.calcular_placar(S) end
 end
@@ -608,6 +609,7 @@ function H.formar_exercito(S, con, d, agora, saidas, j)
         end
         return saidas, e
     end
+    ex.moral = partida.moral(S, j.reino)       -- v0.10: o bem-estar do reino pesa na batalha
     if j.ia and type(d.equip) == 'table' then ex.equip = {armas = tonumber(d.equip.armas) or 0,
                                                           armaduras = tonumber(d.equip.armaduras) or 0} end
     aviso(saidas, M('guerra.noticia.partiu', {a = R(j.reino), b = R(d.alvo), regiao = '@regiao.' .. ex.destino,

@@ -370,6 +370,27 @@ function EVENTO_GUERRA.saque_chegou(ev)
     anunciar(Msg('evento.saque_chegou', {de = R(ev.de), n = n}), COLOR_LIGHTGREEN)
 end
 
+-- evento aleatório ou histórico (v0.10, PRO-07): o efeito acontece de verdade na fortaleza
+function EVENTO_GUERRA.acontecimento(ev)
+    local criados = #(ev.itens or {}) > 0 and adaptador.criar_itens(ev.itens) or 0
+    local perdidos = ev.perda and adaptador.perder_itens(ev.perda.cat, tonumber(ev.perda.frac) or 0) or 0
+    local mortos = (tonumber(ev.mortos) or 0) > 0 and adaptador.matar_defensores(tonumber(ev.mortos)) or 0
+    local doentes = (tonumber(ev.doenca) or 0) > 0 and adaptador.adoecer(tonumber(ev.doenca)) or 0
+    local migrantes = ev.migrantes and adaptador.chamar_migrantes() or false
+    if type(ev.humor) == 'table' then
+        adaptador.afetar_humor(tonumber(ev.humor.estresse) or 0, ev.humor.pensamento, ev.humor.emocao,
+                               tonumber(ev.humor.fracao) or 1)
+    end
+    local ruim = mortos > 0 or perdidos > 0 or doentes > 0
+    if ev.msg then anunciar(ev.msg, ruim and COLOR_LIGHTRED or COLOR_LIGHTCYAN) end
+    if criados > 0 or perdidos > 0 or mortos > 0 or doentes > 0 or migrantes then
+        anunciar(Msg('evento.acontecimento_efeito', {itens = criados, perdidos = perdidos, mortos = mortos,
+                                                     doentes = doentes,
+                                                     migrantes = migrantes and '@evento.migrantes_chegando' or ''}),
+                 COLOR_GREY)
+    end
+end
+
 -- partida acabou ou saímos da sala: todos os soldados que estavam fora voltam para casa
 function recuperar_soldados()
     if not adaptador.jogo_carregado() then return 0 end
@@ -770,7 +791,8 @@ function informar_censo(resumo)
     M = RT.M
     if not (M and M.snapshot and M.snapshot.fase ~= 'lobby' and resumo) then return false end
     return cliente_enviar('censo', {populacao = resumo.populacao, recursos = resumo.recursos, indices = resumo.indices,
-                                    riqueza = resumo.riqueza, abastecimento_dias = resumo.abastecimento_dias})
+                                    riqueza = resumo.riqueza, abastecimento_dias = resumo.abastecimento_dias,
+                                    camas = resumo.camas, arvores = resumo.arvores})
 end
 
 function reconectar_agora()

@@ -41,6 +41,9 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     pontuacao.lua                          placar 0–100 por categoria, pesos e empates (puro)
     partida.lua                            camada estratégica da sala: relógio da partida, dia da IA, mês
                                            (placar, histórico, parcelas, renda), fim por tempo (puro)
+    racas.lua                              regras de cada povo e necessidades -> felicidade, moral, produtividade
+                                           (puro; mesmo cálculo para humano e IA)
+    eventos.lua                            eventos aleatórios (9 tipos) e históricos da Terceira Era (puro)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
     tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
                                            diálogos (mensagem/confirmar/escolher)
@@ -49,6 +52,7 @@ scripts_modactive/                         só em mundos com o mod ativo
   terra-media/painel.lua                   painel do reino + botões "Reino/Sala/Mapa" (overlay) no mapa
   terra-media/mapa.lua                     tela do mapa estratégico
   terra-media/diplomacia.lua               tela de diplomacia/comércio + composição de carga (caravana/troca)
+  terra-media/povo.lua                     povo e eventos: necessidades, regras da raça, efeitos, acontecimentos
 ```
 
 Regras:
@@ -116,6 +120,21 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
   `mod/objects/entity_terra_media.txt` (base de fortaleza da entidade anã + raça/cultura/cultivo de cada povo).
 - Testar sem salvar: matar o DF (`Stop-Process -Name 'Dwarf Fortress' -Force`) e apagar a pasta `regionN` criada
   no teste (confira a data antes). Nunca use `load-save` (não validado no DF 53).
+
+## Povos e eventos (v0.10)
+- O bem-estar de cada reino é recalculado todo dia estratégico (`partida.atualizar_bem`) e vai no snapshot
+  (`partida.bem`, `efeitos`, `acontecimentos`). Sem sala, a tela Povo calcula só com o censo local.
+- No DF, o script de controle aplica o estresse diário do bem-estar (`racas.estresse_diario`) e ouve o fim de
+  trabalhos `FellTree` pelo `eventful` (cada árvore: pensamento `ArtDefacement` + estresse nos elfos; a conta dos
+  últimos 28 dias vai no censo como `arvores`; as camas prontas vão como `camas`).
+- Eventos do humano chegam como evento da sala `acontecimento` e são aplicados por
+  `multiplayer.EVENTO_GUERRA.acontecimento` (itens, `perder_itens`, `matar_defensores`, `adoecer`,
+  `chamar_migrantes`, `afetar_humor`). Para testar um efeito na fortaleza sem sala, chame esse handler com um
+  evento montado à mão (ver `eventos.gerar`).
+- A doença usa a síndrome da pedra `TM_PESTE` (classe `TM_DOENCA`, RAW): só existe em mundos gerados a partir da
+  v0.10; em mundos antigos vira cansaço + estresse.
+- A tela de chegada do DF ("Você chegou...") segura o tempo até o jogador clicar "Okay" — lembre disso ao testar
+  com o jogo despausado pelo WSL. `df.global.enabler.fps = 1000` acelera o jogo nos testes.
 
 ## Testar o multiplayer sem um segundo DF
 1. No DF: botão **Sala** → criar sala (porta 27016). Ou via WSL:

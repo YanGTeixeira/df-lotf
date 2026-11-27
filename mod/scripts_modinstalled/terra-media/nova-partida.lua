@@ -78,13 +78,19 @@ function JanelaRegras:init()
         linha(12, 'regras.rotulo_agressividade', 'CUSTOM_G',
               function() return L('regras.agressividade.' .. self.r.agressividade) end,
               function() self.r.agressividade = regras.proximo(regras.AGRESSIVIDADES, self.r.agressividade) end),
-        linha(13, 'regras.rotulo_jogadores', 'CUSTOM_J', function() return tostring(self.r.max_jogadores) end,
+        linha(13, 'regras.rotulo_eventos', 'CUSTOM_E',
+              function() return L('regras.eventos.' .. self.r.eventos) end,
+              function() self.r.eventos = regras.proximo(regras.EVENTOS, self.r.eventos) end),
+        linha(14, 'regras.rotulo_historicos', 'CUSTOM_H',
+              function() return L(self.r.historicos and 'regras.historicos_sim' or 'regras.historicos_nao') end,
+              function() self.r.historicos = not self.r.historicos end),
+        linha(15, 'regras.rotulo_jogadores', 'CUSTOM_J', function() return tostring(self.r.max_jogadores) end,
               function()
                   local n = self.r.max_jogadores + 1
                   if n > math.min(regras.MAX_JOGADORES, #self.r.reinos) then n = 2 end
                   self.r.max_jogadores = n
               end, lan),
-        widgets.Label{view_id = 'vitoria', frame = {t = 15, l = 0, r = 0, h = 2}, auto_height = false, text = ''},
+        widgets.Label{view_id = 'vitoria', frame = {t = 16, l = 0, r = 0, h = 2}, auto_height = false, text = ''},
         tema.Secao{frame = {t = 18, l = 0, r = 0}, texto = L('regras.secao_reinos')},
         widgets.Panel{frame = {t = 19, l = 6, r = 0, h = 8}, subviews = cartoes},
         widgets.Label{view_id = 'ia_info', frame = {t = 27, l = 0, r = 0, h = 2}, auto_height = false, text = ''},

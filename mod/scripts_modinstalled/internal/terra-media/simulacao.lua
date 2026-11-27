@@ -14,6 +14,7 @@
 local censo = reqscript('internal/terra-media/censo')
 local reinos = reqscript('internal/terra-media/reinos')
 local mapa = reqscript('internal/terra-media/mapa')
+local racas = reqscript('internal/terra-media/racas')
 
 DIAS_POR_MES = 28
 DIAS_POR_ESTACAO = 84
@@ -121,7 +122,7 @@ function novo_ia(reino_id)
     -- tesouro inicial: carroça, ferramentas e bens da expedição; numa fortaleza recém-embarcada do DF
     -- a soma de getValue fica em torno de 7 mil (medido em 53.10), então a IA começa parecida
     return {reino = reino_id, origem = 'ia', pop = pop, rec = rec, tesouro = TESOURO_INICIAL, frac = {}, fome = 0,
-            dia = 0, foco = copiar(FOCO_PADRAO)}
+            dia = 0, foco = copiar(FOCO_PADRAO), moradia = 0, cortes = 0}
 end
 
 -- modelo de um reino humano a partir do censo (só leitura: a economia dele roda no DF)
@@ -152,6 +153,8 @@ function normalizar(m, reino_id)
     m.fome = tonumber(m.fome) or 0
     m.dia = tonumber(m.dia) or 0
     m.foco = type(m.foco) == 'table' and m.foco or copiar(FOCO_PADRAO)
+    m.moradia = math.max(0, tonumber(m.moradia) or 0)
+    m.cortes = math.max(0, tonumber(m.cortes) or 0)
     return m
 end
 
@@ -347,12 +350,46 @@ function reorganizar(m, limite)
     end
 end
 
--- avança um dia. ctx = {eficiencia, renda = {cat = q} (território)}. Retorna lista de ocorrências
+-- v0.10: moradia construída pelos artesãos (e um pouco pelos trabalhadores); cada vaga gasta uma pedra.
+-- Elfos vivem nos talans: não gastam pedra.
+MORADIA_POR_DIA = {artesaos = 0.15, trabalhadores = 0.02}
+
+-- migrantes, eventos: `n` adultos novos (sem passar do teto). Retorna quantos entraram
+function adicionar_pop(m, n)
+    n = math.max(0, math.min(math.floor(n or 0), POP_MAX - m.pop.total))
+    if n > 0 then distribuir(m, n) end
+    return n
+end
+
+-- desastres: perde a fração `frac` do estoque de uma categoria. Retorna quanto perdeu
+function perder(m, cat, frac)
+    local q = m.rec[cat]
+    if not q then return 0 end
+    local p = q * math.max(0, math.min(1, frac or 0))
+    m.rec[cat] = q - p
+    return p
+end
+
+-- avança um dia. ctx = {eficiencia, renda = {cat = q} (território), produtividade (bem-estar, v0.10),
+-- natalidade (povo)}. Retorna lista de ocorrências
 -- ({tipo = 'migrantes'|'nascimento'|'fome'|'morte', n}) para o log.
 function passo_dia(m, ctx)
     ctx = ctx or {}
     local ocorrencias = {}
-    local prod = producao(m, ctx.eficiencia)
+    local e = (ctx.eficiencia or 1) * (ctx.produtividade or 1)
+    local prod = producao(m, e)
+    -- árvores derrubadas no último mês (média móvel): a madeira dos trabalhadores
+    local toras = m.pop.trabalhadores * TAXAS.trabalhadores.madeira * reinos.modificador(reinos.obter(m.reino), 'floresta') * e
+    m.cortes = m.cortes * (DIAS_POR_MES - 1) / DIAS_POR_MES + toras * racas.fracao_corte(m.reino) * racas.ARVORES_POR_TORA
+    -- moradia
+    if m.moradia < POP_MAX then
+        local vagas = (m.pop.artesaos * MORADIA_POR_DIA.artesaos + m.pop.trabalhadores * MORADIA_POR_DIA.trabalhadores) * e
+        if racas.povo(m.reino).pesos.moradia > 0 then
+            vagas = math.min(vagas, math.max(0, m.rec.pedra - (prod.gasto.pedra or 0)))
+            prod.gasto.pedra = (prod.gasto.pedra or 0) + vagas
+        end
+        m.moradia = math.min(POP_MAX, m.moradia + vagas)
+    end
     for k, v in pairs(prod.gasto) do m.rec[k] = m.rec[k] - v end
     for k, v in pairs(prod.ganho) do m.rec[k] = m.rec[k] + v end
     for k, v in pairs(ctx.renda or {}) do m.rec[k] = (m.rec[k] or 0) + v end
@@ -379,7 +416,7 @@ function passo_dia(m, ctx)
     local dias_estoque = abastecimento(m) or 0
     -- nascimentos (só com estoque) e crianças crescendo
     if dias_estoque >= 30 and m.pop.total < POP_MAX then
-        local n = acumular(m, 'nascimentos', adultos(m) * NASCIMENTOS_POR_ADULTO_DIA)
+        local n = acumular(m, 'nascimentos', adultos(m) * NASCIMENTOS_POR_ADULTO_DIA * (ctx.natalidade or 1))
         if n > 0 then
             m.pop.criancas = m.pop.criancas + n
             recontar(m.pop)

@@ -15,6 +15,7 @@ local mapa = reqscript('internal/terra-media/mapa')
 local diplo = reqscript('internal/terra-media/diplomacia')
 local reinos = reqscript('internal/terra-media/reinos')
 local censo = reqscript('internal/terra-media/censo')
+local racas = reqscript('internal/terra-media/racas')
 local idioma = reqscript('internal/terra-media/idioma')
 
 local M = idioma.M
@@ -144,7 +145,8 @@ function guarnicao(reino, resumo)
 end
 
 -- defesa de uma região: quem defende, com que força média e multiplicadores
-function defesa_da_regiao(reino, resumo, regiao_id)
+-- moral (opcional, v0.10): bem-estar do defensor (racas.fator_moral)
+function defesa_da_regiao(reino, resumo, regiao_id, moral)
     local gu = guarnicao(reino, resumo)
     local capital = regiao_id == mapa.capital(reino)
     local frac = capital and 1 or FRACAO_GUARNICAO_REGIAO
@@ -154,6 +156,7 @@ function defesa_da_regiao(reino, resumo, regiao_id)
     local total = soldados * gu.forca_soldado + civis * FORCA_CIVIL
     local reg = mapa.regiao(regiao_id)
     local mult = (DEFESA_TERRENO[reg and reg.terreno] or 1) * (capital and FORTIFICACAO_CAPITAL or 1)
+                 * racas.fator_moral(moral)
     return {n = n, soldados = soldados, civis = civis, forca_media = n > 0 and total / n or 0, mult = mult,
             capital = capital}
 end
@@ -301,6 +304,7 @@ function batalha(ex, defesa)
         return {vitoria = true, perdas_a = 0, perdas_d = 0, rodadas = 0, sem_defesa = true}
     end
     local fa = (na0 > 0 and forca_exercito(ex) / na0 or 0) * pos.ataque * (ex.fome > 0 and MORAL_FOME or 1)
+               * racas.fator_moral(ex.moral)
     local fd = defesa.forca_media * (defesa.mult or 1)
     local na, nd, pa, pd, rodadas = na0, nd0, 0, 0, 0
     local recuou, quebrou = false, false

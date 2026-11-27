@@ -51,7 +51,8 @@ local function chave_par(a, b)
 end
 
 function nova()
-    return {relacoes = {}, reputacao = {}, propostas = {}, eventos = {}, acordos = {}, proximo_id = 1, noticias = {}}
+    return {relacoes = {}, reputacao = {}, propostas = {}, eventos = {}, acordos = {}, proximo_id = 1, noticias = {},
+            ultimo_comercio = {}}
 end
 
 -- garante campos (estado vindo de um save antigo)
@@ -69,6 +70,7 @@ function normalizar(D)
     D.eventos = por_id(D.eventos)
     D.acordos = por_id(D.acordos)
     D.noticias = D.noticias or {}
+    D.ultimo_comercio = type(D.ultimo_comercio) == 'table' and D.ultimo_comercio or {}
     D.proximo_id = D.proximo_id or 1
     return D
 end
@@ -271,6 +273,11 @@ function enviar_caravana(D, territorios, de, para, itens, partida_tick, eh_troca
     local ev = novo_evento(D, {tipo = 'caravana', de = de, para = para, partida_tick = partida_tick or 0,
                                dias = dias, caminho = caminho, itens = itens})
     if not eh_troca and valor_total(itens) > 0 then mudar_reputacao(D, de, REP.presente) end
+    -- comércio recente anima os homens (racas.lua, regra "comercio")
+    if valor_total(itens) > 0 then
+        D.ultimo_comercio = D.ultimo_comercio or {}
+        D.ultimo_comercio[de], D.ultimo_comercio[para] = partida_tick or 0, partida_tick or 0
+    end
     return ev
 end
 
@@ -631,5 +638,5 @@ function para_salvar(D)
     local acordos = {}
     for _, ac in pairs(D.acordos) do acordos[#acordos + 1] = ac end
     return {relacoes = D.relacoes, reputacao = D.reputacao, propostas = propostas, eventos = eventos,
-            acordos = acordos, proximo_id = D.proximo_id, noticias = D.noticias}
+            acordos = acordos, proximo_id = D.proximo_id, noticias = D.noticias, ultimo_comercio = D.ultimo_comercio}
 end
