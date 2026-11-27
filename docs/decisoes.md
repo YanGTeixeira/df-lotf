@@ -27,6 +27,7 @@ ficam riscadas com a referência da nova.
 | D-19 | 2026-11-27 | Batalha contra reino da IA/ausente é **estratégica com consequências reais**; batalha dentro do DF só entre humanos presentes | L-03, L-05 |
 | D-20 | 2026-11-27 | **Online sem servidor pago**: a sala roda no PC do host (como hoje). Para quem está atrás de NAT, em ordem: abrir a porta automaticamente (UPnP) se der; senão um **serviço gratuito de túnel TCP** rodando no PC do host; por último, porta aberta à mão. O código de convite leva o endereço público. Para não depender só do host: **migração de host** (outro jogador assume a sala a partir do último estado) | autor (D-P1) |
 | D-21 | 2026-11-27 | Arte **procedural**, gerada por ferramenta do repositório, seguindo o estilo da arte atual (pergaminho, bronze e ouro, brasões) | autor (D-P2) |
+| D-23 | 2026-11-27 | Prioridade: **offline e rede local** primeiro; internet real (convite, sem abrir porta, migração de host) vira a v0.16, antes do balanceamento. Roadmap renumerado (antiga 0.9 → 0.8 ... antiga 0.16 → 0.15) | autor |
 | D-22 | 2026-11-27 | A 1.0 tem **4 reinos** (Erebor, Gondor, Lothlórien, Mordor), cada um com sua raça; cada jogador num reino diferente. Novos reinos ficam para depois da 1.0 | autor (D-P3) |
 
 ## Substituídas

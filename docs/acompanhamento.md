@@ -5,7 +5,8 @@
 ## Onde estamos
 - **Versão estável:** v0.5 (fundação: documentação e localização PT/EN).
 - **Em desenvolvimento:** v0.6 — Pesquisa técnica II (P-01..P-05).
-- **Próxima:** v0.7 — Reino estratégico, regras da partida, modo offline e IA básica.
+- **Próxima:** v0.7 — Reino estratégico, regras da partida, modo offline, rede local e IA básica.
+- **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
 | Módulo | Estado | Observação |
@@ -16,10 +17,10 @@
 | 04 Economia | 🟡 | censo, caravanas e trocas entre humanos; IA sem economia |
 | 05 IA | 🟡 | só responde propostas |
 | 06 Diplomacia | ✅ base (v0.4) | faltam ameaças, tributos, acordos recorrentes |
-| 07 Guerras | ⏳ | só a declaração; exércitos a partir da v0.10 |
-| 08 Multiplayer / offline | 🟡 | sala por IP:porta; sem offline nem código de convite |
+| 07 Guerras | ⏳ | só a declaração; exércitos a partir da v0.9 |
+| 08 Multiplayer / offline | 🟡 | sala por IP:porta (serve para LAN); offline na v0.7; internet real na v0.16 |
 | 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
-| 10 Localização | ✅ (v0.5) | PT/EN, 462 chaves; falta só LOC-09 (itens do mod, v0.14) |
+| 10 Localização | ✅ (v0.5) | PT/EN, 462 chaves; falta só LOC-09 (itens do mod, v0.13) |
 | 11 Itens | ⏳ | só mithril de teste |
 | 12 Progressão e eventos | ⏳ | |
 | 13 Vitória | ⏳ | |
@@ -42,8 +43,7 @@
 
 ## v0.6 — progresso
 - [x] P-05 online sem servidor pago — sim, com ressalvas (convite, migração de host e cópia para a área de
-      transferência testados; UPnP pelo Windows responde; **falta teste real** de abrir porta / túnel bore,
-      que depende de autorização do autor)
+      transferência testados; UPnP pelo Windows responde). Teste real de UPnP/túnel adiado para a v0.16 (D-23)
 - [x] P-01 embarque automático — sim, com ressalvas (título → mundo → fortaleza → local → avisos → jogar,
       tudo por clique simulado; posições dependem do tamanho da janela)
 - [ ] P-03 raças jogáveis por RAW (elfos, homens, orcs no modo fortaleza)
@@ -52,9 +52,9 @@
 - [ ] Atualizar limitações (L-xx) e roadmap conforme os resultados; fechar a versão
 
 ## Problemas conhecidos
-- Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.14/v0.15.
-- O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.15.
-- Telas do DF com tradução quebrada (dfint) — v0.15.
+- Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.13/v0.14.
+- O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.14.
+- Telas do DF com tradução quebrada (dfint) — v0.14.
 - Após baixar o mundo é preciso reiniciar o DF (L-01/P-01).
 
 ## Decisões pendentes do autor

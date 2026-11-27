@@ -14,14 +14,14 @@ O mundo também ganha **estruturas procedurais** (ruínas, torres, minas esqueci
 ## Requisitos
 | ID | Requisito | Estado | Versão |
 |---|---|---|---|
-| MUN-01 | Tela de seleção de reinos como primeira etapa da partida (offline e online) | 🟡 (existe na sala/painel) | 0.9 |
-| MUN-02 | Mundo da partida pronto automaticamente (gerar com preset do mod ou receber do host) | 🟡 | 0.9 |
-| MUN-03 | Local de embarque escolhido pelo jogo conforme o bioma preferido do reino | 🟡 (sugestão) | 0.9 |
-| MUN-04 | Expedição, itens e animais iniciais definidos pelo reino (sem tela de preparação) | 🔬 | 0.9 |
-| MUN-05 | Do clique em "Jogar" até a fortaleza rodando sem nenhuma tela do DF de embarque | 🔬 | 0.9 |
-| MUN-06 | Regiões do mapa estratégico ligadas a regiões reais do mundo do DF (onde cada reino está) | 🟡 | 0.9 |
-| MUN-07 | Estruturas procedurais: ruínas, fortalezas abandonadas, minas, torres, acampamentos, monumentos, cidades destruídas, florestas especiais, cavernas, passagens, locais históricos | ⏳ | 0.14 |
-| MUN-08 | Estruturas com variação de aparência, local, recursos e eventos; algumas exploráveis, conquistáveis, reconstruíveis ou usáveis como ponto estratégico | ⏳ | 0.14 |
+| MUN-01 | Tela de seleção de reinos como primeira etapa da partida (offline e online) | 🟡 (existe na sala/painel) | 0.8 |
+| MUN-02 | Mundo da partida pronto automaticamente (gerar com preset do mod ou receber do host) | 🟡 | 0.8 |
+| MUN-03 | Local de embarque escolhido pelo jogo conforme o bioma preferido do reino | 🟡 (sugestão) | 0.8 |
+| MUN-04 | Expedição, itens e animais iniciais definidos pelo reino (sem tela de preparação) | 🔬 | 0.8 |
+| MUN-05 | Do clique em "Jogar" até a fortaleza rodando sem nenhuma tela do DF de embarque | 🔬 | 0.8 |
+| MUN-06 | Regiões do mapa estratégico ligadas a regiões reais do mundo do DF (onde cada reino está) | 🟡 | 0.8 |
+| MUN-07 | Estruturas procedurais: ruínas, fortalezas abandonadas, minas, torres, acampamentos, monumentos, cidades destruídas, florestas especiais, cavernas, passagens, locais históricos | ⏳ | 0.13 |
+| MUN-08 | Estruturas com variação de aparência, local, recursos e eventos; algumas exploráveis, conquistáveis, reconstruíveis ou usáveis como ponto estratégico | ⏳ | 0.13 |
 | MUN-09 | Geografia do DF parecida com a da Terra-média (montanhas, Mordor, florestas nos lugares certos) | 🔬 | pós-1.0 |
 
 ## Fluxo-alvo

@@ -7,14 +7,14 @@ conhecimento, população, especialistas e tempo; e eventos aleatórios/históri
 ## Requisitos
 | ID | Requisito | Estado | Versão |
 |---|---|---|---|
-| PRO-01 | Árvore de tecnologias em dados (por raça + ramo comum) | ⏳ | 0.12 |
-| PRO-02 | Pesquisa consome recursos reais, exige infraestrutura (ex.: biblioteca/forja), especialistas (habilidade no DF) e tempo | ⏳ | 0.12 |
-| PRO-03 | Tecnologia desbloqueia estruturas, equipamentos, habilidades, métodos de produção, bônus estratégicos | ⏳ | 0.12 |
-| PRO-04 | Especializações: econômica, militar, cultural, científica | ⏳ | 0.12 |
-| PRO-05 | Exemplos: metalurgia avançada (anões), saber e artesanato élfico, engenharia militar (homens), forja e combate orc | ⏳ | 0.12 |
-| PRO-06 | Eventos: mina rara, epidemia, invasão de criaturas, disputa interna, migração, desastre, descoberta arqueológica, revolta, artefato lendário | ⏳ | 0.11 |
-| PRO-07 | Eventos com efeito real no DF (humano) e no modelo (IA) | ⏳ | 0.11 |
-| PRO-08 | Eventos históricos da Terceira Era (opcionais por regra da partida) | ⏳ | 0.11 |
+| PRO-01 | Árvore de tecnologias em dados (por raça + ramo comum) | ⏳ | 0.11 |
+| PRO-02 | Pesquisa consome recursos reais, exige infraestrutura (ex.: biblioteca/forja), especialistas (habilidade no DF) e tempo | ⏳ | 0.11 |
+| PRO-03 | Tecnologia desbloqueia estruturas, equipamentos, habilidades, métodos de produção, bônus estratégicos | ⏳ | 0.11 |
+| PRO-04 | Especializações: econômica, militar, cultural, científica | ⏳ | 0.11 |
+| PRO-05 | Exemplos: metalurgia avançada (anões), saber e artesanato élfico, engenharia militar (homens), forja e combate orc | ⏳ | 0.11 |
+| PRO-06 | Eventos: mina rara, epidemia, invasão de criaturas, disputa interna, migração, desastre, descoberta arqueológica, revolta, artefato lendário | ⏳ | 0.10 |
+| PRO-07 | Eventos com efeito real no DF (humano) e no modelo (IA) | ⏳ | 0.10 |
+| PRO-08 | Eventos históricos da Terceira Era (opcionais por regra da partida) | ⏳ | 0.10 |
 
 ## Reusar / adaptar / criar
 | Necessidade | Do DF | Como |

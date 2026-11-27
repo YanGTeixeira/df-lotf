@@ -16,14 +16,14 @@ não só a aparência.
 |---|---|---|---|
 | RAC-01 | Reino tem: raça, cultura, vantagens, desvantagens, tecnologias iniciais, unidades, estruturas, bioma preferido | 🟡 | 0.8 |
 | RAC-02 | A fortaleza de cada reino é jogada com a **raça certa** (elfos em Lothlórien, homens em Gondor, orcs em Mordor) | 🔬 | 0.8 |
-| RAC-03 | Anões: montanha/subterrâneo; mineração, metalurgia, gemas, grandes salões; **bebida** essencial para humor e moral | ⏳ | 0.11 |
-| RAC-04 | Elfos: natureza, floresta, beleza, música, artesanato; **destruir natureza** reduz felicidade e produtividade | ⏳ | 0.11 |
-| RAC-05 | Homens: adaptáveis a vários biomas; agricultura, comércio, expansão, diplomacia, poder militar | ⏳ | 0.11 |
-| RAC-06 | Orcs: força, hierarquia, conquista, intimidação; valorizam comida, armas, saque e demonstrações de força | ⏳ | 0.11 |
-| RAC-07 | Necessidades ajustadas por raça: comida, bebida, moradia, felicidade, moral, saúde, produtividade, organização social | ⏳ | 0.11 |
-| RAC-08 | As diferenças pesam nas decisões da IA (personalidade por raça/cultura) | ⏳ | 0.12 |
+| RAC-03 | Anões: montanha/subterrâneo; mineração, metalurgia, gemas, grandes salões; **bebida** essencial para humor e moral | ⏳ | 0.10 |
+| RAC-04 | Elfos: natureza, floresta, beleza, música, artesanato; **destruir natureza** reduz felicidade e produtividade | ⏳ | 0.10 |
+| RAC-05 | Homens: adaptáveis a vários biomas; agricultura, comércio, expansão, diplomacia, poder militar | ⏳ | 0.10 |
+| RAC-06 | Orcs: força, hierarquia, conquista, intimidação; valorizam comida, armas, saque e demonstrações de força | ⏳ | 0.10 |
+| RAC-07 | Necessidades ajustadas por raça: comida, bebida, moradia, felicidade, moral, saúde, produtividade, organização social | ⏳ | 0.10 |
+| RAC-08 | As diferenças pesam nas decisões da IA (personalidade por raça/cultura) | ⏳ | 0.11 |
 | RAC-09 | Novos reinos (Rohan, Valfenda, Isengard, Condado, Dale…) sem mudar código, só dados — a 1.0 fica com os 4 atuais (D-22) | ⏳ | pós-1.0 |
-| RAC-10 | Unidades próprias por reino (ex.: arqueiros de Lórien, Guarda da Cidadela, uruk-hai) | ⏳ | 0.13 |
+| RAC-10 | Unidades próprias por reino (ex.: arqueiros de Lórien, Guarda da Cidadela, uruk-hai) | ⏳ | 0.12 |
 
 ## Regras de negócio
 - Um reino por jogador; um jogador por reino. Reinos sem humano são da IA.

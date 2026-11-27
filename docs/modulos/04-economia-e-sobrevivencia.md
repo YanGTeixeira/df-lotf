@@ -20,11 +20,11 @@ modelo estratégico (todos os reinos, inclusive IA), com comércio entre reinos.
 | ECO-03 | Simulação da economia dos reinos da IA com as mesmas taxas e custos (sem recursos infinitos) | ⏳ | 0.7 |
 | ECO-04 | Comércio entre quaisquer reinos (humano↔humano, humano↔IA, IA↔IA) | 🟡 (humano↔humano) | 0.7 |
 | ECO-05 | Comida, bebida e itens em recipientes comercializáveis | ⏳ | 0.7 |
-| ECO-06 | Validação dos itens enviados (hoje por confiança no cliente) | ⏳ | 0.12 |
-| ECO-07 | Necessidades por raça influenciam produtividade/moral (ver 02) | ⏳ | 0.11 |
+| ECO-06 | Validação dos itens enviados (hoje por confiança no cliente) | ⏳ | 0.11 |
+| ECO-07 | Necessidades por raça influenciam produtividade/moral (ver 02) | ⏳ | 0.10 |
 | ECO-08 | Território controlado gera renda/recursos (minas, florestas, campos da região) | ⏳ | 0.7 |
-| ECO-09 | Saque e captura de recursos na guerra | ⏳ | 0.10 |
-| ECO-10 | Abastecimento dos exércitos (comida/bebida consumidas na marcha) | ⏳ | 0.10 |
+| ECO-09 | Saque e captura de recursos na guerra | ⏳ | 0.9 |
+| ECO-10 | Abastecimento dos exércitos (comida/bebida consumidas na marcha) | ⏳ | 0.9 |
 
 ## Regras de negócio
 - Recurso estratégico de reino humano = valor medido no DF (nunca inventado). Ações estratégicas que custam

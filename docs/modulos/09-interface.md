@@ -19,9 +19,9 @@ quebradas pela tradução para o português.
 | INT-03 | Ações sempre visíveis, desativadas com motivo (não escondidas) | ✅ | 0.4.1 |
 | INT-04 | Navegação por teclado e mouse em todas as telas | 🟡 | contínuo |
 | INT-05 | Seletor de idioma no menu principal (título) e nas configurações | ✅ | 0.5 |
-| INT-06 | Inventário das telas do DF quebradas em PT (lista com prints) | ⏳ | 0.15 |
-| INT-07 | Correções para telas do DF: dicionário complementar do dfint e/ou overlays | ⏳ | 0.15 |
-| INT-08 | Testes em resoluções 1920×1080, 2560×1080, 1366×768 e com/sem modo gráfico | 🟡 | 0.15 |
+| INT-06 | Inventário das telas do DF quebradas em PT (lista com prints) | ⏳ | 0.14 |
+| INT-07 | Correções para telas do DF: dicionário complementar do dfint e/ou overlays | ⏳ | 0.14 |
+| INT-08 | Testes em resoluções 1920×1080, 2560×1080, 1366×768 e com/sem modo gráfico | 🟡 | 0.14 |
 | INT-09 | Telas novas (militar, tecnologias, fim de partida, regras, entrar com código) seguem o tema | ⏳ | por versão |
 
 ## Regras

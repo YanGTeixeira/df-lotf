@@ -8,10 +8,10 @@ total ou pelo tempo, e mostra uma tela de encerramento com classificação e est
 | ID | Requisito | Estado | Versão |
 |---|---|---|---|
 | VIT-01 | Regras definidas ao criar a sala/partida offline: duração máxima (anos), reinos participantes, condições ativas, pesos | ⏳ | 0.7 |
-| VIT-02 | Vitória imediata por **conquista total** (todos os outros derrotados) | ⏳ | 0.10 |
+| VIT-02 | Vitória imediata por **conquista total** (todos os outros derrotados) | ⏳ | 0.9 |
 | VIT-03 | Ao fim do tempo: **pontuação** por recursos, população, territórios, tecnologias, estruturas, economia, força militar, conquistas, artefatos, estabilidade | ⏳ | 0.7 (parcial) / 0.12 |
-| VIT-04 | Pesos configuráveis com padrão balanceado (nenhuma estratégia única garante vitória) | ⏳ | 0.12 |
-| VIT-05 | Condições: dominação militar, superioridade econômica, desenvolvimento tecnológico, pontuação geral | ⏳ | 0.12 |
+| VIT-04 | Pesos configuráveis com padrão balanceado (nenhuma estratégia única garante vitória) | ⏳ | 0.11 |
+| VIT-05 | Condições: dominação militar, superioridade econômica, desenvolvimento tecnológico, pontuação geral | ⏳ | 0.11 |
 | VIT-06 | Tela de encerramento: ranking, pontuação detalhada, conquistas, gráfico de evolução, estatísticas | ⏳ | 0.7 (básica) / 0.12 |
 | VIT-07 | Histórico mensal de cada reino guardado para os gráficos | 🟡 (24 meses locais) | 0.7 |
 

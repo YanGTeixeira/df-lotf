@@ -5,17 +5,18 @@
 > forem cumpridos. Resultado real de cada versão: `historico.md` e `acompanhamento.md`.
 
 ## Visão das dependências
+> 2026-11-27 (D-23): foco em **offline + rede local** primeiro; a internet de verdade (código de convite, sem
+> abrir porta, migração de host) fica para o fim, logo antes do balanceamento.
 ```
 0.5 Fundação (docs + PT/EN)
- └─► 0.6 Pesquisa técnica II (P-01..P-05) ──────────────┬──────────────┬─────────────┐
-      └─► 0.7 Reino estratégico + regras + OFFLINE      │              │             │
-           ├─► 0.8 Online real (relay, código) ◄── P-05 │              │             │
-           ├─► 0.9 Início direto ◄──────────────── P-01, P-03          │             │
-           └─► 0.10 Guerra I (exércitos, marcha, batalha estratégica)  │             │
-                ├─► 0.11 Raças e eventos ◄─────────────────────────────┘ (P-03)      │
-                │    └─► 0.12 Tecnologias + IA completa + vitória completa ◄── P-04  │
-                └─► 0.13 Guerra II (batalha dentro do DF) ◄───────────────────────── P-02
-0.14 Conteúdo e estruturas do mapa ─► 0.15 Interface do DF ─► 0.16 Arte ─► 0.17 Balanceamento ─► 1.0
+ └─► 0.6 Pesquisa técnica II (P-01..P-05) ─────────────┬──────────────┬─────────────┐
+      └─► 0.7 Reino estratégico + regras + OFFLINE + LAN│              │             │
+           ├─► 0.8 Início direto ◄──────────── P-01, P-03              │             │
+           └─► 0.9 Guerra I (exércitos, marcha, batalha estratégica)   │             │
+                ├─► 0.10 Raças e eventos ◄─────────────────────────────┘ (P-03)      │
+                │    └─► 0.11 Tecnologias + IA completa + vitória completa ◄── P-04  │
+                └─► 0.12 Guerra II (batalha dentro do DF) ◄───────────────────────── P-02
+0.13 Conteúdo e estruturas ─► 0.14 Interface do DF ─► 0.15 Arte ─► 0.16 Online real (P-05) ─► 0.17 Balanceamento ─► 1.0
 ```
 
 ## Versões concluídas
@@ -43,56 +44,57 @@ por RAW), P-04 (receitas em tempo de jogo), P-05 (online sem servidor pago: UPnP
 **Critérios:** cada pergunta com resposta "sim / não / sim com ressalvas" em `pesquisa.md`, protótipo em
 `prototipos/fase2/`, e as limitações L-xx e o roadmap atualizados conforme o resultado.
 
-## v0.7 — Reino estratégico, regras da partida e modo offline
-**Objetivo:** primeira versão jogável **sozinho contra a IA**.
+## v0.7 — Reino estratégico, regras da partida, modo offline e rede local
+**Objetivo:** primeira versão jogável **sozinho contra a IA**, e com amigos na **mesma rede (LAN)**.
 **Escopo:** ECO-02..05, ECO-08, IA-01..03, IA-11, IA-12, MP-01..03, MP-10, VIT-01, VIT-03 (parcial: tempo +
 pontuação simples), VIT-06 (básica), VIT-07, DIP-04, DIP-09.
 **Entregas:** `regras.lua` (configuração da partida), `simulacao.lua` (economia dos reinos da IA), `ia.lua`
-(agente econômico/diplomático), tela "Nova partida" (offline/online, regras), fim de partida por tempo com
+(agente econômico/diplomático), tela "Nova partida" (offline / rede local, regras; LAN pelo IP local do host, sem abrir porta), fim de partida por tempo com
 ranking simples.
 **Critérios:** partida offline completa (escolher reino → jogar → IAs crescem, comerciam e negociam → fim por
-tempo → ranking); simulação de 10 anos só com IAs sem valores inválidos; regras visíveis no lobby online.
+tempo → ranking); simulação de 10 anos só com IAs sem valores inválidos; regras visíveis no lobby; partida
+em rede local com 2 jogadores + IAs (jogador falso na mesma máquina conta como teste automático).
 
-## v0.8 — Multiplayer online real
-**Objetivo:** jogar pela internet sem abrir portas, com código de convite.
-**Escopo:** MP-04..07, MP-09, ECO-06. **Depende de:** P-05. Sala no PC do host, sem servidor pago (D-20).
-**Critérios:** 2 PCs em redes diferentes jogam uma partida com código; host cai e a sala continua; ações
-duplicadas/inválidas são rejeitadas no servidor (testes).
-
-## v0.9 — Início direto
+## v0.8 — Início direto
 **Objetivo:** do título à fortaleza escolhendo só o reino.
 **Escopo:** MUN-01..06, RAC-01, RAC-02. **Depende de:** P-01, P-03.
 **Critérios:** offline e online: "Jogar" → reino → fortaleza rodando, sem telas de embarque do DF; cada reino
 embarca no bioma certo com a expedição do reino (e a raça certa, se P-03 permitir).
 
-## v0.10 — Guerra I: exércitos, marcha e batalha estratégica
+## v0.9 — Guerra I: exércitos, marcha e batalha estratégica
 **Escopo:** GUE-01..05, GUE-06 (estratégica), GUE-09..11, GUE-13, GUE-14, DIP-05..08, DIP-10, VIT-02,
 ECO-09, ECO-10.
 **Critérios:** humano monta exército, soldados saem da fortaleza, marcham com eventos, batalham, conquistam
 região, voltam com saque; baixas aplicadas de verdade; IA também ataca e defende; conquista total encerra a partida.
 
-## v0.11 — Raças e eventos
+## v0.10 — Raças e eventos
 **Escopo:** RAC-03..07, ECO-07, PRO-06..08.
 **Critérios:** cada raça tem pelo menos 3 regras próprias com efeito medido (ex.: elfos perdem humor ao
 desmatar); eventos aleatórios afetam humano (no DF) e IA (no modelo).
 
-## v0.12 — Tecnologias, IA completa e vitória completa
+## v0.11 — Tecnologias, IA completa e vitória completa
 **Escopo:** PRO-01..05, IA-04..10, GUE-12, VIT-03..06, RAC-08. **Depende de:** P-04.
 **Critérios:** árvore jogável por raça; IA pesquisa, constrói, arma e guerreia com personalidade e dificuldade;
 todas as condições de vitória e a tela de encerramento completa.
 
-## v0.13 — Guerra II: batalha dentro do DF
+## v0.12 — Guerra II: batalha dentro do DF
 **Escopo:** GUE-07, GUE-08, GUE-10 (no DF), RAC-10. **Depende de:** P-02.
 **Critérios:** exército de um humano aparece como cerco no DF do outro; resultado volta ao atacante.
 
-## v0.14 — Conteúdo e estruturas do mapa
+## v0.13 — Conteúdo e estruturas do mapa
 **Escopo:** ITE-01..07, MUN-07, MUN-08, ART-05, LOC-09.
 
-## v0.15 — Interface do DF e resoluções
+## v0.14 — Interface do DF e resoluções
 **Escopo:** INT-02, INT-06..08.
 
-## v0.16 — Arte das raças
+## v0.15 — Arte das raças
 **Escopo:** ART-02..04, ART-06. Arte procedural no estilo atual (D-21).
+
+## v0.16 — Multiplayer online real (internet)
+**Objetivo:** jogar pela internet sem abrir portas, com código de convite.
+**Escopo:** MP-04..07, MP-09, ECO-06. **Depende de:** P-05. Sala no PC do host, sem servidor pago (D-20).
+**Critérios:** 2 PCs em redes diferentes jogam uma partida com código; host cai e a sala continua; ações
+duplicadas/inválidas são rejeitadas no servidor (testes).
 
 ## v0.17 — Balanceamento e testes completos → v1.0
 Partidas completas offline e online, equilíbrio entre raças, estabilidade, traduções, vitória. v1.0 = release
