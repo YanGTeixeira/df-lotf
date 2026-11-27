@@ -13,6 +13,7 @@ local simulacao = reqscript('internal/terra-media/simulacao')
 local diplo = reqscript('internal/terra-media/diplomacia')
 local mapa = reqscript('internal/terra-media/mapa')
 local censo = reqscript('internal/terra-media/censo')
+local guerra = reqscript('internal/terra-media/guerra')
 
 local function M(k, p) return {k = k, p = p} end
 local function R(id) return '@reino.' .. tostring(id) end
@@ -21,6 +22,13 @@ DIAS_RECUSA = 84                 -- não repete a mesma proposta recusada por um
 DIAS_TROCA = 30                  -- uma troca cobre a falta de ~1 mês
 MAX_ITENS_TROCA = 40             -- por linha de pedido
 DIAS_ESTOQUE_BOM = 90
+MIN_SOLDADOS_ATAQUE = 5          -- exército menor que isso não vale a marcha
+FRACAO_ATAQUE = 0.8              -- parte dos soldados que sai (o resto guarda a casa)
+MOBILIZACAO_GUERRA = 0.15        -- foco extra em soldados enquanto está em guerra
+MIN_REP_CHAMADO = 40             -- aliado com fama pior que isso não arrasta a IA para a guerra (DIP-07)
+RAZAO_ULTIMATO = 2.5             -- × agr.ataque: quanto mais forte a IA precisa ser para fazer um ultimato (DIP-05)
+-- quanto o outro precisa ser mais forte para a IA ceder (× 1/agr.paz: pacíficos cedem antes)
+RAZAO_CEDER = 2
 
 -------------------------------------------------------------------------------
 -- Itens e valores
@@ -79,10 +87,11 @@ function necessidades(m)
 end
 
 -- distribuição de trabalho desejada conforme a situação
-function foco_desejado(m, agr)
+function foco_desejado(m, agr, em_guerra)
     local f = {}
     for k, v in pairs(simulacao.FOCO_PADRAO) do f[k] = v end
     f.soldados = agr and agr.soldados or f.soldados
+    if em_guerra then f.soldados = f.soldados + MOBILIZACAO_GUERRA end
     local dias = simulacao.abastecimento(m) or 999
     if dias < 20 then f.trabalhadores = f.trabalhadores + 0.30
     elseif dias < 45 then f.trabalhadores = f.trabalhadores + 0.15
@@ -170,6 +179,48 @@ function avaliar_proposta(visao, p, params)
             return true, M('ia.motivo.troca_boa', {recebe = math.floor(recebe), da = math.floor(da)})
         end
         return false, M('ia.motivo.troca_ruim', {recebe = math.floor(recebe), da = math.floor(da)})
+    end
+    if p.tipo == 'chamado' or diplo.TIPOS_PROPOSTA[p.tipo] then
+        return avaliar_guerra(visao, p, params, rep)
+    end
+    return false, M('ia.nao_negocia')
+end
+
+-- ultimato, tratados de guerra e chamado (DIP-05..07), pela razão de forças
+function avaliar_guerra(visao, p, params, rep)
+    local m, agr = visao.modelo, params.agr
+    local pd = visao.poder or {}
+    local eu = p.para
+    local razao = (pd.de or 0) / math.max(1, pd.eu or 0)            -- quanto quem propõe é mais forte
+    local ceder = RAZAO_CEDER / math.max(0.1, agr.paz or 0.6)
+    local em_guerra = diplo.em_guerra(visao.diplo, eu, p.de)
+    local function r1(x) return math.floor(x * 10 + 0.5) / 10 end
+    local function cede(fator, linhas)
+        if razao < ceder * fator then return false, M('ia.motivo.nao_cede', {reino = R(p.de), razao = r1(razao)}) end
+        if linhas and not (m and pode_entregar(m, linhas, 2)) then return false, M('ia.motivo.sem_estoque') end
+        return true, M('ia.motivo.cede', {reino = R(p.de), razao = r1(razao)})
+    end
+    if p.tipo == 'chamado' then
+        if rep < MIN_REP_CHAMADO then return false, M('ia.reputacao_insuficiente') end
+        if (pd.eu or 0) + (pd.de or 0) < (pd.inimigo or 0) then
+            return false, M('ia.motivo.inimigo_forte', {reino = R(p.inimigo)})
+        end
+        return true, M('ia.motivo.chamado_aceito', {reino = R(p.de), inimigo = R(p.inimigo)})
+    elseif p.tipo == 'ultimato' then
+        if p.exige == 'tributo' then return cede(1, p.linhas) end
+        return cede(1.5)
+    elseif p.tipo == 'tributo' then
+        if p.paga ~= eu then return true, M('ia.motivo.ganha_tratado') end
+        if not em_guerra then return false, M('ia.nao_negocia') end
+        return cede(1, p.linhas)
+    elseif p.tipo == 'vassalagem' then
+        if p.vassalo ~= eu then return true, M('ia.motivo.ganha_tratado') end
+        if not em_guerra then return false, M('ia.nao_negocia') end
+        return cede(1.5, p.linhas)
+    elseif p.tipo == 'cessao' then
+        if p.cedente ~= eu then return true, M('ia.motivo.ganha_tratado') end
+        if not em_guerra then return false, M('ia.nao_negocia') end
+        return cede(1)
     end
     return false, M('ia.nao_negocia')
 end
@@ -261,8 +312,12 @@ function decidir(visao, mem, params)
     local function registrar(acao, alvo, motivo) log[#log + 1] = {dia = dia, reino = eu, acao = acao, alvo = alvo, motivo = motivo} end
 
     -- reorganiza o trabalho todo dia, devagar (como um humano movendo poucos anões por vez)
+    local em_guerra = false
+    for r in pairs(visao.reinos or {}) do
+        if r ~= eu and diplo.relacao_publica(pub, eu, r).estado == 'guerra' then em_guerra = true end
+    end
     if m then
-        m.foco = foco_desejado(m, params.agr)
+        m.foco = foco_desejado(m, params.agr, em_guerra)
         simulacao.reorganizar(m, 1)
     end
     if (mem.proxima or 0) > dia then return acoes, log end
@@ -273,6 +328,20 @@ function decidir(visao, mem, params)
     local outros = {}
     for r in pairs(visao.reinos or {}) do if r ~= eu then outros[#outros + 1] = r end end
     table.sort(outros)
+
+    -- 0) em guerra: atacar onde a vantagem compensa (pela mesma API de um humano: formar_exercito)
+    local ataque = planejar_ataque(visao, params)
+    if ataque then
+        acoes[#acoes + 1] = ataque
+        return acoes, log
+    end
+
+    -- 0b) em guerra: chamar os aliados que ainda não lutam (DIP-07)
+    local chamado = chamar_aliados(visao, mem, outros)
+    if chamado then
+        acoes[#acoes + 1] = chamado
+        return acoes, log
+    end
 
     -- 1) em guerra: tentar a paz (agressivos tentam menos)
     for _, r in ipairs(outros) do
@@ -306,6 +375,13 @@ function decidir(visao, mem, params)
         registrar('sem_parceiro', nil, M('ia.motivo.sem_parceiro', {recurso = '@recurso.' .. faltas[1]}))
     end
 
+    -- 3a) forte demais perto de um vizinho fraco: ultimato (DIP-05)
+    local ultimato = planejar_ultimato(visao, mem, params, outros)
+    if ultimato then
+        acoes[#acoes + 1] = ultimato
+        return acoes, log
+    end
+
     -- 3) diplomacia: passagem com vizinhos, aliança com quem tem boa reputação
     for _, r in ipairs(outros) do
         local rel = diplo.relacao_publica(pub, eu, r)
@@ -326,6 +402,101 @@ function decidir(visao, mem, params)
         end
     end
     return acoes, log
+end
+
+-------------------------------------------------------------------------------
+-- Guerra (v0.9)
+-------------------------------------------------------------------------------
+
+-- escolhe uma região inimiga que dá para tomar ou saquear: força própria / defesa estimada (batedores) acima da
+-- exigência da agressividade, preferindo capitais e alvos perto. Retorna a ação ou nil
+function planejar_ataque(visao, params)
+    local m, eu = visao.modelo, visao.eu
+    if not m or m.pop.soldados < MIN_SOLDADOS_ATAQUE then return nil end
+    for _, ex in ipairs((visao.guerra or {}).exercitos or {}) do
+        if ex.reino == eu then return nil end            -- um exército por vez
+    end
+    local n = math.floor(m.pop.soldados * FRACAO_ATAQUE)
+    if n < MIN_SOLDADOS_ATAQUE then return nil end
+    local meu = n * guerra.forca_media(eu, m.pop, m.rec)
+    local exigencia = (params.agr and params.agr.ataque) or 1.6
+    local regioes = {}
+    for regiao in pairs(visao.territorios or {}) do regioes[#regioes + 1] = regiao end
+    table.sort(regioes)
+    local melhor
+    for _, regiao in ipairs(regioes) do
+        local dono = visao.territorios[regiao]
+        if dono ~= eu and not (visao.derrotados or {})[dono] and diplo.em_guerra(visao.diplo, eu, dono)
+                and (visao.resumos or {})[dono] then
+            local def = guerra.defesa_da_regiao(dono, visao.resumos[dono], regiao)
+            local razao = meu / math.max(1, def.n * def.forca_media * def.mult)
+            local sup = guerra.suprimentos_necessarios(eu, n, regiao, visao.diplo, visao.territorios, visao.dia)
+            local tem_comida = sup and (m.rec.alimentos >= sup.alimentos * 0.8 and m.rec.bebida >= sup.bebida * 0.8)
+            if sup and tem_comida and razao >= exigencia then
+                local valor = (def.capital and 3 or 1) * math.min(razao, 4) / sup.ida
+                if not melhor or valor > melhor.valor then
+                    melhor = {valor = valor, regiao = regiao, dono = dono, razao = razao}
+                end
+            end
+        end
+    end
+    if not melhor then return nil end
+    local objetivo = melhor.razao >= 2 and 'conquistar' or 'saquear'
+    return {tipo = 'formar_exercito', alvo = melhor.dono,
+            dados = {alvo = melhor.dono, destino = melhor.regiao, objetivo = objetivo, postura = 'equilibrada',
+                     recuo = 0.5, n = n},
+            motivo = M('ia.motivo.ataque', {reino = R(melhor.dono), regiao = '@regiao.' .. melhor.regiao,
+                                            objetivo = '@guerra.objetivo.' .. objetivo,
+                                            razao = math.floor(melhor.razao * 10 + 0.5) / 10})}
+end
+
+function chamar_aliados(visao, mem, outros)
+    local pub, eu, dia = visao.diplo, visao.eu, visao.dia
+    for _, inimigo in ipairs(outros) do
+        if diplo.relacao_publica(pub, eu, inimigo).estado == 'guerra' and not (visao.derrotados or {})[inimigo] then
+            for _, r in ipairs(outros) do
+                local rel_ri = diplo.relacao_publica(pub, r, inimigo)
+                if r ~= inimigo and diplo.relacao_publica(pub, eu, r).alianca and rel_ri.estado ~= 'guerra'
+                        and not rel_ri.alianca and not (visao.reinos[r] or {}).ausente
+                        and not (visao.derrotados or {})[r] and not proposta_pendente(pub, eu, r, 'chamado')
+                        and not recusada_recente(mem, r, 'chamado', dia) then
+                    return {tipo = 'propor', alvo = r, dados = {para = r, tipo = 'chamado', inimigo = inimigo},
+                            motivo = M('ia.motivo.chama_aliado', {reino = R(r), inimigo = R(inimigo)})}
+                end
+            end
+        end
+    end
+end
+
+-- poder do próprio reino pelo modelo da IA (mesma conta de guerra.poder)
+local function poder_modelo(eu, m)
+    local civis = math.max(0, (m.pop.total or 0) - m.pop.soldados - (m.pop.criancas or 0))
+    return m.pop.soldados * guerra.forca_media(eu, m.pop, m.rec) + civis * guerra.FORCA_CIVIL
+end
+
+-- muito mais forte que um vizinho em paz: exige uma região de fronteira sob ameaça de guerra (DIP-05)
+function planejar_ultimato(visao, mem, params, outros)
+    local m, eu, pub, dia = visao.modelo, visao.eu, visao.diplo, visao.dia
+    if not m then return nil end
+    local meu = poder_modelo(eu, m)
+    local exigencia = RAZAO_ULTIMATO * ((params.agr and params.agr.ataque) or 1.6)
+    local fronteira = mapa.fronteira_do_reino(visao.territorios or {}, eu)
+    table.sort(fronteira, function(a, b) return a.para < b.para end)
+    for _, r in ipairs(outros) do
+        local rel = diplo.relacao_publica(pub, eu, r)
+        local resumo = (visao.resumos or {})[r]
+        if resumo and rel.estado ~= 'guerra' and not rel.alianca and not rel.vassalo
+                and not (visao.reinos[r] or {}).ausente and not proposta_pendente(pub, eu, r)
+                and not recusada_recente(mem, r, 'ultimato', dia)
+                and meu >= exigencia * math.max(1, guerra.poder(r, resumo)) then
+            for _, f in ipairs(fronteira) do
+                if f.dono == r and f.para ~= mapa.capital(r) then
+                    return {tipo = 'propor', alvo = r, dados = {para = r, tipo = 'ultimato', exige = 'regiao', regiao = f.para},
+                            motivo = M('ia.motivo.ultimato', {reino = R(r), regiao = '@regiao.' .. f.para})}
+                end
+            end
+        end
+    end
 end
 
 -- a sala avisa o resultado de uma proposta da IA (para não insistir)

@@ -19,6 +19,8 @@ local reinos = reqscript('internal/terra-media/reinos')
 local texto = reqscript('internal/terra-media/texto')
 local idioma = reqscript('internal/terra-media/idioma')
 local regras_mod = reqscript('internal/terra-media/regras')
+local guerra = reqscript('internal/terra-media/guerra')
+local simulacao = reqscript('internal/terra-media/simulacao')
 
 -- mensagens (chave + parâmetros); `M` neste arquivo é o estado do multiplayer
 local Msg = idioma.M
@@ -35,6 +37,7 @@ INTERVALO_DIFUSAO = 5.0
 INTERVALO_PROGRESSO = 1.0
 INTERVALO_MERCADO = 60.0        -- envia o resumo de mercadorias desta fortaleza
 CHAVE_EVENTOS = 'terra-media/eventos-aplicados'   -- no save da fortaleza: ids de eventos já aplicados
+CHAVE_FORA = 'terra-media/soldados-fora'           -- no save da fortaleza: unidades que estão num exército
 MAX_EVENTOS_LEMBRADOS = 300
 LACUNA_SEGUNDOS = 3.0           -- intervalo entre quadros acima disso = o DF ficou travado (carregando)
 MAX_LOG = 60
@@ -312,6 +315,72 @@ end
 
 -- eventos com data (caravanas, devoluções) -------------------------------------
 
+-- guerra (v0.9) ------------------------------------------------------------------
+
+local function soldados_fora()
+    return adaptador.ler_dados(CHAVE_FORA, {ids = {}}) or {ids = {}}
+end
+
+local function marcar_fora(ids, fora)
+    local reg = soldados_fora()
+    local conjunto = {}
+    for _, id in ipairs(reg.ids) do conjunto[id] = true end
+    for _, id in ipairs(ids) do conjunto[id] = fora or nil end
+    reg.ids = {}
+    for id in pairs(conjunto) do reg.ids[#reg.ids + 1] = id end
+    table.sort(reg.ids)
+    adaptador.salvar_dados(CHAVE_FORA, reg)
+end
+
+-- sobras de suprimento voltam como comida/bebida do catálogo
+local function devolver_suprimentos(sobras)
+    local itens = simulacao.itens_de_renda({alimentos = sobras.alimentos or 0, bebida = sobras.bebida or 0}, {})
+    return adaptador.criar_itens(itens)
+end
+
+EVENTO_GUERRA = {}
+function EVENTO_GUERRA.retorno(ev)
+    local vivos = adaptador.devolver_unidades(ev.vivos or {})
+    local mortos = {}
+    for _, m in ipairs(ev.mortos or {}) do mortos[#mortos + 1] = m.uid end
+    local corpos = adaptador.devolver_unidades(mortos, true)
+    local todos = {}
+    for _, id in ipairs(ev.vivos or {}) do todos[#todos + 1] = id end
+    for _, id in ipairs(mortos) do todos[#todos + 1] = id end
+    marcar_fora(todos, false)
+    local n = adaptador.criar_itens(ev.itens or {})
+    devolver_suprimentos(ev.sobras or {})
+    if ev.recusado then
+        anunciar(Msg('evento.exercito_recusado', {n = vivos}), COLOR_YELLOW)
+    else
+        anunciar(Msg('evento.exercito_chegou', {n = vivos, mortos = corpos, itens = n}), COLOR_LIGHTGREEN)
+    end
+end
+function EVENTO_GUERRA.baixas(ev)
+    local k = adaptador.matar_defensores(tonumber(ev.n) or 0)
+    anunciar(Msg('evento.baixas', {de = R(ev.de), n = k}), COLOR_LIGHTRED)
+end
+function EVENTO_GUERRA.saque(ev)
+    local itens = adaptador.retirar_mercadorias(ev.linhas or {}, texto.para_utf8) or {}
+    cliente_enviar('saque_entregue', {exercito = ev.exercito, itens = itens, de = ev.de})
+    anunciar(Msg('evento.saqueado', {de = R(ev.de), n = #itens}), COLOR_LIGHTRED)
+end
+function EVENTO_GUERRA.saque_chegou(ev)
+    local n = adaptador.criar_itens(ev.itens or {})
+    anunciar(Msg('evento.saque_chegou', {de = R(ev.de), n = n}), COLOR_LIGHTGREEN)
+end
+
+-- partida acabou ou saímos da sala: todos os soldados que estavam fora voltam para casa
+function recuperar_soldados()
+    if not adaptador.jogo_carregado() then return 0 end
+    local reg = soldados_fora()
+    if #reg.ids == 0 then return 0 end
+    local n = adaptador.devolver_unidades(reg.ids)
+    adaptador.salvar_dados(CHAVE_FORA, {ids = {}})
+    if n > 0 then anunciar(Msg('evento.soldados_voltaram', {n = n}), COLOR_LIGHTGREEN) end
+    return n
+end
+
 local function eventos_aplicados()
     return adaptador.ler_dados(CHAVE_EVENTOS, {ids = {}}) or {ids = {}}
 end
@@ -330,6 +399,11 @@ local function aplicar_evento(ev, registro)
             anunciar(Msg('evento.parcela_falhou', {reino = R(ev.destino)}), COLOR_LIGHTRED)
         end
         table.insert(registro.ids, ev.id)
+        adaptador.salvar_dados(CHAVE_EVENTOS, registro)
+    elseif not ja and EVENTO_GUERRA[ev.tipo] then
+        EVENTO_GUERRA[ev.tipo](ev)
+        table.insert(registro.ids, ev.id)
+        while #registro.ids > MAX_EVENTOS_LEMBRADOS do table.remove(registro.ids, 1) end
         adaptador.salvar_dados(CHAVE_EVENTOS, registro)
     elseif not ja then
         local n = adaptador.criar_itens(ev.itens or {})
@@ -395,6 +469,7 @@ function TRATAR.sala(d)
         end)
     end
     if d.fase == 'fim' and antes == 'jogo' then
+        recuperar_soldados()
         local res = d.partida and d.partida.resultado
         local v = res and res.vencedores or {}
         anunciar(Msg('aviso.fim_partida', {reino = R(v[1] or '?'), n = #v}), COLOR_YELLOW)
@@ -426,6 +501,10 @@ end
 function TRATAR.mercado(d) M.mercados[d.reino] = d.grupos or {} end
 function TRATAR.historico(d) M.historico = d.historico or {} end
 function TRATAR.log_ia(d) M.log_ia = d.log or {} end
+function TRATAR.relatorios(d) M.relatorios = d.lista or {} end
+function TRATAR.exercito_formado(d)
+    anunciar(Msg('evento.exercito_partiu', {n = d.dias or 0}), COLOR_LIGHTCYAN)
+end
 function TRATAR.aviso(d) anunciar(d.msg or tostring(d.texto), COLOR_LIGHTCYAN) end
 function TRATAR.conversa(d) registrar(('%s: %s'):format(tostring(d.de), tostring(d.texto)), COLOR_WHITE) end
 function TRATAR.erro(d)
@@ -619,6 +698,7 @@ end
 function sair()
     M = RT.M
     if not M then return end
+    recuperar_soldados()
     cliente_enviar('sair', {})
     local era_host = M.papel == 'host'
     desligar()
@@ -638,6 +718,51 @@ function pedir_historico() return enviar('pedir_historico', {}) end
 function pedir_log_ia() return enviar('pedir_log_ia', {}) end
 function historico() M = RT.M return M and M.historico end
 function log_ia() M = RT.M return M and M.log_ia end
+function pedir_relatorios() return enviar('pedir_relatorios', {}) end
+function relatorios() M = RT.M return M and M.relatorios end
+
+-- monta e manda um exército (GUE-01, GUE-02). o = {alvo, destino, objetivo, postura, recuo, uids, fator_suprimento}
+-- Os soldados e os suprimentos saem da fortaleza ANTES do pedido; se a sala recusar, voltam pelo evento 'retorno'.
+-- Retorna true | false, mensagem
+function formar_exercito(o)
+    M = RT.M
+    if not (M and M.con and M.con.viva and M.snapshot and M.snapshot.fase == 'jogo') then
+        return false, Msg('erro.sem_sala')
+    end
+    if not adaptador.jogo_carregado() then return false, Msg('erro.carregue_fortaleza') end
+    local eu = meu_jogador()
+    if not (eu and eu.reino) then return false, Msg('erro.sem_reino') end
+    local por_id = {}
+    for _, d in ipairs(adaptador.listar_soldados()) do por_id[d.id] = d end
+    local uids = {}
+    for _, id in ipairs(o.uids or {}) do if por_id[id] then uids[#uids + 1] = id end end
+    if #uids == 0 then return false, Msg('erro.guerra.sem_tropas') end
+    if #uids >= adaptador.adultos_no_mapa() then return false, Msg('erro.guerra.fortaleza_vazia') end
+    local snap = M.snapshot
+    local dia = (snap.partida and snap.partida.dia) or 0
+    local precisa = guerra.suprimentos_necessarios(eu.reino, #uids, o.destino, snap.diplomacia or {},
+                                                   snap.territorios, dia)
+    if not precisa then return false, Msg('erro.guerra.sem_rota') end
+    local fator = tonumber(o.fator_suprimento) or 1
+    local sup = adaptador.retirar_suprimentos({alimentos = precisa.alimentos * fator, bebida = precisa.bebida * fator})
+    local sairam = adaptador.tirar_unidades(uids)
+    marcar_fora(sairam, true)
+    local tropas = {}
+    for _, id in ipairs(sairam) do
+        local d = por_id[id]
+        tropas[#tropas + 1] = {uid = id, forca = guerra.forca_soldado(d), nome = texto.para_utf8(d.nome)}
+    end
+    local ok = cliente_enviar('formar_exercito', {alvo = o.alvo, destino = o.destino, objetivo = o.objetivo,
+        postura = o.postura, recuo = o.recuo, tropas = tropas, suprimentos = sup})
+    if not ok then
+        -- sem conexão: desfaz na hora
+        adaptador.devolver_unidades(sairam)
+        marcar_fora(sairam, false)
+        devolver_suprimentos(sup)
+        return false, Msg('erro.sem_conexao')
+    end
+    return true
+end
 function cancelar_acordo(id) return enviar('cancelar_acordo', {id = id}) end
 
 -- resumo do censo desta fortaleza para a sala (IA, placar, histórico)

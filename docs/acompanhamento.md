@@ -3,8 +3,8 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-27.
 
 ## Onde estamos
-- **Versão estável:** v0.8 — Início direto (do título à fortaleza escolhendo só o reino).
-- **Próxima:** v0.9 — Guerra I.
+- **Versão estável:** v0.9 — Guerra I (exércitos, marcha, batalha estratégica, conquista, tratados de guerra).
+- **Próxima:** v0.10 — Raças e eventos.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -13,19 +13,19 @@
 | 01 Visão geral | ✅ documentado | |
 | 02 Raças e reinos | 🟡 | ficha completa (RAC-01); cada reino joga com a própria raça (RAC-02, v0.8); regras por raça na v0.10 |
 | 03 Geração do mundo / início | 🟡 | início direto offline e LAN (v0.8); estruturas procedurais na v0.13 |
-| 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio entre todos, recipientes, renda de território; faltam guerra/saque (v0.9) |
-| 05 IA | 🟡 | economia própria, propõe e avalia trocas/tratados/acordos, responde pelo ausente, log legível; sem guerra (v0.9) |
-| 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) | faltam ameaças e tributos |
-| 07 Guerras | ⏳ | só a declaração; exércitos a partir da v0.9 |
+| 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio, recipientes, renda de território; saque e abastecimento dos exércitos (v0.9) |
+| 05 IA | 🟡 | economia, trocas/tratados/acordos, responde pelo ausente, log; ataca, chama aliados, faz ultimatos (v0.9) |
+| 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) + tratados de guerra (v0.9) | ultimato, tributo, vassalagem, cessão, chamado |
+| 07 Guerras | 🟡 | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); batalha no DF na v0.12 |
 | 08 Multiplayer / offline | 🟡 | offline (sem rede) e LAN com regras e IAs (v0.7); internet real na v0.16 |
 | 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
-| 10 Localização | ✅ (v0.5) | PT/EN, 591 chaves; falta só LOC-09 (itens do mod, v0.13) |
+| 10 Localização | ✅ (v0.5) | PT/EN, 869 chaves; falta só LOC-09 (itens do mod, v0.13) |
 | 11 Itens | ⏳ | só mithril de teste |
 | 12 Progressão e eventos | ⏳ | |
-| 13 Vitória | 🟡 | regras da partida, fim por tempo, placar e histórico mensal (v0.7); conquista na v0.9 |
+| 13 Vitória | 🟡 | fim por tempo, placar e histórico (v0.7); conquista total (v0.9) |
 | 14 Arte | 🟡 | mapa, brasões, moldura; sem sprites de criaturas |
-| 15 Requisitos técnicos | ✅ documentado | 13 limitações (L-13: IP local) |
-| 16 Testes | 🟡 | 72 testes automáticos (68 sem fortaleza) (fumaça das telas nos 2 idiomas, simulação de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
+| 15 Requisitos técnicos | ✅ documentado | 14 limitações (L-14: fortaleza vazia) |
+| 16 Testes | 🟡 | 85 testes automáticos (fumaça das telas nos 2 idiomas, simulação de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -103,6 +103,34 @@
       parâmetros; Erebor faltava (poucas civilizações no mundo); a tela de progresso travava a exportação do
       mundo; elfos sem bebida/sementes; o "pronto" do gerador sobrava da geração anterior e o clique de volta ao
       menu podia se perder.
+
+## v0.9 — progresso
+- [x] `guerra.lua` (puro, determinístico): força por soldado (habilidade, arma, armadura, ferimento), defesa da
+      região (guarnição, civis na capital, terreno, fortificação), rota com passagem (GUE-14, DIP-08), marcha
+      diária com estação, fome e eventos de jornada (GUE-03/04, ECO-10), batalha em rodadas com postura e recuo
+      (GUE-05/06), saque pela capacidade (ECO-09), conquista, devastação, capital tomada elimina o reino (GUE-09/13),
+      volta com sobreviventes e saque (GUE-11), revoltas e aliados que abandonam quem tem má fama (DIP-10)
+- [x] Partida/sala: exércitos de humanos e da IA pela mesma API (`formar_exercito`), baixas reais (IA no modelo,
+      humano no censo e no DF), relatórios, batedores avisam o defensor, renda só de regiões produtivas,
+      conquista total encerra a partida (VIT-02)
+- [x] Cliente e DF: soldados saem do mapa por descarga e voltam (D-26); mortos voltam como cadáveres; suprimentos
+      saem da fortaleza; guarnição mínima de um adulto (D-27); o que estava fora volta se o jogador sai da sala
+- [x] Telas: exército (ordens, estimativa dos batedores, quem marcha, exércitos em campo), relatórios, exércitos no
+      mapa, botão no painel
+- [x] IA: ataca quando a vantagem compensa, mobiliza em guerra, chama aliados, faz ultimato a vizinho muito mais
+      fraco e avalia tratados pela razão de forças
+- [x] Tratados de guerra (D-28): ultimato com prazo (DIP-05), tributo, vassalagem e cessão (DIP-06), chamado de
+      aliados (DIP-07); tela `terra-media/tratados` aberta pela diplomacia
+- [x] Testes: 85 automáticos (marcha, batalha, conquista, fome, saque, sala humano×IA, IA ataca, conquista total
+      + save, tratados de guerra puros, IA nos tratados, ultimato/prazo/cessão/tributo na sala)
+- [x] Roteiro no DF (2026-11-27, offline Gondor × Mordor, mundo novo, sem salvar nenhuma fortaleza): guerra
+      declarada → tela do exército → 6 de 7 marcham (o 7º é barrado pela guarnição mínima) → 14 dias de marcha
+      com eventos → batalha em Gorgoroth (capital, 7 defensores) perdida, recuo a 50% → volta com 1 sobrevivente;
+      os 5 mortos aparecem como cadáveres na fortaleza; relatório completo; tela de tratados aberta em guerra.
+- [x] Correções do roteiro: mandar **todos** os cidadãos encerrava a fortaleza (L-14 → guarnição mínima, D-27);
+      volta sem ninguém no mapa não achava onde pôr os soldados (ponto de saída guardado); a bebida em barril não
+      saía como suprimento (o DF marca o conteúdo como `in_inventory`) e o exército marchava com sede; a tela de
+      tratados pedia layout antes de existir (pego pelo teste de fumaça).
 
 ## Problemas conhecidos
 - Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.13/v0.14.

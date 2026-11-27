@@ -213,6 +213,12 @@ Testado em 2026-11-27 na fortaleza de teste (`region77`, sem salvar).
 - **Decisão:** a batalha dentro do DF só entra na v0.12; até lá vale o plano B já decidido (D-19): batalha
   estratégica com baixas reais (soldados do reino humano morrem/ficam feridos de verdade na fortaleza). A
   pesquisa de criação de unidades e de missões de esquadrão (soldados saindo do mapa) volta no começo da v0.12.
+- **Spike da v0.9 (saída de soldados): sim.** Sair a pé pela borda (flags de visitante/floresta) não funciona para
+  cidadãos. Funciona **descarregar** a unidade: tirar o trabalho, liberar a ocupação do quadrado, `inactive`,
+  tirar de `world.units.active` e mandar a posição para -30000 (ela leva o que carrega). A volta faz o inverso
+  (reinsere na lista ativa, posição no depósito/onde saiu, `teleport`). Morto na campanha volta e morre
+  (`blood_count = 0`, como o `exterminate`), deixando o cadáver com o equipamento. **Cuidado:** com o mapa sem
+  nenhum cidadão o DF encerra a fortaleza (L-14, D-27).
 
 ## P-03 — Raças jogáveis (elfos, homens, orcs) — **sim, com ressalvas**
 Testado em 2026-11-27 em mundo novo (`region78`, gerado por `-gen 78 RANDOM "POCKET REGION"`, sem salvar).

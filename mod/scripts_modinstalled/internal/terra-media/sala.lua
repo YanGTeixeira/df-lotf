@@ -11,6 +11,7 @@ local idioma = reqscript('internal/terra-media/idioma')
 local regras = reqscript('internal/terra-media/regras')
 local partida = reqscript('internal/terra-media/partida')
 local simulacao = reqscript('internal/terra-media/simulacao')
+local guerra = reqscript('internal/terra-media/guerra')
 
 -- avisos e erros saem como MENSAGENS (chave + parâmetros): cada cliente mostra no próprio idioma
 local M = idioma.M
@@ -20,6 +21,7 @@ REENVIO_EVENTOS_SEGUNDOS = 10   -- evento entregue e não confirmado é reenviad
 MAX_MERCADO = 80                -- linhas do resumo de mercadorias de cada jogador
 
 local function contar(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+local avisar_reino   -- aviso para o dono de um reino (definida mais abaixo; o relógio também usa)
 
 -- config = {mundo_id, versao_mod, segredo_host, reinos_validos = {ids}, gerar_token = function() end,
 --           regras = tabela de regras.lua (padrão: offline),
@@ -293,8 +295,14 @@ function H.relogio(S, con, d, agora, saidas, j)
     end
     if S.fase == 'jogo' then
         local fase_antes = S.fase
-        for _, msg in ipairs(partida.avancar(S, executor(S, agora, saidas))) do aviso(saidas, msg) end
-        if S.fase ~= fase_antes then difusao_sala(S, saidas) end
+        for _, a in ipairs(partida.avancar(S, executor(S, agora, saidas))) do
+            -- aviso só para um reino ({para, msg}) ou para todos (mensagem)
+            if a.para then avisar_reino(S, saidas, a.para, a.msg) else aviso(saidas, a) end
+        end
+        if S.fase ~= fase_antes or S.territorios_mudaram then
+            S.territorios_mudaram = nil
+            difusao_sala(S, saidas)
+        end
     end
 end
 
@@ -389,7 +397,7 @@ local function conexao_do_reino(S, reino)
     end
 end
 
-local function avisar_reino(S, saidas, reino, msg)
+avisar_reino = function(S, saidas, reino, msg)
     local con = conexao_do_reino(S, reino)
     if con then saidas[#saidas + 1] = {para = con, tipo = 'aviso', dados = {msg = msg}} end
 end
@@ -440,7 +448,7 @@ end
 -------------------------------------------------------------------------------
 
 ACOES_IA = {propor = true, responder_proposta = true, cancelar_proposta = true, enviar_caravana = true,
-            declarar_guerra = true, romper_tratado = true, cancelar_acordo = true}
+            declarar_guerra = true, romper_tratado = true, cancelar_acordo = true, formar_exercito = true}
 
 -- executa uma ação em nome de um reino da IA. As saídas endereçadas à "conexão" da IA voltam como resposta;
 -- as demais (avisos para todos, para humanos) seguem em `saidas`.
@@ -494,11 +502,12 @@ end
 function H.propor(S, con, d, agora, saidas, j)
     local e = exige_jogo(S, con, j) or reino_alvo(S, con, j, d.para)
     if e then return saidas, e end
-    local p, err = diplo.propor(S.diplo, j.reino, d.para, d.tipo, {oferta = d.oferta, pedido = d.pedido}, j.tick)
+    local p, err = diplo.propor(S.diplo, j.reino, d.para, d.tipo, d, j.tick, S.territorios)
     if not p then
         difusao_sala(S, saidas)
         return saidas, erro(con, 'diplomacia', err)
     end
+    p.dia = S.est and S.est.dia
     if reino_da_ia(S, d.para) then
         -- o agente da IA decide na hora e responde pela mesma API (responder_proposta)
         local aceitar, motivo = partida.responder(S, p, executor(S, agora, saidas))
@@ -522,6 +531,7 @@ function H.responder_proposta(S, con, d, agora, saidas, j)
         return saidas, erro(con, 'diplomacia', err)
     end
     if res.noticia then aviso(saidas, res.noticia) end
+    if res.cessao then partida.ceder_regiao(S, res.cessao) end
     for _, ev in ipairs(res.eventos) do
         if ev.tipo == 'caravana' then
             avisar_reino(S, saidas, ev.para, M('aviso.batedores', {de = R(ev.de), n = math.ceil(ev.dias)}))
@@ -572,6 +582,63 @@ function H.evento_ok(S, con, d, agora, saidas, j)
             difusao_sala(S, saidas)
         end
     end
+end
+
+-- Guerra (v0.9) ------------------------------------------------------------------
+
+-- exército formado. Humano: as unidades e os suprimentos JÁ saíram da fortaleza (o cliente faz isso antes de
+-- mandar); se o pedido for recusado, eles voltam pelo evento 'retorno'. IA: saem do modelo em partida.agir.
+function H.formar_exercito(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    local ex, err
+    if not e then
+        S.est = S.est or partida.novo()
+        ex, err = guerra.formar(S.est.guerra, {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia,
+                                               tick = j.tick}, j.reino, d, not j.ia)
+        if not ex then e = erro(con, 'guerra', err) end
+    end
+    if e then
+        if not j.ia and j.reino and type(d.tropas) == 'table' then
+            local vivos = {}
+            for _, t in ipairs(d.tropas) do if tonumber(t.uid) then vivos[#vivos + 1] = tonumber(t.uid) end end
+            local sup = type(d.suprimentos) == 'table' and d.suprimentos or {}
+            diplo.novo_evento(S.diplo, {tipo = 'retorno', de = j.reino, para = j.reino, chegada_tick = 0, vivos = vivos,
+                mortos = {}, itens = {}, recusado = true,
+                sobras = {alimentos = tonumber(sup.alimentos) or 0, bebida = tonumber(sup.bebida) or 0}})
+        end
+        return saidas, e
+    end
+    if j.ia and type(d.equip) == 'table' then ex.equip = {armas = tonumber(d.equip.armas) or 0,
+                                                          armaduras = tonumber(d.equip.armaduras) or 0} end
+    aviso(saidas, M('guerra.noticia.partiu', {a = R(j.reino), b = R(d.alvo), regiao = '@regiao.' .. ex.destino,
+                                              n = #ex.tropas}))
+    avisar_reino(S, saidas, d.alvo, M('guerra.aviso.batedores', {de = R(j.reino), regiao = '@regiao.' .. ex.destino,
+                                                                n = ex.dias_ida, tropas = #ex.tropas}))
+    saidas[#saidas + 1] = {para = con, tipo = 'exercito_formado', dados = {id = ex.id, ref = d.ref, dias = ex.dias_ida}}
+    difusao_sala(S, saidas)
+end
+
+-- o defensor humano retirou o saque da fortaleza: vai com o exército (ou chega depois, se ele já voltou)
+function H.saque_entregue(S, con, d, agora, saidas, j)
+    if not (S.est and j.reino and type(d.itens) == 'table') then return end
+    local itens = {}
+    for i = 1, math.min(#d.itens, diplo.MAX_ITENS) do
+        if type(d.itens[i]) == 'table' then itens[#itens + 1] = d.itens[i] end
+    end
+    local ex = S.est.guerra.exercitos[tonumber(d.exercito) or -1]
+    if ex and ex.fase ~= 'fim' then
+        guerra.adicionar_saque(ex, itens)
+    else
+        local dono = tostring(d.de or '')
+        if reino_valido(S, dono) then
+            diplo.novo_evento(S.diplo, {tipo = 'saque_chegou', de = j.reino, para = dono, chegada_tick = 0, itens = itens})
+        end
+    end
+end
+
+function H.pedir_relatorios(S, con, d, agora, saidas, j)
+    if not (S.est and j.reino) then return end
+    saidas[#saidas + 1] = {para = con, tipo = 'relatorios', dados = {lista = guerra.relatorios_de(S.est.guerra, j.reino)}}
 end
 
 -- resumo de mercadorias que o jogador tem para trocar (para os outros montarem pedidos)

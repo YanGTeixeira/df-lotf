@@ -30,6 +30,9 @@ ficam riscadas com a referência da nova.
 | D-23 | 2026-11-27 | Prioridade: **offline e rede local** primeiro; internet real (convite, sem abrir porta, migração de host) vira a v0.16, antes do balanceamento. Roadmap renumerado (antiga 0.9 → 0.8 ... antiga 0.16 → 0.15) | autor |
 | D-24 | 2026-11-27 | Mundo da partida **procedural**, só com o terreno dos assentamentos garantido (mínimos de montanha, floresta, planície e terra maligna no gerador); os 4 locais são escolhidos juntos. Geografia fiel da Terra-média fica para o pós-1.0 (MUN-09) | autor (v0.8) |
 | D-25 | 2026-11-27 | Entidades dos reinos = mecânica de fortaleza da entidade anã + raça/cultura do povo, geradas dos RAWs instalados; **sem agressão nativa** do DF (cerco, roubo, emboscada): guerra só pelo mod | GUE-*, P-03 |
+| D-26 | 2026-11-27 | Soldados que marcham **saem do mapa por descarga** (unidade inativa, fora da lista ativa, posição -30000, com o que carrega) e voltam do mesmo jeito; mortos na campanha voltam como cadáveres. Sair a pé pela borda não funciona para cidadãos | GUE-02, P-02 (spike v0.9) |
+| D-27 | 2026-11-27 | **Guarnição mínima**: pelo menos um adulto fica na fortaleza. Sem ninguém no mapa o DF para o tempo e encerra a fortaleza ("Seu assentamento desmoronou") | GUE-02, L-14 |
+| D-28 | 2026-11-27 | Tratados de guerra como propostas da diplomacia: ultimato recusado (ou sem resposta em 7 dias) vira guerra **sem custo** para quem exigiu; tributo, vassalagem e cessão aceitos em guerra trazem a paz; vassalo de reino vivo conta como **submetido** na conquista total; aliado que recusa chamado perde reputação | DIP-05..07, VIT-02 |
 | D-22 | 2026-11-27 | A 1.0 tem **4 reinos** (Erebor, Gondor, Lothlórien, Mordor), cada um com sua raça; cada jogador num reino diferente. Novos reinos ficam para depois da 1.0 | autor (D-P3) |
 
 ## Substituídas

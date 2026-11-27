@@ -22,7 +22,7 @@
 ## Versões concluídas
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
-e LAN · v0.8 início direto — detalhes em `historico.md`.
+e LAN · v0.8 início direto · v0.9 guerra I — detalhes em `historico.md`.
 
 ---
 
@@ -66,7 +66,7 @@ em rede local com 2 jogadores + IAs (jogador falso na mesma máquina conta como 
 **Critérios:** offline e online: "Jogar" → reino → fortaleza rodando, sem telas de embarque do DF; cada reino
 embarca no bioma certo com a expedição do reino (e a raça certa, se P-03 permitir).
 
-## v0.9 — Guerra I: exércitos, marcha e batalha estratégica
+## v0.9 — Guerra I: exércitos, marcha e batalha estratégica ✅ (2026-11-27)
 **Escopo:** GUE-01..05, GUE-06 (estratégica), GUE-09..11, GUE-13, GUE-14, DIP-05..08, DIP-10, VIT-02,
 ECO-09, ECO-10.
 **Critérios:** humano monta exército, soldados saem da fortaleza, marcham com eventos, batalham, conquistam

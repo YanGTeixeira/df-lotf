@@ -42,6 +42,7 @@ end
 
 local function estado_relacao(r)
     if r.estado == 'guerra' then return L('relacao.guerra'), COLOR_RED end
+    if r.vassalo then return L('relacao.vassalagem'), COLOR_LIGHTMAGENTA end
     if r.alianca then return L('relacao.alianca'), COLOR_LIGHTGREEN end
     if r.passagem then return L('relacao.passagem'), COLOR_GREEN end
     return L('relacao.paz'), COLOR_WHITE
@@ -89,6 +90,23 @@ end
 -- acordo: o que quem propõe manda por mês, o que recebe por mês
 local function descrever_acordo(p)
     return descrever_linhas(p.entrega), descrever_linhas(p.recebe)
+end
+
+local function nome_regiao(id)
+    local r = id and mapa.regiao(id)
+    return r and r.nome or tostring(id)
+end
+
+-- termos de ultimato, tributo, vassalagem, cessão e chamado (DIP-05..07), em uma frase
+local function descrever_guerra(p)
+    local v = {carga = descrever_linhas(p.linhas), n = p.meses or 0, regiao = nome_regiao(p.regiao),
+               inimigo = nome_reino(p.inimigo), paga = nome_reino(p.paga), vassalo = nome_reino(p.vassalo),
+               cedente = nome_reino(p.cedente), prazo = diplo.PRAZO_ULTIMATO}
+    if p.tipo == 'ultimato' then return L(p.exige == 'regiao' and 'proposta.termos.ultimato_regiao'
+                                          or 'proposta.termos.ultimato_tributo', v) end
+    if p.tipo == 'tributo' or p.tipo == 'vassalagem' or p.tipo == 'cessao' or p.tipo == 'chamado' then
+        return L('proposta.termos.' .. p.tipo, v)
+    end
 end
 
 MESES_REPETIR = {0, 3, 6, 12}
@@ -382,6 +400,8 @@ function JanelaDiplomacia:init()
          function() return sem_partida() or L('diplo.motivo_sem_alianca') end},
         {'CUSTOM_SHIFT_G', L('diplo.acao_guerra'), function() self:guerra() end, em_paz,
          function() return sem_partida() or L('diplo.motivo_ja_guerra') end, COLOR_RED},
+        {'CUSTOM_G', L('diplo.acao_tratados'), function() self:tratados() end, function() return rel() ~= nil end,
+         sem_partida, COLOR_YELLOW},
     }
     local botoes = {}
     for i, a in ipairs(acoes) do
@@ -407,7 +427,7 @@ function JanelaDiplomacia:init()
             return alvo and L('diplo.acoes_com', {reino = nome_reino(alvo)}) or L('diplo.acoes')
         end},
         widgets.Panel{frame = {t = 6, l = D, w = 38, h = #botoes}, subviews = botoes},
-        widgets.Label{view_id = 'dica', frame = {t = 15, l = D, r = 0, h = 3}, text = '', auto_height = false},
+        widgets.Label{view_id = 'dica', frame = {t = 16, l = D, r = 0, h = 3}, text = '', auto_height = false},
         -- listas
         tema.Secao{frame = {t = 19, l = 0, r = 0}, texto = function()
             local n = self.n_recebidas or 0
@@ -503,6 +523,8 @@ function JanelaDiplomacia:atualizar()
             elseif p.tipo == 'acordo' then
                 local en, re = descrever_acordo(p)
                 desc = desc .. ': ' .. L('diplo.acordo_por', {entrega = en, recebe = re, n = p.meses or 0})
+            elseif descrever_guerra(p) then
+                desc = desc .. ': ' .. descrever_guerra(p)
             end
             ps[#ps + 1] = {text = {{text = entrada and '! ' or '  ', pen = COLOR_YELLOW},
                                    {text = t(desc):sub(1, LARGURA - 10), pen = entrada and COLOR_WHITE or COLOR_GREY}},
@@ -535,8 +557,12 @@ function JanelaDiplomacia:atualizar()
             local outro = ac.de == eu and ac.para or ac.de
             local manda, recebe = descrever_linhas(ac.de == eu and ac.entrega or ac.recebe),
                                   descrever_linhas(ac.de == eu and ac.recebe or ac.entrega)
-            cv[#cv + 1] = {text = t(L('diplo.acordo_linha', {reino = nome_reino(outro), manda = manda, recebe = recebe,
-                                                              n = ac.restantes or 0})):sub(1, LARGURA - 6),
+            local chave = ac.vassalagem and 'diplo.vassalagem_linha' or (ac.tributo and 'diplo.tributo_linha')
+                or 'diplo.acordo_linha'
+            cv[#cv + 1] = {text = t(L(chave, {reino = nome_reino(outro), manda = manda, recebe = recebe,
+                                              n = ac.restantes or 0,
+                                              quem = nome_reino(ac.de), carga = descrever_linhas(ac.entrega)}))
+                                              :sub(1, LARGURA - 6),
                            pen = COLOR_LIGHTCYAN}
             cv[#cv + 1] = NEWLINE
         end
@@ -629,6 +655,11 @@ function JanelaDiplomacia:romper(tratado)
         function() mp().romper_tratado(alvo, tratado) end, COLOR_YELLOW)
 end
 
+function JanelaDiplomacia:tratados()
+    local alvo = self:alvo()
+    if alvo then dfhack.run_script('terra-media/tratados', alvo) end
+end
+
 function JanelaDiplomacia:carga(modo)
     local alvo = self:alvo()
     if alvo then TelaCarga{destino = alvo, modo = modo}:show() end
@@ -671,6 +702,9 @@ function JanelaDiplomacia:abrir_proposta(c)
         local en, re = descrever_acordo(p)
         txt = txt .. '\n\n' .. L('diplo.detalhe_acordo', {entrega = en, recebe = re, n = p.meses or 0,
                                                           custo = -diplo.REP.acordo_quebrado})
+    elseif descrever_guerra(p) then
+        txt = txt .. '\n\n' .. descrever_guerra(p) .. '\n\n' .. L('proposta.consequencia.' .. p.tipo,
+            {prazo = diplo.PRAZO_ULTIMATO, custo = -diplo.REP.recusar_chamado, reino = nome_reino(p.de)})
     elseif p.tipo == 'paz' then
         txt = txt .. '\n\n' .. L('diplo.detalhe_paz', {n = diplo.REP.paz})
     elseif p.tipo == 'alianca' then

@@ -209,6 +209,22 @@ roteiro offline e LAN com jogador falso (registrado em `acompanhamento.md`).
 faltava (poucas civilizações); a tela de progresso travava a exportação do mundo; elfos sem bebida/sementes;
 estado "pronto" do gerador sobrando da geração anterior; clique de volta ao menu perdido.
 
+### v0.9 — Guerra I ✅
+Exércitos de verdade contra reinos da IA (e humanos, pela camada estratégica). **`guerra.lua`** (puro e
+determinístico): força por soldado (habilidade, arma, armadura, ferimento), defesa da região (guarnição, civis na
+capital, terreno, fortificação), rota que respeita passagem (GUE-14, DIP-08), marcha diária com estação, fome e
+eventos de jornada, batalha em rodadas com postura e condição de recuo, saque pela capacidade, conquista,
+devastação, capital tomada elimina o reino, volta com sobreviventes e saque, revoltas e aliados que abandonam
+quem tem má fama (DIP-10). **No DF:** os soldados escolhidos saem do mapa por descarga e voltam do mesmo jeito
+(D-26); mortos voltam como cadáveres; suprimentos saem da fortaleza; pelo menos um adulto fica (D-27, L-14).
+**Telas:** exército (ordens, estimativa dos batedores, quem marcha, exércitos em campo), relatórios, exércitos
+no mapa, tratados de guerra. **Tratados (D-28):** ultimato com prazo de 7 dias, tributo, vassalagem, cessão e
+chamado de aliados. **IA:** ataca quando a vantagem compensa, mobiliza em guerra, chama aliados, faz ultimatos e
+avalia tratados pela razão de forças. Conquista total encerra a partida, com vassalos contando como submetidos
+(VIT-02). **Testado:** 85 testes; roteiro no DF com marcha, batalha, recuo, cadáveres e relatório
+(`acompanhamento.md`). **Correções do roteiro:** fortaleza vazia encerrava o jogo; volta sem ninguém no mapa;
+bebida em barril não saía como suprimento; propostas de acordo perdiam os termos na sala.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

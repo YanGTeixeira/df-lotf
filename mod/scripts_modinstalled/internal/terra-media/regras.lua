@@ -21,11 +21,12 @@ DIFICULDADE = {
     normal  = {eficiencia = 0.95, margem_troca = 1.00, dias_reavaliar = 28},
     dificil = {eficiencia = 1.00, margem_troca = 1.10, dias_reavaliar = 14},
 }
--- Agressividade: por enquanto (sem exércitos) pesa no recrutamento e na disposição para fazer as pazes.
+-- Agressividade: recrutamento, disposição para fazer as pazes e vantagem exigida para atacar (força própria /
+-- defesa estimada).
 AGRESSIVIDADE = {
-    pacifica  = {soldados = 0.05, paz = 0.9},
-    normal    = {soldados = 0.10, paz = 0.6},
-    agressiva = {soldados = 0.18, paz = 0.3},
+    pacifica  = {soldados = 0.05, paz = 0.9, ataque = 2.5},
+    normal    = {soldados = 0.10, paz = 0.6, ataque = 1.6},
+    agressiva = {soldados = 0.18, paz = 0.3, ataque = 1.2},
 }
 
 local function contem(lista, v)
@@ -46,7 +47,7 @@ function padrao(modo)
         agressividade = 'normal',
         reinos = reinos,                                   -- reinos que participam (os livres viram IA)
         max_jogadores = modo == 'offline' and 1 or MAX_JOGADORES,
-        condicoes = {tempo = true, conquista = false},     -- conquista total: v0.9
+        condicoes = {tempo = true, conquista = true},      -- fim por tempo; conquista total (VIT-02, v0.9)
         pesos = pesos,
     }
 end
@@ -67,6 +68,12 @@ function normalizar(r, reinos_validos)
             end
         end
         if #lista >= 2 then n.reinos = lista end   -- partida precisa de pelo menos 2 reinos
+    end
+    if type(r.condicoes) == 'table' then
+        for _, c in ipairs({'tempo', 'conquista'}) do
+            if type(r.condicoes[c]) == 'boolean' then n.condicoes[c] = r.condicoes[c] end
+        end
+        if not (n.condicoes.tempo or n.condicoes.conquista) then n.condicoes.tempo = true end   -- a partida precisa acabar
     end
     local maxj = tonumber(r.max_jogadores)
     if n.modo ~= 'offline' and maxj then n.max_jogadores = math.max(2, math.min(MAX_JOGADORES, math.floor(maxj))) end

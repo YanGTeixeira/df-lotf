@@ -84,6 +84,8 @@ function PainelReino:init()
             on_activate = function() dfhack.run_script('terra-media/mapa') end},
         tema.Botao{key = 'CUSTOM_D', label = L('botao.diplomacia'),
             on_activate = function() dfhack.run_script('terra-media/diplomacia') end},
+        tema.Botao{key = 'CUSTOM_E', label = L('botao.exercito'),
+            on_activate = function() dfhack.run_script('terra-media/exercito') end},
         tema.Botao{key = 'CUSTOM_P', label = L('botao.placar'),
             on_activate = function() dfhack.run_script('terra-media/placar') end},
         tema.BotaoIdioma{key = 'CUSTOM_SHIFT_L', depois = reabrir},
@@ -273,11 +275,11 @@ end
 
 BotaoReino = defclass(BotaoReino, overlay.OverlayWidget)
 BotaoReino.ATTRS{
-    desc = 'Botoes do mod Terra-media: painel do reino, sala multiplayer, mapa e diplomacia.',
+    desc = 'Botoes do mod Terra-media: painel do reino, sala multiplayer, mapa, diplomacia e exercito.',
     default_pos = {x = 2, y = -7},
     default_enabled = true,
     viewscreens = 'dwarfmode/Default',
-    frame = {w = 48, h = 3},
+    frame = {w = 62, h = 3},
     frame_style = tema.MOLDURA,
     frame_background = gui.CLEAR_PEN,
 }
@@ -300,6 +302,9 @@ function BotaoReino:init()
                                label = diplomacia,
                                cor = function() return propostas_pendentes() > 0 and COLOR_YELLOW or COLOR_WHITE end,
                                on_activate = function() dfhack.run_script('terra-media/diplomacia') end}
+    x = x + bts[#bts].frame.w + 1
+    bts[#bts + 1] = tema.Botao{frame = {t = 0, l = x}, label = L('barra.exercito'),
+                               on_activate = function() dfhack.run_script('terra-media/exercito') end}
     self:addviews(bts)
 end
 

@@ -1,0 +1,400 @@
+-- Exército (Terra-média: Reinos) — v0.9
+--@ module = true
+
+--[====[
+terra-media/exercito
+====================
+Monta e despacha um exército contra um reino em guerra (GUE-01): inimigo, região de destino, objetivo, postura,
+condição de recuo, suprimentos e quais soldados vão. Mostra os exércitos em campo e os relatórios das campanhas.
+Só funciona numa partida em andamento, com a fortaleza aberta.
+]====]
+
+local gui = require('gui')
+local widgets = require('gui.widgets')
+local texto = reqscript('internal/terra-media/texto')
+local reinos = reqscript('internal/terra-media/reinos')
+local mapa = reqscript('internal/terra-media/mapa')
+local diplo = reqscript('internal/terra-media/diplomacia')
+local guerra = reqscript('internal/terra-media/guerra')
+local adaptador = reqscript('internal/terra-media/df_adaptador')
+local tema = reqscript('internal/terra-media/tema')
+local idioma = reqscript('internal/terra-media/idioma')
+
+local t, num = texto.t, texto.numero
+local L, ler = idioma.L, idioma.ler
+
+local function mp() return reqscript('internal/terra-media/multiplayer') end
+
+local function nome_reino(id)
+    local r = id and reinos.obter(id)
+    return r and r.nome or tostring(id)
+end
+local function nome_regiao(id)
+    local r = id and mapa.regiao(id)
+    return r and r.nome or tostring(id)
+end
+
+local FATORES_SUPRIMENTO = {1, 1.5, 2}
+
+-- quebra texto em linhas de até `largura` colunas (já convertido para a fonte do DF)
+local function quebrar(s, largura)
+    local linhas, atual = {}, ''
+    for palavra in t(s):gmatch('%S+') do
+        if #atual > 0 and #atual + #palavra + 1 > largura then
+            linhas[#linhas + 1] = atual
+            atual = palavra
+        else
+            atual = (#atual > 0 and (atual .. ' ') or '') .. palavra
+        end
+    end
+    if #atual > 0 then linhas[#linhas + 1] = atual end
+    return linhas
+end
+local LARGURA = 104
+local COL = 52               -- coluna da lista de soldados
+
+-------------------------------------------------------------------------------
+-- Janela principal
+-------------------------------------------------------------------------------
+
+JanelaExercito = defclass(JanelaExercito, tema.Janela)
+JanelaExercito.ATTRS{frame = {w = LARGURA, h = 44}, resizable = true}
+
+local function proximo(lista, atual)
+    if #lista == 0 then return nil end
+    for i, v in ipairs(lista) do if v == atual then return lista[i % #lista + 1] end end
+    return lista[1]
+end
+
+function JanelaExercito:init()
+    self.frame_title = t(L('exercito.titulo'))
+    self.escolhidos = {}       -- uid -> true
+    self.objetivo, self.postura, self.recuo, self.fator = 'saquear', 'equilibrada', 0.5, 1
+    self.soldados = adaptador.listar_soldados()
+    for _, s in ipairs(self.soldados) do
+        s.forca = guerra.forca_soldado(s)
+        if s.esquadrao and #self:tropas() < #self.soldados - 1 then self.escolhidos[s.id] = true end
+    end
+    local function linha_escolha(y, key, rotulo, fn_valor, ao_trocar)
+        return tema.Botao{frame = {t = y, l = 0, w = COL - 2}, key = key,
+                          label = function() return L(rotulo, {valor = fn_valor()}) end,
+                          on_activate = function() ao_trocar() self:atualizar() end}
+    end
+    self:addviews{
+        tema.Secao{frame = {t = 0, l = 0, w = COL - 2}, texto = L('exercito.ordens')},
+        linha_escolha(1, 'CUSTOM_I', 'exercito.inimigo',
+            function() return self.alvo and nome_reino(self.alvo) or L('exercito.nenhum') end,
+            function() self.alvo = proximo(self:inimigos(), self.alvo) self.destino = nil end),
+        linha_escolha(2, 'CUSTOM_D', 'exercito.destino',
+            function() return self.destino and nome_regiao(self.destino) or L('exercito.nenhum') end,
+            function() self.destino = proximo(self:regioes_alvo(), self.destino) end),
+        linha_escolha(3, 'CUSTOM_O', 'exercito.objetivo',
+            function() return L('guerra.objetivo.' .. self.objetivo) end,
+            function() self.objetivo = proximo(guerra.OBJETIVOS, self.objetivo) end),
+        linha_escolha(4, 'CUSTOM_P', 'exercito.postura',
+            function() return L('exercito.postura.' .. self.postura) end,
+            function() self.postura = proximo(guerra.ORDEM_POSTURAS, self.postura) end),
+        linha_escolha(5, 'CUSTOM_R', 'exercito.recuo',
+            function() return math.floor(self.recuo * 100) end,
+            function() self.recuo = proximo(guerra.RECUOS, self.recuo) end),
+        linha_escolha(6, 'CUSTOM_S', 'exercito.suprimentos',
+            function() return L('exercito.fator.' .. tostring(self.fator):gsub('%.', '_')) end,
+            function() self.fator = proximo(FATORES_SUPRIMENTO, self.fator) end),
+        widgets.WrappedLabel{frame = {t = 8, l = 0, w = COL - 2, h = 4}, text_pen = COLOR_GREY,
+                             text_to_wrap = function() return t(L('exercito.explica.' .. self.objetivo)) end},
+        tema.Secao{frame = {t = 13, l = 0, w = COL - 2}, texto = L('exercito.estimativa')},
+        widgets.Label{view_id = 'resumo', frame = {t = 14, l = 0, w = COL - 2, h = 11}, auto_height = false, text = ''},
+        tema.Secao{frame = {t = 26, l = 0, w = COL - 2}, texto = L('exercito.em_campo')},
+        widgets.Label{view_id = 'campo', frame = {t = 27, l = 0, w = COL - 2, b = 3}, auto_height = false, text = ''},
+
+        tema.Secao{frame = {t = 0, l = COL, r = 0}, texto = L('exercito.soldados')},
+        widgets.WrappedLabel{frame = {t = 1, l = COL, r = 0, h = 2}, text_pen = COLOR_GREY,
+                             text_to_wrap = t(L('exercito.ajuda_lista'))},
+        widgets.List{view_id = 'lista', frame = {t = 3, l = COL, r = 0, b = 3},
+                     on_submit = function(_, c) if c and c.id then self:alternar(c.id) end end},
+
+        tema.Botao{frame = {b = 0, l = 0}, key = 'CUSTOM_CTRL_E', label = L('exercito.marchar'), cor = COLOR_YELLOW,
+                   enabled = function() return self:motivo_bloqueio() == nil end,
+                   motivo = function() return self:motivo_bloqueio() end,
+                   on_activate = function() self:marchar() end},
+        tema.Botao{frame = {b = 0, l = 22}, key = 'CUSTOM_CTRL_R', label = L('exercito.relatorios'),
+                   on_activate = function() TelaRelatorios{}:show() end},
+        tema.Botao{frame = {b = 0, l = 44}, key = 'CUSTOM_A', label = L('exercito.todos'),
+                   on_activate = function() self:marcar_todos() end},
+        tema.Botao{frame = {b = 0, l = 66}, key = 'LEAVESCREEN', label = L('geral.fechar'),
+                   on_activate = function() self.parent_view:dismiss() end},
+    }
+    self.alvo = self:inimigos()[1]
+    self.destino = self:regioes_alvo()[1]
+    self.contador = 0
+    self:atualizar()
+end
+
+function JanelaExercito:sala() return mp().estado().sala or {} end
+function JanelaExercito:eu() local e = mp().estado() return e.eu and e.eu.reino end
+
+-- reinos em guerra comigo e ainda na partida
+function JanelaExercito:inimigos()
+    local s, eu = self:sala(), self:eu()
+    local derrotados = ((s.partida or {}).guerra or {}).derrotados or {}
+    local l = {}
+    for _, r in ipairs(reinos.ORDEM) do
+        if r ~= eu and not derrotados[r] and diplo.relacao_publica(s.diplomacia, eu, r).estado == 'guerra' then
+            l[#l + 1] = r
+        end
+    end
+    return l
+end
+
+-- regiões do inimigo escolhido, a capital primeiro
+function JanelaExercito:regioes_alvo()
+    if not self.alvo then return {} end
+    local l = {}
+    for regiao, dono in pairs(self:sala().territorios or {}) do
+        if dono == self.alvo then l[#l + 1] = regiao end
+    end
+    local cap = mapa.capital(self.alvo)
+    table.sort(l, function(a, b)
+        if (a == cap) ~= (b == cap) then return a == cap end
+        return nome_regiao(a) < nome_regiao(b)
+    end)
+    return l
+end
+
+function JanelaExercito:alternar(id)
+    self.escolhidos[id] = not self.escolhidos[id] or nil
+    self:atualizar()
+end
+
+-- marca todos menos um (alguém fica cuidando da fortaleza); de novo desmarca
+function JanelaExercito:marcar_todos()
+    local marcados = #self:tropas()
+    local limite = math.max(0, #self.soldados - 1)
+    for i, s in ipairs(self.soldados) do self.escolhidos[s.id] = (marcados < limite and i <= limite) or nil end
+    self:atualizar()
+end
+
+function JanelaExercito:tropas()
+    local l, forca = {}, 0
+    for _, s in ipairs(self.soldados) do
+        if self.escolhidos[s.id] then
+            l[#l + 1] = s.id
+            forca = forca + s.forca
+        end
+    end
+    return l, forca
+end
+
+-- motivo (texto) de não poder marchar, ou nil
+function JanelaExercito:motivo_bloqueio()
+    local s = self:sala()
+    if s.fase ~= 'jogo' then return L('erro.so_partida') end
+    if not self.alvo then return L('exercito.sem_inimigo') end
+    if not self.destino then return L('erro.guerra.destino_invalido') end
+    if #self:tropas() == 0 then return L('erro.guerra.sem_tropas') end
+    if #self:tropas() >= adaptador.adultos_no_mapa() then return L('erro.guerra.fortaleza_vazia') end
+    if not self.plano then return L('erro.guerra.sem_rota') end
+end
+
+function JanelaExercito:atualizar()
+    local s, eu = self:sala(), self:eu()
+    -- lista de soldados
+    local escolhas = {}
+    for _, sd in ipairs(self.soldados) do
+        local sim = self.escolhidos[sd.id]
+        local detalhes = L('exercito.soldado_detalhe', {forca = math.floor(sd.forca), hab = sd.habilidade,
+            arma = sd.arma and L('exercito.com_arma') or L('exercito.sem_arma'), armadura = sd.armadura})
+        escolhas[#escolhas + 1] = {
+            id = sd.id,
+            text = {{text = sim and '[x] ' or '[ ] ', pen = sim and COLOR_LIGHTGREEN or COLOR_DARKGREY},
+                    {text = sd.nome:sub(1, 26), pen = sd.esquadrao and COLOR_WHITE or COLOR_GREY},
+                    {text = ' ' .. t(detalhes), pen = COLOR_DARKGREY}},
+        }
+    end
+    if #escolhas == 0 then escolhas[1] = {text = {{text = t(L('exercito.sem_soldados')), pen = COLOR_DARKGREY}}} end
+    local lista = self.subviews.lista
+    local i = lista:getSelected()
+    lista:setChoices(escolhas)
+    if i and i <= #escolhas then lista:setSelected(i) end
+
+
+    -- estimativa
+    local uids, forca = self:tropas()
+    local tk = {}
+    self.plano = nil
+    if not self.alvo then
+        tk[#tk + 1] = {text = t(L('exercito.sem_inimigo')), pen = COLOR_YELLOW}
+    elseif self.destino then
+        local dia = (s.partida and s.partida.dia) or 0
+        self.plano = guerra.suprimentos_necessarios(eu, math.max(1, #uids), self.destino, s.diplomacia or {},
+                                                    s.territorios, dia)
+        local bat = ((s.partida or {}).batedores or {})[self.alvo]
+        local def = bat and guerra.defesa_da_regiao(self.alvo, bat, self.destino)
+        local pos = guerra.POSTURAS[self.postura]
+        local meu = forca * pos.ataque
+        local dele = def and def.n * def.forca_media * def.mult or 0
+        tk[#tk + 1] = {text = t(L('exercito.forca_nossa', {n = #uids, forca = num(math.floor(meu))})), pen = COLOR_WHITE}
+        tk[#tk + 1] = NEWLINE
+        if def then
+            tk[#tk + 1] = {text = t(L('exercito.forca_deles', {n = def.n, forca = num(math.floor(dele))})), pen = COLOR_WHITE}
+            tk[#tk + 1] = NEWLINE
+            local razao = dele > 0 and meu / dele or 99
+            local cor = razao >= 1.6 and COLOR_LIGHTGREEN or (razao >= 1 and COLOR_YELLOW or COLOR_LIGHTRED)
+            tk[#tk + 1] = {text = t(L(razao >= 1.6 and 'exercito.chance_boa' or (razao >= 1 and 'exercito.chance_incerta'
+                or 'exercito.chance_ruim'))), pen = cor}
+            tk[#tk + 1] = NEWLINE
+        end
+        if self.plano then
+            tk[#tk + 1] = {text = t(L('exercito.marcha', {ida = self.plano.ida, total = self.plano.dias})), pen = COLOR_GREY}
+            tk[#tk + 1] = NEWLINE
+            local caminho = {}
+            for _, r in ipairs(self.plano.rota) do caminho[#caminho + 1] = nome_regiao(r) end
+            for _, l in ipairs(quebrar(L('exercito.rota', {rota = table.concat(caminho, ' > ')}), COL - 3)) do
+                tk[#tk + 1] = {text = l, pen = COLOR_DARKGREY}
+                tk[#tk + 1] = NEWLINE
+            end
+            local def_reino = reinos.obter(eu) or {}
+            if def_reino.nao_come then
+                tk[#tk + 1] = {text = t(L('exercito.sem_suprimentos_precisa')), pen = COLOR_GREY}
+            else
+                tk[#tk + 1] = {text = t(L('exercito.leva', {comida = math.ceil(self.plano.alimentos * self.fator),
+                    bebida = math.ceil(self.plano.bebida * self.fator)})), pen = COLOR_GREY}
+            end
+        else
+            tk[#tk + 1] = {text = t(L('erro.guerra.sem_rota')), pen = COLOR_LIGHTRED}
+        end
+    end
+    self.subviews.resumo:setText(tk)
+
+    -- exércitos em campo
+    local campo = {}
+    for _, ex in ipairs(((s.partida or {}).guerra or {}).exercitos or {}) do
+        if ex.reino == eu or ex.alvo == eu then
+            campo[#campo + 1] = {text = t(nome_reino(ex.reino)), pen = tema.cor_reino(ex.reino)}
+            campo[#campo + 1] = {text = t(' ' .. L('exercito.linha_campo', {regiao = nome_regiao(ex.destino),
+                n = ex.n, fase = L('exercito.fase.' .. ex.fase), dias = ex.dias_restantes,
+                objetivo = L('guerra.objetivo.' .. ex.objetivo)})), pen = ex.alvo == eu and COLOR_LIGHTRED or COLOR_GREY}
+            campo[#campo + 1] = NEWLINE
+        end
+    end
+    if #campo == 0 then campo[1] = {text = t(L('exercito.nenhum_em_campo')), pen = COLOR_DARKGREY} end
+    self.subviews.campo:setText(campo)
+end
+
+function JanelaExercito:marchar()
+    local uids = self:tropas()
+    local txt = L('exercito.confirmar', {n = #uids, regiao = nome_regiao(self.destino), reino = nome_reino(self.alvo),
+                                         objetivo = L('guerra.objetivo.' .. self.objetivo)})
+    tema.confirmar(L('exercito.titulo'), txt, L('exercito.marchar'), function()
+        local ok, err = mp().formar_exercito({alvo = self.alvo, destino = self.destino, objetivo = self.objetivo,
+            postura = self.postura, recuo = self.recuo, uids = uids, fator_suprimento = self.fator})
+        if not ok then
+            tema.mensagem(L('exercito.titulo'), ler(err), COLOR_LIGHTRED)
+            return
+        end
+        self.parent_view:dismiss()
+    end, COLOR_YELLOW)
+end
+
+function JanelaExercito:onRenderBody(dc)
+    self.contador = self.contador + 1
+    if self.contador % 120 == 0 then self:atualizar() end
+    JanelaExercito.super.onRenderBody(self, dc)
+end
+
+-------------------------------------------------------------------------------
+-- Relatórios das campanhas (GUE-11)
+-------------------------------------------------------------------------------
+
+JanelaRelatorios = defclass(JanelaRelatorios, tema.Janela)
+JanelaRelatorios.ATTRS{frame = {w = 96, h = 40}, resizable = true}
+
+function JanelaRelatorios:init()
+    self.frame_title = t(L('relatorio.titulo'))
+    mp().pedir_relatorios()
+    self:addviews{
+        widgets.List{view_id = 'lista', frame = {t = 0, l = 0, w = 36, b = 2},
+                     on_select = function(_, c) self:mostrar(c and c.rel) end},
+        widgets.Label{view_id = 'detalhe', frame = {t = 0, l = 38, r = 0, b = 2}, auto_height = false, text = ''},
+        tema.Botao{frame = {b = 0, l = 0}, key = 'LEAVESCREEN', label = L('geral.fechar'),
+                   on_activate = function() self.parent_view:dismiss() end},
+    }
+    self.contador = 0
+    self:atualizar()
+end
+
+function JanelaRelatorios:atualizar()
+    local lista = mp().relatorios() or {}
+    local escolhas = {}
+    for i = #lista, 1, -1 do
+        local r = lista[i]
+        local rotulo
+        if r.defesa then
+            rotulo = L('relatorio.item_defesa', {reino = nome_reino(r.atacante), regiao = nome_regiao(r.regiao)})
+        else
+            rotulo = L('relatorio.item_ataque', {reino = nome_reino(r.alvo), regiao = nome_regiao(r.destino)})
+        end
+        local venceu = r.defesa and r.vitoria or (r.batalha and r.batalha.vitoria)
+        escolhas[#escolhas + 1] = {text = {{text = t(rotulo):sub(1, 34), pen = venceu and COLOR_LIGHTGREEN or COLOR_YELLOW}},
+                                   rel = r}
+    end
+    if #escolhas == 0 then escolhas[1] = {text = {{text = t(L('relatorio.vazio')), pen = COLOR_DARKGREY}}} end
+    self.subviews.lista:setChoices(escolhas)
+    self:mostrar(escolhas[1].rel)
+end
+
+function JanelaRelatorios:mostrar(r)
+    local tk = {}
+    local function linha(s, cor) tk[#tk + 1] = {text = t(s), pen = cor or COLOR_WHITE} tk[#tk + 1] = NEWLINE end
+    if not r then self.subviews.detalhe:setText('') return end
+    if r.defesa then
+        linha(L('relatorio.defesa', {reino = nome_reino(r.atacante), regiao = nome_regiao(r.regiao)}))
+        linha(L(r.vitoria and 'relatorio.repelimos' or 'relatorio.perdemos'), r.vitoria and COLOR_LIGHTGREEN or COLOR_LIGHTRED)
+        linha(L('relatorio.baixas_defesa', {nossas = r.perdas, deles = r.perdas_inimigo, n = r.defensores}), COLOR_GREY)
+    else
+        linha(L('relatorio.ataque', {reino = nome_reino(r.alvo), regiao = nome_regiao(r.destino),
+                                     objetivo = L('guerra.objetivo.' .. r.objetivo)}))
+        local b = r.batalha
+        if b then
+            linha(L(b.vitoria and 'relatorio.vencemos' or 'relatorio.recuamos', {rodadas = b.rodadas}),
+                  b.vitoria and COLOR_LIGHTGREEN or COLOR_LIGHTRED)
+            linha(L('relatorio.baixas', {nossas = b.perdas_a, deles = b.perdas_d, n = b.defensores}), COLOR_GREY)
+        else
+            linha(L('relatorio.sem_batalha'), COLOR_GREY)
+        end
+        linha(L('relatorio.partiram', {n = r.partiu, voltaram = r.voltaram}))
+        for motivo, n in pairs(r.perdas or {}) do
+            linha('  ' .. L('relatorio.perda.' .. motivo, {n = n}), COLOR_GREY)
+        end
+        linha(L('relatorio.saque', {n = r.n_saque, valor = num(r.saque_valor)}), COLOR_YELLOW)
+        tk[#tk + 1] = NEWLINE
+        linha(L('relatorio.diario'), COLOR_LIGHTCYAN)
+        for _, ev in ipairs(r.eventos or {}) do linha(L('relatorio.dia', {dia = ev.dia, texto = ler(ev.msg)}), COLOR_GREY) end
+    end
+    self.subviews.detalhe:setText(tk)
+end
+
+function JanelaRelatorios:onRenderBody(dc)
+    self.contador = self.contador + 1
+    if self.contador == 30 then self:atualizar() end   -- a resposta da sala chega depois de aberta
+    JanelaRelatorios.super.onRenderBody(self, dc)
+end
+
+TelaRelatorios = defclass(TelaRelatorios, gui.ZScreen)
+TelaRelatorios.ATTRS{focus_path = 'terra-media/relatorios'}
+function TelaRelatorios:init() self:addviews{JanelaRelatorios{}} end
+
+-------------------------------------------------------------------------------
+-- Tela
+-------------------------------------------------------------------------------
+
+TelaExercito = defclass(TelaExercito, gui.ZScreen)
+TelaExercito.ATTRS{focus_path = 'terra-media/exercito'}
+function TelaExercito:init() self:addviews{JanelaExercito{}} end
+function TelaExercito:onDismiss() view = nil end
+
+if dfhack_flags.module then return end
+if not dfhack.isMapLoaded() then
+    qerror(t(L('erro.carregue_fortaleza')))
+end
+view = view and view:raise() or TelaExercito{}:show()

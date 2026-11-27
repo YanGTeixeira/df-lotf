@@ -56,6 +56,13 @@ local function caravanas_atuais()
     return pub and pub.caravanas or {}
 end
 
+-- exércitos em campo (v0.9), da visão pública da partida
+local function exercitos_atuais()
+    local e = estado_sala()
+    local p = e and e.partida
+    return p and p.guerra and p.guerra.exercitos or {}
+end
+
 local function nome_reino(id)
     local r = id and reinos.obter(id)
     return r and r.nome or L('mapa.neutra')
@@ -234,6 +241,14 @@ function Desenho:onRenderBody(dc)
         local x, y = self:posicao_caravana(cv)
         if x then topo[y * self.w + x] = 'caravana' end
     end
+    -- exército: o escudo do dono ao lado da região onde ele está
+    for _, ex in ipairs(exercitos_atuais()) do
+        if mapa.regiao(ex.posicao) then
+            local x, y = self:celula_regiao(ex.posicao)
+            x = math.min(self.w - 1, x + 1)
+            topo[y * self.w + x] = 'escudo_' .. ex.reino
+        end
+    end
     for k, nome in pairs(topo) do
         local fundo = especiais[k]
         if fundo then
@@ -328,14 +343,14 @@ function JanelaMapa:init()
                       auto_height = false, text = self:texto_cabecalho()},
         lateral(tema.Secao{frame = {t = 5}, texto = L('mapa.regiao')}),
         lateral(widgets.Label{view_id = 'detalhe', frame = {t = 6, h = 11}, auto_height = false, text = ''}),
-        lateral(tema.Secao{frame = {t = 18}, texto = L('geral.caravanas_caminho')}),
-        lateral(widgets.Label{view_id = 'caravanas', frame = {t = 19, h = 4}, auto_height = false, text = ''}),
-        lateral(tema.Secao{frame = {t = 24}, texto = L('mapa.legenda')}),
-        lateral(widgets.Label{frame = {t = 25, h = 3}, auto_height = false, text = self:texto_legenda()}),
-        lateral(tema.Secao{frame = {t = 29}, texto = L('mapa.regioes_busca')}),
+        lateral(tema.Secao{frame = {t = 18}, texto = L('mapa.caravanas_exercitos')}),
+        lateral(widgets.Label{view_id = 'caravanas', frame = {t = 19, h = 6}, auto_height = false, text = ''}),
+        lateral(tema.Secao{frame = {t = 26}, texto = L('mapa.legenda')}),
+        lateral(widgets.Label{frame = {t = 27, h = 3}, auto_height = false, text = self:texto_legenda()}),
+        lateral(tema.Secao{frame = {t = 31}, texto = L('mapa.regioes_busca')}),
         lateral(widgets.FilteredList{
             view_id = 'lista',
-            frame = {t = 30, b = 2},
+            frame = {t = 32, b = 2},
             choices = itens,
             on_select = function(_, c) if c then self:selecionar(c.id, true) end end,
         }),
@@ -441,8 +456,15 @@ end
 function JanelaMapa:atualizar_caravanas()
     local tk = {}
     local agora = adaptador.tick_absoluto()
+    for _, ex in ipairs(exercitos_atuais()) do
+        if #tk >= 18 then break end
+        tk[#tk + 1] = {text = t(nome_reino(ex.reino)), pen = tema.cor_reino(ex.reino)}
+        tk[#tk + 1] = {text = t(' ' .. L('mapa.exercito', {n = ex.n, regiao = mapa.regiao(ex.destino).nome,
+                                                           dias = ex.dias_restantes})), pen = COLOR_LIGHTRED}
+        tk[#tk + 1] = NEWLINE
+    end
     for _, c in ipairs(caravanas_atuais()) do
-        if #tk >= 8 then break end
+        if #tk >= 30 then break end
         local dias = agora and c.chegada_tick and math.max(0, math.ceil((c.chegada_tick - agora) / 1200))
         tk[#tk + 1] = {text = t(nome_reino(c.de)), pen = tema.cor_reino(c.de)}
         tk[#tk + 1] = {text = ' > ', pen = COLOR_GREY}

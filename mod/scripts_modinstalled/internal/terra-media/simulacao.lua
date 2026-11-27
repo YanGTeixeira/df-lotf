@@ -294,6 +294,34 @@ local function remover(m, n)
     recontar(m.pop)
 end
 
+-- guerra (v0.9) ----------------------------------------------------------------
+-- baixas de batalha: morrem primeiro os soldados, depois os outros adultos. Retorna quantos morreram
+function baixas(m, n)
+    n = math.max(0, math.floor(n or 0))
+    local s = math.min(n, m.pop.soldados)
+    m.pop.soldados = m.pop.soldados - s
+    recontar(m.pop)
+    local resto = math.min(n - s, adultos(m))
+    if resto > 0 then remover(m, resto) end
+    return s + resto
+end
+
+-- soldados saem do reino para formar um exército (retorna quantos saíram)
+function tirar_soldados(m, n)
+    n = math.max(0, math.min(math.floor(n or 0), m.pop.soldados))
+    m.pop.soldados = m.pop.soldados - n
+    recontar(m.pop)
+    return n
+end
+
+-- sobreviventes voltam (sem passar do teto de população)
+function devolver_soldados(m, n)
+    n = math.max(0, math.min(math.floor(n or 0), POP_MAX - m.pop.total))
+    m.pop.soldados = m.pop.soldados + n
+    recontar(m.pop)
+    return n
+end
+
 -- acumula frações e devolve a parte inteira (para nascimentos, migrantes etc.)
 local function acumular(m, chave, v)
     local f = (m.frac[chave] or 0) + v

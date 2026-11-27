@@ -64,6 +64,7 @@ REINOS = {
         racas = {'GOBLIN', 'ORC'},
         entidade = 'TM_MORDOR',
         bioma = 'terra_maldita',
+        nao_come = true,          -- goblins do DF não comem nem bebem (NO_EAT/NO_DRINK): exército sem suprimentos
         tecnologias = {'forja_negra', 'tuneis'},
         unidades = {'uruks', 'lobos_de_guerra'},
         estruturas = {'torre_negra', 'fosso'},

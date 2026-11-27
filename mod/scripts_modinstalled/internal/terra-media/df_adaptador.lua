@@ -743,3 +743,180 @@ function apagar_mundo_gerado(pasta)
     end
     return dfhack.filesystem.rmdir(dir)
 end
+
+-------------------------------------------------------------------------------
+-- Guerra (v0.9): soldados saem do mapa com o equipamento e voltam depois; baixas reais.
+-- Saída: a unidade fica inativa, fora da lista ativa e fora do mapa (como quem está em missão). Ela continua
+-- cidadã (esquadrão, família, cargos) e o DF não a processa. Volta: lista ativa + posição no ponto de descarga.
+-- Testado no DF 53.10 (2026-11-27): o jogo segue normal com a unidade fora e ela volta andando com os itens.
+-- Sair "a pé" pela borda (flags de visitante) NÃO serve: o DF devolve o cidadão pelo outro lado do mapa.
+-------------------------------------------------------------------------------
+
+local HABILIDADES_COMBATE = {'AXE', 'SWORD', 'MACE', 'HAMMER', 'SPEAR', 'DAGGER', 'PIKE', 'WHIP', 'CROSSBOW', 'BOW',
+                             'BLOWGUN', 'WRESTLING', 'STRIKING', 'KICKING', 'MELEE_COMBAT', 'RANGED_COMBAT'}
+local PECAS_ARMADURA = {ARMOR = true, HELM = true, PANTS = true, GLOVES = true, SHOES = true, SHIELD = true}
+
+local function na_lista_ativa(u)
+    for _, a in ipairs(df.global.world.units.active) do if a == u then return true end end
+    return false
+end
+
+-- dados de combate de um cidadão (para guerra.forca_soldado)
+local function dados_combate(u)
+    local hab = 0
+    for _, nome_hab in ipairs(HABILIDADES_COMBATE) do
+        local s = df.job_skill[nome_hab]
+        if s then hab = math.max(hab, dfhack.units.getEffectiveSkill(u, s) or 0) end
+    end
+    local arma, armadura = false, 0
+    for _, inv in ipairs(u.inventory) do
+        local tipo = df.item_type[inv.item:getType()]
+        if inv.mode == df.inv_item_role_type.Weapon and tipo == 'WEAPON' then arma = true end
+        if inv.mode == df.inv_item_role_type.Worn and PECAS_ARMADURA[tipo] then
+            local def = dfhack.items.getSubtypeDef(inv.item:getType(), inv.item:getSubtype())
+            if not ARMADURA_COM_NIVEL[tipo] or (def and def.armorlevel > 0) then armadura = armadura + 1 end
+        end
+        if inv.mode == df.inv_item_role_type.Weapon and tipo == 'SHIELD' then armadura = armadura + 1 end
+    end
+    return {habilidade = hab, arma = arma, armadura = armadura, ferido = #u.body.wounds > 0}
+end
+
+-- adultos no mapa (a fortaleza não pode ficar vazia: sem ninguém no mapa o DF para o tempo)
+function adultos_no_mapa()
+    local n = 0
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if dfhack.units.isAdult(u) and not dfhack.units.isDead(u) and na_lista_ativa(u) then n = n + 1 end
+    end
+    return n
+end
+
+-- adultos da fortaleza que podem marchar: soldados de esquadrão primeiro
+function listar_soldados()
+    local lista = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if dfhack.units.isAdult(u) and not dfhack.units.isDead(u) and na_lista_ativa(u) then
+            local d = dados_combate(u)
+            d.id = u.id
+            d.nome = dfhack.units.getReadableName(u)
+            d.esquadrao = u.military.squad_id ~= -1
+            lista[#lista + 1] = d
+        end
+    end
+    table.sort(lista, function(a, b)
+        if a.esquadrao ~= b.esquadrao then return a.esquadrao end
+        return a.id < b.id
+    end)
+    return lista
+end
+
+CHAVE_PONTO_RETORNO = 'terra-media/ponto-retorno'
+
+-- onde os soldados reaparecem: depósito/cidadão no mapa ou, se não houver ninguém, onde eles saíram
+local function ponto_retorno()
+    local pos = local_descarga()
+    if pos then return pos end
+    local p = ler_dados(CHAVE_PONTO_RETORNO, nil)
+    if p and p.x then return xyz2pos(p.x, p.y, p.z) end
+    for _, u in ipairs(df.global.world.units.active) do   -- último recurso: qualquer criatura no mapa
+        if u.pos.x >= 0 and not dfhack.units.isDead(u) then return xyz2pos(u.pos.x, u.pos.y, u.pos.z) end
+    end
+end
+
+-- tira as unidades do mapa (elas levam o que carregam). Retorna os ids que saíram
+function tirar_unidades(ids)
+    local sairam = {}
+    local primeira = ids and ids[1] and df.unit.find(ids[1])
+    if primeira and primeira.pos.x >= 0 then
+        salvar_dados(CHAVE_PONTO_RETORNO, {x = primeira.pos.x, y = primeira.pos.y, z = primeira.pos.z})
+    end
+    for _, id in ipairs(ids or {}) do
+        local u = df.unit.find(id)
+        if u and not dfhack.units.isDead(u) and na_lista_ativa(u) then
+            local job = u.job.current_job
+            if job then pcall(dfhack.job.removeWorker, job, 0) end
+            u.following = nil
+            local bloco = dfhack.maps.getTileBlock(u.pos)
+            if bloco then
+                local oc = bloco.occupancy[u.pos.x % 16][u.pos.y % 16]
+                oc.unit, oc.unit_grounded = false, false
+            end
+            u.flags1.inactive = true
+            for i = #df.global.world.units.active - 1, 0, -1 do
+                if df.global.world.units.active[i] == u then df.global.world.units.active:erase(i) end
+            end
+            u.pos.x, u.pos.y, u.pos.z = -30000, -30000, -30000
+            sairam[#sairam + 1] = id
+        end
+    end
+    return sairam
+end
+
+-- devolve unidades que estavam fora do mapa; morto = true: voltam como corpo (baixa real no DF)
+function devolver_unidades(ids, morto)
+    local pos = ponto_retorno()
+    local n = 0
+    if not pos then return 0 end
+    for _, id in ipairs(ids or {}) do
+        local u = df.unit.find(id)
+        if u and u.flags1.inactive and not dfhack.units.isDead(u) then
+            u.flags1.inactive = false
+            u.flags1.move_state = true
+            u.flags1.can_swap = true
+            if not na_lista_ativa(u) then df.global.world.units.active:insert('#', u) end
+            u.pos.x, u.pos.y, u.pos.z = pos.x, pos.y, pos.z
+            u.path.dest.x = -30000
+            u.path.path.x:resize(0); u.path.path.y:resize(0); u.path.path.z:resize(0)
+            dfhack.units.teleport(u, pos)
+            if morto then u.body.blood_count = 0 end
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- baixas na defesa: morrem `n` cidadãos adultos no mapa, soldados de esquadrão primeiro. Retorna quantos
+function matar_defensores(n)
+    local soldados, outros = {}, {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if dfhack.units.isAdult(u) and not dfhack.units.isDead(u) and na_lista_ativa(u) then
+            table.insert(u.military.squad_id ~= -1 and soldados or outros, u)
+        end
+    end
+    local k = 0
+    for _, grupo in ipairs({soldados, outros}) do
+        while k < n and #grupo > 0 do
+            local u = table.remove(grupo, math.random(#grupo))
+            u.body.blood_count = 0
+            k = k + 1
+        end
+    end
+    return k
+end
+
+-- retira comida e bebida da fortaleza para a marcha (unidades = tamanho da pilha, como no censo).
+-- Bebida sai do barril (o barril fica). Retorna {alimentos, bebida} retirados de fato
+local CAT_SUPRIMENTO = {FOOD = 'alimentos', MEAT = 'alimentos', FISH = 'alimentos', CHEESE = 'alimentos',
+                        EGG = 'alimentos', PLANT = 'alimentos', PLANT_GROWTH = 'alimentos', DRINK = 'bebida'}
+function retirar_suprimentos(quer)
+    local falta = {alimentos = math.ceil(quer.alimentos or 0), bebida = math.ceil(quer.bebida or 0)}
+    local tirou = {alimentos = 0, bebida = 0}
+    local remover = {}
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        local cat = CAT_SUPRIMENTO[df.item_type[it:getType()]]
+        -- bebida e parte da comida ficam em barris (o DF marca o conteúdo como in_inventory): vale o que está em
+        -- recipiente; o que alguém carrega nas mãos fica
+        if cat and falta[cat] > 0 and item_disponivel(it)
+                and not (it.flags.in_inventory and dfhack.items.getHolderUnit(it)) then
+            local q = it:getStackSize()
+            if q <= falta[cat] then
+                remover[#remover + 1] = it
+                falta[cat], tirou[cat] = falta[cat] - q, tirou[cat] + q
+            else
+                it.stack_size = q - falta[cat]
+                tirou[cat], falta[cat] = tirou[cat] + falta[cat], 0
+            end
+        end
+    end
+    for _, it in ipairs(remover) do dfhack.items.remove(it) end
+    return tirou
+end

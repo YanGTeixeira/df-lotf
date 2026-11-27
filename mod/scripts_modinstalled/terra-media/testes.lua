@@ -1147,8 +1147,423 @@ teste('partida offline completa (acelerada)', function()
     igual(#S2.est.resultado.ranking, 4)
 end)
 
+-- guerra (v0.9) ------------------------------------------------------------------
+local guerra = reqscript('internal/terra-media/guerra')
+
+-- defesa fixa (para testar o exército sem depender de censo)
+local function defesa_fixa(n, forca, mult)
+    return function() return {n = n, soldados = n, civis = 0, forca_media = forca, mult = mult or 1} end
+end
+local function tropas(n, forca)
+    local t = {}
+    for i = 1, n do t[i] = {uid = 1000 + i, forca = forca or 15} end
+    return t
+end
+-- roda o exército até acabar; devolve todos os acontecimentos
+local function rodar(Gu, ex, ctx, max)
+    local todos = {}
+    for d = 1, max or 400 do
+        ctx.dia = (ctx.dia or 0) + 1
+        for _, a in ipairs(guerra.passo_dia(Gu, ex, ctx)) do todos[#todos + 1] = a end
+        if ex.fase == 'fim' then break end
+    end
+    return todos
+end
+local function achar(lista, tipo)
+    for _, a in ipairs(lista) do if a.tipo == tipo then return a end end
+end
+
+teste('guerra: força do soldado e defesa da região', function()
+    igual(guerra.forca_soldado({}), 10, 'sem treino e sem equipamento')
+    igual(guerra.forca_soldado({habilidade = 10, arma = true, armadura = 4}), 31.2)
+    igual(guerra.forca_soldado({habilidade = 10, arma = true, armadura = 4, ferido = true}), 15.6)
+    local resumo = {populacao = {total = 20, soldados = 8, criancas = 2}, recursos = {armas = 8, armaduras = 0}}
+    local cap = guerra.defesa_da_regiao('erebor', resumo, 'erebor')
+    igual(cap.soldados, 8); igual(cap.civis, 10, 'civis adultos defendem a capital'); assert(cap.capital)
+    assert(math.abs(cap.mult - 1.4 * 1.5) < 1e-9, 'montanha + fortificação')
+    local vale = guerra.defesa_da_regiao('erebor', resumo, 'valle')
+    igual(vale.soldados, 2, 'só parte da guarnição defende outra região'); igual(vale.civis, 0)
+end)
+
+teste('guerra: formar valida e a passagem decide a rota (GUE-14)', function()
+    local Gu, D = guerra.nova(), diplo.nova()
+    local T = {minas_tirith = 'gondor', rohan = 'lothlorien', isengard = 'erebor', erebor = 'erebor'}
+    local ctx = {diplo = D, territorios = T, dia = 0}
+    local dados = {alvo = 'erebor', destino = 'isengard', objetivo = 'saquear', tropas = tropas(5)}
+    local ex, err = guerra.formar(Gu, ctx, 'gondor', dados)
+    igual(ex, nil); igual(err.k, 'erro.guerra.sem_guerra', 'só contra quem está em guerra')
+    diplo.declarar_guerra(D, 'gondor', 'erebor')
+    igual(select(2, guerra.formar(Gu, ctx, 'gondor', {alvo = 'erebor', destino = 'rohan', objetivo = 'saquear',
+        tropas = tropas(5)})).k, 'erro.guerra.destino_invalido', 'destino tem de ser do alvo')
+    igual(select(2, guerra.formar(Gu, ctx, 'gondor', {alvo = 'erebor', destino = 'isengard', objetivo = 'x',
+        tropas = tropas(5)})).k, 'erro.guerra.objetivo_invalido')
+    igual(select(2, guerra.formar(Gu, ctx, 'gondor', {alvo = 'erebor', destino = 'isengard', objetivo = 'saquear',
+        tropas = {}})).k, 'erro.guerra.sem_tropas')
+    ex = guerra.formar(Gu, ctx, 'gondor', dados)
+    assert(ex, 'exército formado')
+    for _, r in ipairs(ex.rota) do assert(r ~= 'rohan', 'sem passagem não atravessa Lórien') end
+    local sem = ex.dias_ida
+    D.relacoes = D.relacoes   -- passagem com Lórien
+    local r = diplo.relacao(D, 'gondor', 'lothlorien'); r.passagem = true
+    D.relacoes['gondor|lothlorien'] = r
+    local ex2 = guerra.formar(Gu, ctx, 'gondor', dados)
+    local passou = false
+    for _, x in ipairs(ex2.rota) do if x == 'rohan' then passou = true end end
+    assert(passou, 'com passagem a rota corta por Rohan'); assert(ex2.dias_ida < sem, 'e fica mais curta')
+    -- inverno deixa a marcha mais lenta
+    local inverno = guerra.formar(Gu, {diplo = D, territorios = T, dia = 3 * guerra.DIAS_POR_ESTACAO}, 'gondor', dados)
+    assert(inverno.dias_ida > ex2.dias_ida, 'inverno é mais lento')
+end)
+
+teste('guerra: marcha, batalha, conquista, saque e volta', function()
+    local Gu, D = guerra.nova(), diplo.nova()
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    local T = {minas_tirith = 'gondor', osgiliath = 'gondor', ithilien = 'gondor', minas_morgul = 'mordor',
+               gorgoroth = 'mordor'}
+    local ctx = {diplo = D, territorios = T, dia = 0, defesa = defesa_fixa(2, 10)}
+    local ex = guerra.formar(Gu, ctx, 'gondor', {alvo = 'mordor', destino = 'minas_morgul', objetivo = 'conquistar',
+        tropas = tropas(30, 20), suprimentos = {alimentos = 500, bebida = 500}})
+    local todos = rodar(Gu, ex, ctx)
+    local b = achar(todos, 'batalha')
+    assert(b and b.res.vitoria, 'vence a guarnição fraca')
+    assert(achar(todos, 'saquear'), 'conquista também saqueia')
+    local c = achar(todos, 'conquista')
+    assert(c, 'conquistou'); igual(T.minas_morgul, 'gondor', 'a região mudou de dono')
+    igual(c.capital, false); igual(Gu.derrotados.mordor, nil, 'Mordor ainda tem a capital')
+    assert(achar(todos, 'voltou'), 'o exército voltou')
+    igual(ex.fase, 'fim')
+    igual(#ex.tropas + #ex.mortos, 30, 'ninguém some da conta')
+    assert(ex.suprimentos.alimentos < 500, 'comeu na marcha (ECO-10)')
+    local rel = guerra.relatorio(ex)
+    igual(rel.partiu, 30); igual(rel.voltaram, #ex.tropas); assert(rel.batalha.vitoria)
+    -- a mesma semente dá o mesmo resultado
+    local Gu2, T2 = guerra.nova(), {minas_tirith = 'gondor', osgiliath = 'gondor', ithilien = 'gondor',
+                                    minas_morgul = 'mordor', gorgoroth = 'mordor'}
+    local ctx2 = {diplo = D, territorios = T2, dia = 0, defesa = defesa_fixa(2, 10)}
+    local exb = guerra.formar(Gu2, ctx2, 'gondor', {alvo = 'mordor', destino = 'minas_morgul', objetivo = 'conquistar',
+        tropas = tropas(30, 20), suprimentos = {alimentos = 500, bebida = 500}})
+    rodar(Gu2, exb, ctx2)
+    igual(#exb.tropas, #ex.tropas, 'determinístico')
+end)
+
+teste('guerra: derrota recua e não conquista', function()
+    local Gu, D = guerra.nova(), diplo.nova()
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    local T = {minas_tirith = 'gondor', minas_morgul = 'mordor', gorgoroth = 'mordor'}
+    local ctx = {diplo = D, territorios = T, dia = 0, defesa = defesa_fixa(40, 20, 1.4)}
+    local ex = guerra.formar(Gu, ctx, 'gondor', {alvo = 'mordor', destino = 'minas_morgul', objetivo = 'conquistar',
+        recuo = 0.25, tropas = tropas(10, 10), suprimentos = {alimentos = 500, bebida = 500}})
+    local todos = rodar(Gu, ex, ctx)
+    local b = achar(todos, 'batalha')
+    assert(b and not b.res.vitoria, 'perde para a guarnição forte')
+    assert(b.res.perdas_a >= 3, 'recua depois de perder 25%')
+    igual(achar(todos, 'conquista'), nil); igual(T.minas_morgul, 'mordor')
+    assert(#ex.tropas > 0, 'sobreviventes voltam')
+end)
+
+teste('guerra: capital tomada elimina o reino e conquista total (VIT-02)', function()
+    local Gu, D = guerra.nova(), diplo.nova()
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    local T = {minas_tirith = 'gondor', gorgoroth = 'mordor', morannon = 'mordor', minas_morgul = 'mordor'}
+    local ctx = {diplo = D, territorios = T, dia = 0, defesa = defesa_fixa(0, 0)}
+    local ex = guerra.formar(Gu, ctx, 'gondor', {alvo = 'mordor', destino = 'gorgoroth', objetivo = 'conquistar',
+        tropas = tropas(10), suprimentos = {alimentos = 500, bebida = 500}})
+    local todos = rodar(Gu, ex, ctx)
+    assert(achar(todos, 'batalha').res.sem_defesa, 'capital sem defensores')
+    local el = achar(todos, 'eliminado')
+    assert(el, 'Mordor eliminado'); igual(el.reino, 'mordor')
+    igual(T.morannon, 'gondor', 'o conquistador fica com as regiões do derrotado')
+    igual(guerra.vencedor_por_conquista(Gu, {'gondor', 'mordor'}), 'gondor')
+    igual(guerra.vencedor_por_conquista(Gu, {'gondor', 'mordor', 'erebor'}), nil)
+    igual(select(2, guerra.formar(Gu, ctx, 'mordor', {alvo = 'gondor', destino = 'minas_tirith',
+        objetivo = 'saquear', tropas = tropas(3)})).k, 'erro.guerra.derrotado')
+    assert(diplo.reputacao(D, 'gondor') < diplo.REPUTACAO_INICIAL, 'tomar capital custa reputação')
+end)
+
+teste('guerra: sem comida o exército passa fome e deserta; Mordor não come', function()
+    local Gu, D = guerra.nova(), diplo.nova()
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    local T = {minas_tirith = 'gondor', gorgoroth = 'mordor'}
+    local ctx = {diplo = D, territorios = T, dia = 0, defesa = defesa_fixa(50, 30, 2)}
+    local ex = guerra.formar(Gu, ctx, 'gondor', {alvo = 'mordor', destino = 'gorgoroth', objetivo = 'saquear',
+        tropas = tropas(40), suprimentos = {alimentos = 0, bebida = 0}})
+    local a = guerra.passo_dia(Gu, ex, ctx)
+    assert(achar(a, 'evento') and a[1].msg.k == 'guerra.evento.fome', 'avisa a fome')
+    for _ = 1, 10 do guerra.passo_dia(Gu, ex, ctx) end
+    local fome = 0
+    for _, m in ipairs(ex.mortos) do if m.motivo == 'fome' then fome = fome + 1 end end
+    assert(fome > 0, 'desertores por fome')
+    local exm = guerra.formar(Gu, ctx, 'mordor', {alvo = 'gondor', destino = 'minas_tirith', objetivo = 'saquear',
+        tropas = tropas(5)})
+    guerra.passo_dia(Gu, exm, ctx)
+    igual(exm.fome, 0, 'orcs marcham sem suprimentos')
+    local n = guerra.suprimentos_necessarios('gondor', 10, 'gorgoroth', D, T, 0)
+    assert(n.alimentos > 0 and n.dias > n.ida, 'ida e volta')
+end)
+
+teste('guerra: escolher saque pela capacidade', function()
+    local linhas = guerra.escolher_saque({
+        {chave = 'A', quantidade = 10, valor = 1000},    -- 100 cada
+        {chave = 'B', quantidade = 100, valor = 300},    -- 3 cada
+        {chave = 'C', quantidade = 2, valor = 0},
+    }, 650)
+    igual(#linhas, 2); igual(linhas[1].chave, 'A'); igual(linhas[1].quantidade, 6)
+    igual(linhas[2].chave, 'B'); igual(linhas[2].quantidade, 16)
+end)
+
+teste('sala: exército humano contra a IA, com baixas e volta (GUE-01..11)', function()
+    local S = sala_offline({reinos = {'gondor', 'mordor'}})
+    sala.processar(S, 1, msg('iniciar'), 0)
+    local dia = P.TICKS_POR_DIA
+    local tick = 100 * dia
+    sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    sala.processar(S, 1, msg('censo', {populacao = {total = 20, soldados = 6}, recursos = {}, indices = {}}), 0)
+    local m = S.est.modelos.mordor
+    m.pop.soldados = 1
+    -- sem guerra: recusado, e as unidades voltam pelo evento de retorno
+    local r = sala.processar(S, 1, msg('formar_exercito', {alvo = 'mordor', destino = 'morannon', objetivo = 'saquear',
+        tropas = {{uid = 7, forca = 20}}, suprimentos = {alimentos = 10, bebida = 10}}), 0)
+    assert(tem(r, 'erro'), 'sem guerra declarada')
+    local ret
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'retorno' and ev.recusado then ret = ev end end
+    assert(ret and ret.vivos[1] == 7 and ret.sobras.alimentos == 10, 'unidades e suprimentos voltam')
+    S.diplo.eventos[ret.id] = nil
+    sala.processar(S, 1, msg('declarar_guerra', {reino = 'mordor'}), 0)
+    local t = {}
+    for i = 1, 12 do t[i] = {uid = 100 + i, forca = 25, nome = 'S' .. i} end
+    r = sala.processar(S, 1, msg('formar_exercito', {alvo = 'mordor', destino = 'morannon', objetivo = 'conquistar',
+        tropas = t, suprimentos = {alimentos = 400, bebida = 400}, ref = 'x1'}), 0)
+    local f = tem(r, 'exercito_formado')
+    assert(f and f.dados.ref == 'x1', 'confirmação para o cliente')
+    igual(#sala.snapshot(S).partida.guerra.exercitos, 1, 'exército aparece no snapshot (mapa)')
+    local retorno, conquistou
+    for _ = 1, 120 do
+        tick = tick + dia
+        r = sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+        for _, x in ipairs(r) do
+            if x.tipo == 'eventos' then
+                for _, ev in ipairs(x.dados.lista) do
+                    if ev.tipo == 'retorno' then retorno = ev end
+                    sala.processar(S, 1, msg('evento_ok', {id = ev.id}), 0)
+                end
+            end
+            if x.tipo == 'aviso' and x.dados.msg.k == 'guerra.noticia.conquista' then conquistou = true end
+        end
+        if retorno then break end
+    end
+    assert(conquistou, 'Morannon conquistado'); igual(S.territorios.morannon, 'gondor')
+    assert(retorno, 'o exército voltou à fortaleza')
+    igual(#retorno.vivos + #retorno.mortos, 12, 'cada soldado volta vivo ou morto')
+    local rel = sala.processar(S, 1, msg('pedir_relatorios', {}), 0)
+    igual(#tem(rel, 'relatorios').dados.lista, 1, 'relatório da campanha')
+end)
+
+teste('sala: IA em guerra ataca quando vale a pena', function()
+    local S = sala_offline({reinos = {'gondor', 'erebor'}, agressividade = 'agressiva'})
+    sala.processar(S, 1, msg('iniciar'), 0)
+    local dia = P.TICKS_POR_DIA
+    local tick = 100 * dia
+    sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    sala.processar(S, 1, msg('censo', {populacao = {total = 7, soldados = 0, trabalhadores = 7}, recursos = {}, indices = {}}), 0)
+    local m = S.est.modelos.erebor
+    m.pop.soldados, m.rec.alimentos, m.rec.bebida, m.rec.armas = 30, 3000, 3000, 30
+    sala.processar(S, 1, msg('declarar_guerra', {reino = 'erebor'}), 0)
+    local formou
+    for _ = 1, 60 do
+        tick = tick + dia
+        sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+        for _, ex in pairs(S.est.guerra.exercitos) do if ex.reino == 'erebor' then formou = ex end end
+        if formou then break end
+    end
+    assert(formou, 'Erebor mandou um exército')
+    igual(formou.alvo, 'gondor')
+    assert(m.pop.soldados < 30, 'os soldados saíram do modelo')
+    assert(formou.equip and formou.equip.armas > 0, 'levaram as armas')
+end)
+
+teste('sala: conquista total encerra a partida (VIT-02) e o save guarda a guerra', function()
+    local S = sala_offline({reinos = {'gondor', 'mordor'}})
+    sala.processar(S, 1, msg('iniciar'), 0)
+    local dia = P.TICKS_POR_DIA
+    local tick = 100 * dia
+    sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    local m = S.est.modelos.mordor
+    m.pop.soldados, m.pop.trabalhadores, m.pop.mineiros, m.pop.metalurgicos, m.pop.artesaos = 0, 0, 0, 0, 0
+    m.pop.total = 0
+    sala.processar(S, 1, msg('declarar_guerra', {reino = 'mordor'}), 0)
+    local t = {}
+    for i = 1, 8 do t[i] = {uid = i, forca = 20} end
+    sala.processar(S, 1, msg('formar_exercito', {alvo = 'mordor', destino = 'gorgoroth', objetivo = 'conquistar',
+        tropas = t, suprimentos = {alimentos = 400, bebida = 400}}), 0)
+    -- save no meio da marcha
+    local json = require('json')
+    local S2 = sala.restaurar(json.decode(json.encode(sala.para_salvar(S))),
+        {mundo_id = 'M1', versao_mod = 'v', reinos_validos = REINOS_IDS, gerar_token = function() return 'x' end})
+    local n = 0
+    for _ in pairs(S2.est.guerra.exercitos) do n = n + 1 end
+    igual(n, 1, 'exército sobrevive ao save')
+    local fim
+    for _ = 1, 120 do
+        tick = tick + dia
+        for _, x in ipairs(sala.processar(S, 1, msg('relogio', {tick = tick}), 0)) do
+            if x.tipo == 'aviso' and x.dados.msg.k == 'aviso.fim_conquista' then fim = x end
+        end
+        if S.fase == 'fim' then break end
+    end
+    igual(S.fase, 'fim'); assert(fim, 'todos são avisados')
+    igual(S.est.resultado.motivo, 'conquista'); igual(S.est.resultado.vencedores[1], 'gondor')
+end)
+
 -- localização ------------------------------------------------------------------
 local idioma = reqscript('internal/terra-media/idioma')
+teste('diplomacia: ultimato, tributo, vassalagem, cessão e chamado (DIP-05..07)', function()
+    local T = mapa.territorios_iniciais()
+    local linhas = {{chave = simulacao.CATALOGO.ferro.chave, quantidade = 5}}
+    -- ultimato recusado: guerra sem custo para quem exigiu
+    local D = diplo.nova()
+    local rep0 = diplo.reputacao(D, 'mordor')
+    local p = assert(diplo.propor(D, 'mordor', 'gondor', 'ultimato', {exige = 'regiao', regiao = 'ithilien'}, 0, T))
+    igual(p.regiao, 'ithilien')
+    local res = assert(diplo.responder(D, p.id, 'gondor', false, nil, T))
+    assert(diplo.em_guerra(D, 'mordor', 'gondor'), 'recusou: guerra')
+    igual(diplo.reputacao(D, 'mordor'), rep0, 'guerra anunciada não custa reputação')
+    igual(res.guerra.a, 'mordor')
+    -- ultimato aceito: a região muda de dono (pela partida)
+    D = diplo.nova()
+    p = assert(diplo.propor(D, 'mordor', 'gondor', 'ultimato', {exige = 'regiao', regiao = 'ithilien'}, 0, T))
+    res = assert(diplo.responder(D, p.id, 'gondor', true, nil, T))
+    igual(res.cessao.regiao, 'ithilien'); igual(res.cessao.de, 'gondor'); igual(res.cessao.para, 'mordor')
+    assert(not diplo.em_guerra(D, 'mordor', 'gondor'))
+    -- validações
+    igual(select(2, diplo.propor(D, 'mordor', 'gondor', 'ultimato', {exige = 'regiao', regiao = 'minas_tirith'}, 0, T)).k,
+          'erro.cessao_capital')
+    igual(select(2, diplo.propor(D, 'mordor', 'gondor', 'ultimato', {exige = 'regiao', regiao = 'gorgoroth'}, 0, T)).k,
+          'erro.regiao_nao_e_do_reino')
+    igual(select(2, diplo.propor(D, 'mordor', 'gondor', 'ultimato', {exige = 'tributo', linhas = linhas, meses = 5}, 0, T)).k,
+          'erro.acordo_meses')
+    -- tributo em guerra: aceito vira paz + acordo de mão única
+    D = diplo.nova()
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    igual(select(2, diplo.propor(D, 'gondor', 'mordor', 'alianca', {}, 0, T)).k, 'erro.faca_paz')
+    p = assert(diplo.propor(D, 'gondor', 'mordor', 'tributo', {paga = 'gondor', linhas = linhas, meses = 3}, 0, T))
+    res = assert(diplo.responder(D, p.id, 'mordor', true, nil, T))
+    assert(not diplo.em_guerra(D, 'gondor', 'mordor'), 'tributo traz a paz')
+    igual(res.acordo.de, 'gondor'); igual(res.acordo.restantes, 3); igual(#res.acordo.recebe, 0)
+    igual(diplo.parte_de(res.acordo, 'mordor'), res.acordo.recebe, 'quem recebe não manda nada')
+    -- vassalagem: sem prazo; parar de pagar acaba com ela e custa reputação
+    D = diplo.nova()
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    p = assert(diplo.propor(D, 'mordor', 'gondor', 'vassalagem', {vassalo = 'gondor', linhas = linhas}, 0, T))
+    res = assert(diplo.responder(D, p.id, 'gondor', true, nil, T))
+    igual(diplo.suserano_de(D, 'gondor'), 'mordor')
+    assert(diplo.tem_passagem(D, 'gondor', 'mordor'), 'vassalagem abre passagem')
+    igual(diplo.mes_cumprido(D, res.acordo.id), nil); assert(D.acordos[res.acordo.id], 'vassalagem não termina sozinha')
+    local Gu = guerra.nova()
+    igual(guerra.vencedor_por_conquista(Gu, {'gondor', 'mordor'}, function(r) return diplo.suserano_de(D, r) end),
+          'mordor', 'vassalo conta como submetido')
+    local repg = diplo.reputacao(D, 'gondor')
+    diplo.quebrar_acordo(D, res.acordo.id, 'gondor')
+    igual(diplo.suserano_de(D, 'gondor'), nil)
+    igual(diplo.reputacao(D, 'gondor'), repg + diplo.REP.vassalo_rebelde)
+    -- cessão oferecida em guerra
+    D = diplo.nova()
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    p = assert(diplo.propor(D, 'gondor', 'mordor', 'cessao', {cedente = 'gondor', regiao = 'osgiliath'}, 0, T))
+    res = assert(diplo.responder(D, p.id, 'mordor', true, nil, T))
+    igual(res.cessao.para, 'mordor'); assert(not diplo.em_guerra(D, 'gondor', 'mordor'))
+    -- chamado de aliado: recusar custa reputação; aceitar entra na guerra sem custo
+    D = diplo.nova()
+    p = assert(diplo.propor(D, 'gondor', 'erebor', 'alianca', {}, 0, T))
+    assert(diplo.responder(D, p.id, 'erebor', true, nil, T))
+    igual(select(2, diplo.propor(D, 'gondor', 'erebor', 'chamado', {inimigo = 'mordor'}, 0, T)).k, 'erro.chamado_sem_guerra')
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    igual(select(2, diplo.propor(D, 'gondor', 'lothlorien', 'chamado', {inimigo = 'mordor'}, 0, T)).k,
+          'erro.chamado_sem_alianca')
+    local repe = diplo.reputacao(D, 'erebor')
+    p = assert(diplo.propor(D, 'gondor', 'erebor', 'chamado', {inimigo = 'mordor'}, 0, T))
+    assert(diplo.responder(D, p.id, 'erebor', false, nil, T))
+    igual(diplo.reputacao(D, 'erebor'), repe + diplo.REP.recusar_chamado)
+    p = assert(diplo.propor(D, 'gondor', 'erebor', 'chamado', {inimigo = 'mordor'}, 0, T))
+    res = assert(diplo.responder(D, p.id, 'erebor', true, nil, T))
+    assert(diplo.em_guerra(D, 'erebor', 'mordor'), 'aliado entrou na guerra')
+    igual(diplo.reputacao(D, 'erebor'), repe + diplo.REP.recusar_chamado, 'atender não custa')
+end)
+
+teste('IA: tratados de guerra pela razão de forças e chamado de aliados', function()
+    local prm = {dif = regras.DIFICULDADE.normal, agr = regras.AGRESSIVIDADE.normal}
+    local D = diplo.nova()
+    local function visao(eu_poder, de_poder, inimigo) return {diplo = D, poder = {eu = eu_poder, de = de_poder, inimigo = inimigo}} end
+    local ult = {tipo = 'ultimato', de = 'mordor', para = 'gondor', exige = 'regiao', regiao = 'ithilien'}
+    igual(ia.avaliar_proposta(visao(100, 120), ult, prm), false, 'forças parecidas: recusa o ultimato')
+    igual(ia.avaliar_proposta(visao(100, 1000), ult, prm), true, 'muito mais fraco: cede')
+    local ces = {tipo = 'cessao', de = 'gondor', para = 'mordor', cedente = 'gondor', regiao = 'ithilien'}
+    igual(ia.avaliar_proposta(visao(1, 1), ces, prm), true, 'receber região: aceita')
+    local vas = {tipo = 'vassalagem', de = 'gondor', para = 'mordor', vassalo = 'mordor', linhas = {}}
+    igual(ia.avaliar_proposta(visao(1, 1000), vas, prm), false, 'em paz não vira vassalo')
+    -- chamado: reputação do aliado e forças somadas contra o inimigo
+    local ch = {tipo = 'chamado', de = 'gondor', para = 'erebor', inimigo = 'mordor'}
+    igual(ia.avaliar_proposta(visao(100, 100, 150), ch, prm), true)
+    igual(ia.avaliar_proposta(visao(10, 10, 500), ch, prm), false, 'inimigo forte demais')
+    -- iniciativa: em guerra, chama o aliado que ainda não luta
+    local p = assert(diplo.propor(D, 'gondor', 'erebor', 'alianca', {}, 0, {}))
+    assert(diplo.responder(D, p.id, 'erebor', true, nil, {}))
+    diplo.declarar_guerra(D, 'gondor', 'mordor')
+    local v = {eu = 'gondor', dia = 10, diplo = diplo.publico(D), reinos = {}, derrotados = {}}
+    local a = ia.chamar_aliados(v, {}, {'erebor', 'lothlorien', 'mordor'})
+    igual(a and a.dados.tipo, 'chamado'); igual(a.dados.para, 'erebor'); igual(a.dados.inimigo, 'mordor')
+end)
+
+teste('sala: ultimato, prazo, cessão e tributo na partida (DIP-05/06)', function()
+    local S = sala_offline({reinos = {'gondor', 'mordor', 'erebor'}})
+    sala.processar(S, 1, msg('iniciar'), 0)
+    local dia = P.TICKS_POR_DIA
+    local tick = 30 * dia
+    sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    for _, mem in pairs(S.est.memorias) do mem.proxima = 1e9 end      -- sem iniciativa da IA
+    -- Gondor (humano) com tropas no censo; Mordor (IA) fraquíssimo cede o que o humano exigir
+    S.est.censos.gondor = {populacao = {total = 60, soldados = 30, criancas = 5}, recursos = {}, indices = {}, riqueza = 0}
+    local mo = S.est.modelos.mordor
+    mo.pop.soldados, mo.pop.trabalhadores, mo.pop.mineiros, mo.pop.metalurgicos, mo.pop.artesaos = 0, 0, 0, 0, 0
+    mo.pop.total = 0
+    local r = sala.processar(S, 1, msg('propor', {para = 'mordor', tipo = 'ultimato', exige = 'regiao', regiao = 'morannon'}), 0)
+    igual(tem(r, 'erro'), nil)
+    igual(S.territorios.morannon, 'gondor', 'a IA fraca cedeu a região')
+    assert(not diplo.em_guerra(S.diplo, 'gondor', 'mordor'))
+    -- Erebor (IA) forte recusa: guerra
+    r = sala.processar(S, 1, msg('propor', {para = 'erebor', tipo = 'ultimato', exige = 'tributo',
+        linhas = {{chave = simulacao.CATALOGO.ferro.chave, quantidade = 5}}, meses = 3}), 0)
+    assert(diplo.em_guerra(S.diplo, 'gondor', 'erebor'), 'Erebor recusou o ultimato')
+    -- ultimato da IA ao humano: sem resposta no prazo vira guerra
+    sala.acao_ia(S, 'mordor', 'propor', {para = 'gondor', tipo = 'ultimato', exige = 'regiao', regiao = 'osgiliath'}, 0, {})
+    local pendente
+    for _, p in pairs(S.diplo.propostas) do if p.tipo == 'ultimato' and p.para == 'gondor' then pendente = p end end
+    assert(pendente and pendente.dia, 'ultimato registrado com o dia')
+    for _ = 1, diplo.PRAZO_ULTIMATO + 1 do
+        tick = tick + dia
+        sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    end
+    igual(S.diplo.propostas[pendente.id], nil, 'o prazo venceu')
+    assert(diplo.em_guerra(S.diplo, 'gondor', 'mordor'), 'sem resposta: guerra')
+    -- tributo de Mordor (IA, perdendo) ao humano: só Mordor manda parcela; o acordo não quebra
+    mo.rec.ferro = 100
+    r = sala.processar(S, 1, msg('propor', {para = 'mordor', tipo = 'tributo', paga = 'mordor',
+        linhas = {{chave = simulacao.CATALOGO.ferro.chave, quantidade = 5}}, meses = 3}), 0)
+    igual(tem(r, 'erro'), nil)
+    assert(not diplo.em_guerra(S.diplo, 'gondor', 'mordor'), 'tributo aceito: paz')
+    local id = next(S.diplo.acordos)
+    assert(id, 'acordo de tributo criado')
+    local parcela_humano = false
+    for _ = 1, 30 do
+        tick = tick + dia
+        local rr = sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+        local evs = tem(rr, 'eventos')
+        for _, ev in ipairs(evs and evs.dados.lista or {}) do if ev.tipo == 'parcela' then parcela_humano = true end end
+    end
+    assert(not parcela_humano, 'quem recebe tributo não manda parcela')
+    assert(S.diplo.acordos[id], 'o tributo continua')
+    assert(mo.rec.ferro < 100, 'Mordor pagou a parcela')
+end)
+
 teste('catálogos: mesmas chaves e parâmetros', function()
     local pt, en = idioma.catalogo('pt'), idioma.catalogo('en')
     local n = 0
@@ -1445,7 +1860,8 @@ end)
 teste('telas abrem em todos os idiomas', function()
     local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}
     if dfhack.isMapLoaded() then
-        for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia'}) do
+        for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia', 'terra-media/exercito',
+                            {'terra-media/tratados', 'mordor'}}) do
             telas[#telas + 1] = s
         end
     end
@@ -1464,7 +1880,9 @@ teste('telas abrem em todos os idiomas', function()
         for _, id in ipairs(idioma.IDIOMAS) do
             idioma.definir(id, true)
             for _, s in ipairs(telas) do
-                local ok, e = pcall(dfhack.run_script, s)
+                local arg
+                if type(s) == 'table' then s, arg = s[1], s[2] end
+                local ok, e = pcall(dfhack.run_script, s, arg)
                 fechar_telas_do_mod()
                 -- qerror com texto do catálogo (ex.: "fora de uma partida") é aceitável; erro de Lua não
                 assert(ok or not tostring(e):find('attempt to', 1, true), ('%s [%s]: %s'):format(s, id, tostring(e)))
