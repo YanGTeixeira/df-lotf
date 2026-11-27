@@ -25,6 +25,9 @@ ficam riscadas com a referência da nova.
 | D-17 | 2026-11-27 | Localização por chaves; PT padrão; mensagens de rede e notícias como chave + parâmetros | LOC-05 |
 | D-18 | 2026-11-27 | Ordem do roadmap: fundação → pesquisa → offline/IA → online → início direto → guerra → raças → tecnologias → batalha no DF → conteúdo → interface DF → arte | dependências técnicas |
 | D-19 | 2026-11-27 | Batalha contra reino da IA/ausente é **estratégica com consequências reais**; batalha dentro do DF só entre humanos presentes | L-03, L-05 |
+| D-20 | 2026-11-27 | **Online sem servidor pago**: a sala roda no PC do host (como hoje). Para quem está atrás de NAT, em ordem: abrir a porta automaticamente (UPnP) se der; senão um **serviço gratuito de túnel TCP** rodando no PC do host; por último, porta aberta à mão. O código de convite leva o endereço público. Para não depender só do host: **migração de host** (outro jogador assume a sala a partir do último estado) | autor (D-P1) |
+| D-21 | 2026-11-27 | Arte **procedural**, gerada por ferramenta do repositório, seguindo o estilo da arte atual (pergaminho, bronze e ouro, brasões) | autor (D-P2) |
+| D-22 | 2026-11-27 | A 1.0 tem **4 reinos** (Erebor, Gondor, Lothlórien, Mordor), cada um com sua raça; cada jogador num reino diferente. Novos reinos ficam para depois da 1.0 | autor (D-P3) |
 
 ## Substituídas
 | ID | Decisão antiga | Substituída por |
@@ -35,8 +38,4 @@ ficam riscadas com a referência da nova.
 | D-A4 | Idioma: "Português (código, docs e conteúdo)" | código e docs em PT; **conteúdo em PT e EN** (D-17) |
 
 ## Pendentes (precisam do autor)
-| ID | Pergunta | Bloqueia |
-|---|---|---|
-| D-P1 | Onde hospedar o relay do online (VM gratuita de nuvem, VPS barato, PC de alguém)? Quem paga/mantém? | v0.8 |
-| D-P2 | Quem faz a arte das criaturas (artista, pacote livre, procedural)? | v0.16 |
-| D-P3 | Lista de reinos da 1.0 além dos quatro atuais (Rohan? Valfenda? Isengard?) | v0.11 |
+Nenhuma. D-P1 → D-20, D-P2 → D-21, D-P3 → D-22 (respondidas em 2026-11-27).

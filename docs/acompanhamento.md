@@ -47,4 +47,4 @@
 - Após baixar o mundo é preciso reiniciar o DF (L-01/P-01).
 
 ## Decisões pendentes do autor
-D-P1 (hospedagem do relay), D-P2 (arte), D-P3 (reinos da 1.0) — ver `decisoes.md`.
+Nenhuma. Respondidas em 2026-11-27: online no PC do host ou serviço gratuito (D-20), arte procedural (D-21), 4 reinos na 1.0 (D-22).

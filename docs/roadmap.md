@@ -39,7 +39,7 @@ v0.4.1 tema e UX — detalhes em `historico.md`.
 ## v0.6 — Pesquisa técnica II
 **Objetivo:** responder às perguntas que decidem o desenho das próximas versões, com protótipos descartáveis.
 **Escopo:** P-01 (embarque automático), P-02 (criador de unidades / saída de soldados), P-03 (raças jogáveis
-por RAW), P-04 (receitas em tempo de jogo), P-05 (sala rodando fora do DF).
+por RAW), P-04 (receitas em tempo de jogo), P-05 (online sem servidor pago: UPnP, túnel gratuito, migração de host).
 **Critérios:** cada pergunta com resposta "sim / não / sim com ressalvas" em `pesquisa.md`, protótipo em
 `prototipos/fase2/`, e as limitações L-xx e o roadmap atualizados conforme o resultado.
 
@@ -55,7 +55,7 @@ tempo → ranking); simulação de 10 anos só com IAs sem valores inválidos; r
 
 ## v0.8 — Multiplayer online real
 **Objetivo:** jogar pela internet sem abrir portas, com código de convite.
-**Escopo:** MP-04..07, MP-09, ECO-06. **Depende de:** P-05 e decisão D-P1 (onde hospedar o relay).
+**Escopo:** MP-04..07, MP-09, ECO-06. **Depende de:** P-05. Sala no PC do host, sem servidor pago (D-20).
 **Critérios:** 2 PCs em redes diferentes jogam uma partida com código; host cai e a sala continua; ações
 duplicadas/inválidas são rejeitadas no servidor (testes).
 
@@ -92,7 +92,7 @@ todas as condições de vitória e a tela de encerramento completa.
 **Escopo:** INT-02, INT-06..08.
 
 ## v0.16 — Arte das raças
-**Escopo:** ART-02..04, ART-06. **Depende de:** D-P2 (quem faz a arte).
+**Escopo:** ART-02..04, ART-06. Arte procedural no estilo atual (D-21).
 
 ## v0.17 — Balanceamento e testes completos → v1.0
 Partidas completas offline e online, equilíbrio entre raças, estabilidade, traduções, vitória. v1.0 = release

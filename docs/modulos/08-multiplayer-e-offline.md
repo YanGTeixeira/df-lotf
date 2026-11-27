@@ -24,36 +24,40 @@
 | MP-03 | Offline sem pausa por "só 1 jogador" (regra de ausência vale só online) | ⏳ | 0.7 |
 | MP-04 | **Código de convite** único gerado ao criar a sala; tela "Entrar com código" | ⏳ | 0.8 |
 | MP-05 | Funciona pela internet **sem abrir porta no roteador** | 🔬 | 0.8 |
-| MP-06 | Infraestrutura gratuita ou de custo mínimo, confiável | 🔬 | 0.8 |
-| MP-07 | Estado oficial fora do PC do host (sala continua se o host cair) | ⏳ | 0.8 |
+| MP-06 | Infraestrutura gratuita: PC do host + UPnP/túnel gratuito (D-20) | 🔬 | 0.8 |
+| MP-07 | Sala sobrevive à queda do host: **migração de host** a partir da cópia do estado nos clientes (D-20) | ⏳ | 0.8 |
 | MP-08 | Sincronização de eventos, recursos, guerras, movimentos e decisões | 🟡 | contínuo |
 | MP-09 | Reconexão, abandono (IA assume), prevenção de ações duplicadas, validação no servidor | 🟡 | 0.8 |
 | MP-10 | IAs preenchem reinos livres em partidas mistas | 🟡 | 0.7 |
 | MP-11 | Anfitrião inicia quando todos estão prontos | ✅ | 0.2 |
 
-## Arquitetura-alvo
+## Arquitetura-alvo (D-20: sem servidor pago)
 ```
-  DF do jogador A ──┐                         ┌── DF do jogador B
-  (cliente do mod)  │   TCP (JSON por linha)  │   (cliente do mod)
-                    └──►  RELAY / SALA  ◄─────┘
-                          (servidor público, sem estado de jogo do DF)
-                          • código de convite → sala
-                          • estado oficial da camada estratégica
-                          • IAs rodam aqui (online) ou no PC (offline)
+  DF do jogador B ──┐                            ┌── DF do jogador C
+  (cliente do mod)  │     TCP (JSON por linha)   │   (cliente do mod)
+                    └──►  endereço público  ◄────┘
+                          (porta aberta por UPnP, túnel TCP gratuito
+                           ou porta manual)
+                                   │
+                          DF do HOST: sala + IAs + estado oficial
+                          (cópia do estado vai para todos os clientes)
 ```
-- A lógica da sala (`sala.lua`) já é **pura** e roda igual em qualquer Lua 5.3 com luasocket. A proposta é
-  rodá-la também num processo Lua fora do DF (o *relay*), que mantém a partida viva mesmo se o host cair.
+- A sala continua no DF do host (como hoje). O que muda é **como os outros chegam até ela**:
+  1. **UPnP**: o mod pede ao roteador para abrir a porta (se a P-05 mostrar que dá para fazer a partir do DFHack);
+  2. **túnel TCP gratuito** rodando no PC do host (serviço que dá um endereço público e repassa para a porta local);
+  3. **porta aberta à mão** (como hoje) — sempre disponível.
+- **Código de convite**: codifica o endereço público + porta (ex.: `ERED-4K7Q-...`); "Entrar com código" decodifica.
+- **Não depender só do host (MP-07)**: todo cliente guarda uma cópia do estado da camada estratégica (já recebe
+  sincronia e eventos). Se o host cair por mais de N minutos, os jogadores podem eleger um **novo host**, que
+  sobe a sala a partir da cópia mais recente e gera um código novo; ao voltar, o antigo host entra como jogador.
 - **Offline** = a mesma sala rodando dentro do DF, sem abrir porta, com 1 humano e as IAs.
-- O código de convite identifica a sala no relay (ex.: `ERED-4K7Q`). Sem relay, o código pode embutir IP:porta
-  (funciona só com porta aberta) — mantido como alternativa sem servidor.
 
 ## Limitações
 - **L-06 Internet sem servidor.** O plugin `luasocket` do DFHack só tem TCP, sem TLS e sem UDP hole punching;
-  dois PCs atrás de NAT não se conectam sem porta aberta ou um intermediário. **Alternativa adotada como
-  proposta:** relay próprio (código aberto, neste repositório) num servidor gratuito (ex.: VM *Always Free* de
-  nuvem) ou barato. Serviços "serverless" gratuitos exigem WebSocket/TLS, que o DF não fala direto — só com um
-  programa auxiliar, o que complica a instalação. **Decisão pendente do autor** (D-P1 em `decisoes.md`):
-  quem hospeda o relay.
+  dois PCs atrás de NAT não se conectam sem porta aberta ou um intermediário. Um relay em nuvem resolveria, mas
+  exige servidor mantido por alguém. **Decidido (D-20):** sem servidor pago — a sala fica no PC do host; NAT
+  resolvido por UPnP (se o DFHack permitir), por um túnel TCP gratuito no PC do host, ou por porta aberta à mão;
+  migração de host para a partida não depender só dele. A pesquisa P-05 escolhe o caminho.
 - `connect()` do plugin é bloqueante (2–21 s quando falha): reconexão com espera crescente; ideal é contribuir um
   connect não bloqueante ao DFHack.
 - Relógios independentes por jogador: resolvido com a janela de sincronia por par.

@@ -21,10 +21,11 @@ cores, animações, ambientação), respeitando a direção de arte do DF.
 
 ## Reusar / adaptar / criar
 - **Reusar** o sistema de gráficos do DF Premium (`graphics/*.txt` + PNG por criatura, camadas por equipamento).
-- **Criar** a arte: geração procedural serve para ícones e mapa; **sprites de criaturas exigem pixel art feita
-  à mão** ou pacotes com licença livre compatível.
+- **Criar** a arte de forma **procedural** (D-21), com `ferramentas/gerar_arte.py` e o mesmo estilo da arte atual
+  (pergaminho, bronze e ouro, brasões). Para sprites de criaturas: variações procedurais (paleta, equipamento,
+  marcas da raça) sobre os sprites do DF Premium do próprio jogador, sem redistribuí-los.
 
 ## Limitações
-- **L-10 Arte de qualidade** depende de artista (humano) — decisão pendente D-P2. Licença: nada de arte oficial
+- **L-10 Arte de qualidade**: sem artista, a arte é procedural (D-21); o resultado tem limite de detalhe. Licença: nada de arte oficial
   dos filmes/editoras.
 - O DF tem animação limitada (poucos quadros); "animações" ficam restritas ao que o sistema de gráficos suporta.
