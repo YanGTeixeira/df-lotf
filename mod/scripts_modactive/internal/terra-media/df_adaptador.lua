@@ -143,3 +143,24 @@ end
 function agora()
     return dfhack.getTickCount() / 1000
 end
+
+-- mapa do mundo (uma célula por quadrado de região), para sugerir locais de embarque
+function coletar_mundo()
+    local wd = df.global.world.world_data
+    if not wd or not wd.region_map then return nil end
+    local celulas = {}
+    for x = 0, wd.world_width - 1 do
+        for y = 0, wd.world_height - 1 do
+            local r = wd.region_map[x]:_displace(y)
+            local reg = wd.regions[r.region_id]
+            celulas[#celulas + 1] = {
+                x = x, y = y, elevacao = r.elevation, chuva = r.rainfall, vegetacao = r.vegetation,
+                temperatura = r.temperature, maldade = r.evilness, vulcanismo = r.volcanism,
+                selvageria = r.savagery, tipo = reg and df.world_region_type[reg.type] or '?',
+            }
+        end
+    end
+    local site = df.world_site.find(df.global.plotinfo.site_id)
+    return {largura = wd.world_width, altura = wd.world_height, celulas = celulas,
+            fortaleza = site and {x = site.pos.x, y = site.pos.y} or nil}
+end

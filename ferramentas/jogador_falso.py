@@ -27,7 +27,7 @@ def main():
     ap.add_argument('--host', required=True)
     ap.add_argument('--porta', type=int, default=27016)
     ap.add_argument('--mundo', required=True, help='mundo_id do host (seed:LxA)')
-    ap.add_argument('--versao-mod', default='0.2.0')
+    ap.add_argument('--versao-mod', default='0.3.0')
     ap.add_argument('--nome', default='Falso')
     ap.add_argument('--token')
     ap.add_argument('--reino')

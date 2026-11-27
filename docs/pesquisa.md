@@ -54,6 +54,21 @@ Nota: API de nomes é `dfhack.translation.translateName` (o antigo `dfhack.Trans
 - ⏳ Pendente: determinismo (mesma seed + mesmos mods ⇒ mesmo mundo em máquinas diferentes) e mapas de parâmetros
   (elevação/chuva etc.) para a geografia da Terra-média. Plano B: host transfere a pasta do mundo (~25 MB) pela sala.
 
+### Geografia da Terra-média (v0.3)
+- Os parâmetros do gerador ficam em `world.worldgen.worldgen_parms`; `ps` aponta para `worldgen_parms_ps`
+  (`width`, `height`, `data[24]` de `int16**`, indexado por `worldgen_range_type`: ELEVATION=0, RAINFALL=1,
+  VEGETATION=2, TEMPERATURE=3, EVIL=4, DRAINAGE=5, VOLCANISM=6, SAVAGERY=7).
+- Escrever esses mapas na memória e gerar pelo modo básico **não funcionou**: o DF gerou uma ilha aleatória e
+  rejeitou o mundo 32 vezes. O caminho documentado é o "world painter" / presets com mapas de parâmetros no
+  modo avançado — fica para depois.
+- Mesma seed reproduz o terreno, mas a **história não é garantida** → o mundo compartilhado precisa ser
+  transferido pelo host.
+- Fontes: dwarffortresswiki — [Advanced world generation](https://dwarffortresswiki.org/index.php/DF2014:Advanced_world_generation),
+  [World painter](https://dwarffortresswiki.org/index.php/DF2014:World_painter),
+  [World token](https://dwarffortresswiki.org/index.php/40d:World_token). Protótipo: `prototipos/fase0/f0-pintar.lua`.
+- Por enquanto: o mapa estratégico é abstrato (quadro 0..100) e cada reino recebe uma **sugestão de embarque**
+  no mundo real do DF por afinidade de terreno (`world_data.region_map`: elevação, maldade, vegetação, tipo).
+
 ## dfint (tradução)
 - Traduz strings em memória, inclusive títulos de presets (`REGIÃO DE BOLSO`) → **nunca comparar por texto exibido**, sempre por id/token.
 - O errorlog mostra tokens de RAW traduzidos (`DESCRIÇÃO`, `PADRÃO`) → o dfint pode corromper o parsing de alguns RAWs.

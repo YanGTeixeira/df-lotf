@@ -154,7 +154,8 @@ local function aplicar_sincronia(sinc)
     local motivo = sinc.bloqueado and sinc.motivo or nil
     if motivo ~= M.bloqueado_anunciado then
         if motivo == 'adiantado' then
-            anunciar('Voce esta 15 dias a frente dos outros reinos. Aguarde os demais.', COLOR_YELLOW)
+            anunciar(('Voce esta %s dias a frente de %s. Aguarde.'):format(tostring(sinc.janela_dias or '?'),
+                tostring(sinc.esperando or 'outro reino')), COLOR_YELLOW)
         elseif motivo == 'aguardando_jogadores' then
             anunciar('Jogadores insuficientes conectados. O jogo fica pausado.', COLOR_YELLOW)
         elseif motivo == nil and M.bloqueado_anunciado then

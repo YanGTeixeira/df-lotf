@@ -18,7 +18,10 @@ scripts_modactive/                         carregado só em mundos com o mod ati
     sala.lua                               lógica do servidor da sala (pura, testada)
     rede.lua                               TCP não bloqueante sobre plugins.luasocket (com contornos)
     multiplayer.lua                        host/cliente, relógio, sincronia, reconexão, persistência
+    mapa.lua                               mapa estratégico (puro): regiões, fronteiras, marcha, territórios
+    embarque.lua                           sugestão de embarque de cada reino no mundo do DF (puro)
   terra-media/sala.lua                     tela da sala + indicador de sincronia (overlay)
+  terra-media/mapa.lua                     tela do mapa estratégico
 ```
 
 Regras:
@@ -33,7 +36,8 @@ Regras:
 3. No jogo (ou pelo WSL com `./dfhack-run.exe` na pasta do DF):
    - `terra-media/testes` — roda os testes
    - `terra-media` — estado; `terra-media censo` — censo imediato
-   - `terra-media/painel` — abre o painel
+   - `terra-media/painel` — abre o painel; `terra-media/mapa` — abre o mapa estratégico
+   - para fechar uma tela pelo WSL: `lua "local m=reqscript('terra-media/mapa'); if m.view then m.view:dismiss() end"`
 
 Mudanças em RAWs (`objects/`) só valem em mundos novos. O `deploy.sh` também chama `overlay.rescan()` se o DF
 estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mundo).

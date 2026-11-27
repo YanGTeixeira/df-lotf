@@ -224,11 +224,11 @@ end
 
 BotaoReino = defclass(BotaoReino, overlay.OverlayWidget)
 BotaoReino.ATTRS{
-    desc = 'Botoes do mod Terra-media: painel do reino e sala multiplayer.',
+    desc = 'Botoes do mod Terra-media: painel do reino, sala multiplayer e mapa.',
     default_pos = {x = 2, y = -7},
     default_enabled = true,
     viewscreens = 'dwarfmode/Default',
-    frame = {w = 17, h = 3},
+    frame = {w = 24, h = 3},
     frame_style = gui.FRAME_MEDIUM,
     frame_background = gui.CLEAR_PEN,
 }
@@ -244,6 +244,11 @@ function BotaoReino:init()
             frame = {t = 0, l = 8},
             label = 'Sala',
             on_activate = function() dfhack.run_script('terra-media/sala') end,
+        },
+        widgets.TextButton{
+            frame = {t = 0, l = 15},
+            label = 'Mapa',
+            on_activate = function() dfhack.run_script('terra-media/mapa') end,
         },
     }
 end

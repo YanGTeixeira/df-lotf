@@ -17,7 +17,9 @@
 | Idioma | Português (código, docs e conteúdo). |
 | Versões | Compatível com DF Steam/itch/clássico e com ou sem tradução (dfint). |
 | Licença | Projeto de fãs, sem fins lucrativos. |
-| Sincronia de tempo | Nenhum jogador pode ficar mais de **15 dias de jogo** à frente do mais lento (pausa automática). |
+| Sincronia de tempo | **Janela por par de reinos**: em paz, no máximo 15 dias de diferença; reinos em guerra ou com exército/caravana em trânsito entre si ficam limitados ao tempo de marcha (ex.: 3 dias). Pausa automática para quem passa do limite. |
+| Interações entre reinos | Viram **eventos com data** (sai na data do remetente + tempo de marcha pelo mapa; aparece quando o relógio do destino alcança a data de chegada). Se o destino já passou da data, chega "agora". Batedores avisam o defensor antes da chegada. |
+| Ataques | O atacante dá **ordens antes de partir** (objetivo: saquear/sitiar/destruir; condição de recuo). Soldados saem da fortaleza do atacante; sobreviventes e saque voltam com a marcha de volta; atacante recebe relatório. |
 | Ausência | Com ≥2 jogadores conectados, a IA assume os reinos de quem saiu; se sobrar só 1, o jogo pausa com aviso. |
 | Guerra | Só acontece por decisão do jogador que controla o reino atacante. Soldados enviados = soldados reais do atacante (fidelidade máxima; depende do criador de unidades — ver `docs/pesquisa.md`). |
 | Base técnica | DF 53.10 + DFHack 53.10-r2 validados (Fase 0). Acompanhar versões novas do DFHack. |
@@ -88,8 +90,16 @@ botões e indicador no mapa, `ferramentas/jogador_falso.py` para testes.
 Pendente: ações da fase de preparação (ficam para v0.4/v0.5, junto com economia/guerra); criação do mundo
 compartilhado (v0.3) — hoje cada jogador precisa de uma fortaleza no mesmo mundo (cópia da pasta do mundo).
 
-### v0.3 — Terra-média
+### v0.3 — Terra-média ✅ (parcial)
 Preset de mundo, locais fixos de embarque de Erebor, Gondor, Lothlórien e Mordor, mapa estratégico de regiões in-game.
+Feito: mapa estratégico com 26 regiões da Terceira Era, 41 fronteiras, terrenos e tempo de marcha (Dijkstra; ex.:
+Minas Tirith→Gorgoroth 13,8 dias, Erebor→Gorgoroth 33,9); territórios iniciais por reino guardados na sala;
+**janela de sincronia por par de reinos** (15 dias em paz; menor quando definida para um par em guerra);
+tela "Mapa" (botão no mapa da fortaleza) com regiões coloridas pelo dono, clique/lista, rota a partir da capital;
+sugestão de local de embarque de cada reino no mundo do DF por afinidade de terreno; 32 testes.
+Adiado: pintar a geografia real da Terra-média no gerador do DF (não funcionou pelo modo básico, ver
+`docs/pesquisa.md`); transferência do mundo pela sala e lobby na tela de título (`scripts_modinstalled`) — a
+história do mundo não é determinística, então o host precisa enviar a pasta do mundo (~25 MB).
 
 ### v0.4 — Economia, comércio e diplomacia
 Caravanas reais entre fortalezas de jogadores, tratados, alianças, passagem, reputação.

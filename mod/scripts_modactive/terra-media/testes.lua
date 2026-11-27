@@ -9,6 +9,7 @@ local texto = reqscript('internal/terra-media/texto')
 local reinos = reqscript('internal/terra-media/reinos')
 local censo = reqscript('internal/terra-media/censo')
 local estado_mod = reqscript('internal/terra-media/estado')
+local mapa = reqscript('internal/terra-media/mapa')
 
 local ok_total, falhas = 0, {}
 local function teste(nome, fn)
@@ -233,6 +234,67 @@ teste('sincronia 15 dias', function()
     r3 = tem(sala.processar(S, 3, msg('relogio', {tick = 1015 * dia}), 0), 'sincronia').dados
     igual(r3.bloqueado, false, 'sem o jogador 1, C está só 5 dias à frente')
 end)
+teste('janela por par (guerra)', function()
+    local S = sala_em_jogo()   -- A=erebor, B=gondor, C=mordor
+    local dia = P.TICKS_POR_DIA
+    igual(sala.janela(S, 'gondor', 'mordor'), P.DIAS_SINCRONIA, 'paz = 15 dias')
+    sala.definir_janela(S, 'mordor', 'gondor', 3)
+    igual(sala.janela(S, 'gondor', 'mordor'), 3, 'par sem ordem')
+    sala.processar(S, 1, msg('relogio', {tick = 1000 * dia}), 0)
+    sala.processar(S, 2, msg('relogio', {tick = 1005 * dia}), 0)
+    local r3 = tem(sala.processar(S, 3, msg('relogio', {tick = 1008 * dia}), 0), 'sincronia').dados
+    igual(r3.bloqueado, true, 'mordor 3 dias à frente de gondor em guerra')
+    igual(r3.esperando, 'B'); igual(r3.janela_dias, 3)
+    local r1 = tem(sala.processar(S, 1, msg('relogio', {tick = 1010 * dia}), 0), 'sincronia').dados
+    igual(r1.bloqueado, false, 'erebor em paz: 10 dias de folga não bloqueia')
+end)
+teste('mapa: regiões e fronteiras', function()
+    for _, f in ipairs(mapa.FRONTEIRAS) do
+        assert(mapa.regiao(f[1]) and mapa.regiao(f[2]), 'fronteira inválida ' .. f[1] .. '-' .. f[2])
+    end
+    for _, r in ipairs(mapa.REGIOES) do
+        assert(mapa.CUSTO_TERRENO[r.terreno], 'terreno ' .. r.terreno)
+        assert(mapa.rota('condado', r.id), 'região isolada ' .. r.id)
+    end
+    for _, id in ipairs(reinos.ORDEM) do assert(mapa.regiao(mapa.capital(id)), 'capital de ' .. id) end
+end)
+teste('mapa: tempo de marcha', function()
+    local d, cam = mapa.rota('minas_tirith', 'osgiliath')
+    igual(#cam, 2); assert(d > 0 and d < 3, 'vizinhos perto: ' .. d)
+    igual(mapa.dias_marcha('erebor', 'erebor'), 0)
+    local a, b = mapa.dias_entre_reinos('gondor', 'mordor'), mapa.dias_entre_reinos('mordor', 'gondor')
+    igual(a, b, 'simétrico')
+    assert(mapa.dias_entre_reinos('erebor', 'gondor') > a, 'Erebor mais longe de Gondor que Mordor')
+    local j = mapa.janela_guerra('gondor', 'mordor', 15)
+    assert(j >= 1 and j <= 15)
+end)
+teste('mapa: territórios iniciais', function()
+    local t = mapa.territorios_iniciais()
+    igual(t.erebor, 'erebor'); igual(t.gorgoroth, 'mordor'); igual(t.condado, nil)
+    local f = mapa.fronteira_do_reino(t, 'lothlorien')
+    assert(#f >= 3, 'Lórien faz fronteira com vizinhos')
+    local S = sala_em_jogo()
+    igual(S.territorios.minas_tirith, 'gondor', 'territórios ao iniciar')
+end)
+teste('embarque sugerido', function()
+    local embarque = reqscript('internal/terra-media/embarque')
+    local cel = {}
+    for x = 0, 9 do for y = 0, 9 do
+        cel[#cel + 1] = {x = x, y = y, elevacao = 50, chuva = 50, vegetacao = 50, temperatura = 60, maldade = 20,
+                         vulcanismo = 10, selvageria = 30, tipo = 'Grassland'}
+    end end
+    local function em(x, y) return cel[x * 10 + y + 1] end
+    em(7, 2).tipo, em(7, 2).elevacao = 'Mountains', 90          -- montanha a nordeste
+    em(8, 7).maldade, em(8, 7).vulcanismo = 95, 80               -- terra maldita a sudeste
+    em(5, 5).tipo, em(5, 5).vegetacao = 'Forest', 90             -- floresta no centro
+    em(0, 0).tipo = 'Ocean'
+    local s = embarque.sugerir({largura = 10, altura = 10, celulas = cel}, reinos.ORDEM)
+    igual(s.erebor.x .. ',' .. s.erebor.y, '7,2', 'Erebor na montanha')
+    igual(s.mordor.x .. ',' .. s.mordor.y, '8,7', 'Mordor na terra maldita')
+    igual(s.lothlorien.x .. ',' .. s.lothlorien.y, '5,5', 'Lórien na floresta')
+    local vistos = {}
+    for _, r in pairs(s) do local k = r.x .. ',' .. r.y; assert(not vistos[k], 'repetido'); vistos[k] = true end
+end)
 teste('ausência: IA e pausa', function()
     local S = sala_em_jogo()
     local r = sala.desconectar(S, 3, 0)
@@ -269,6 +331,7 @@ teste('salvar e restaurar sala', function()
     igual(R.jogadores[2].conectado, false); igual(R.jogadores[2].ia, true)
     local bv = tem(sala.processar(R, 1, msg('ola', {nome = 'B', versao_mod = 'v', mundo_id = 'M1', token = 'tok2'}), 0), 'bem_vindo')
     igual(bv.dados.jogador_id, 2, 'reconecta após restaurar')
+    igual(R.territorios.erebor, 'erebor', 'territórios restaurados')
 end)
 
 -- integração (só com fortaleza carregada) -------------------------------------

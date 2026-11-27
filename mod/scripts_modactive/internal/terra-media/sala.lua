@@ -5,6 +5,7 @@
 -- `agora` é um relógio em segundos fornecido por quem chama (testável).
 
 local P = reqscript('internal/terra-media/protocolo')
+local mapa = reqscript('internal/terra-media/mapa')
 
 local function contar(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 
@@ -72,10 +73,29 @@ function snapshot(S)
                        ia = j.ia, host = j.host, tick = j.tick, fortaleza = j.fortaleza}
     end
     return {fase = S.fase, jogadores = js, reinos_ia = S.fase == 'jogo' and reinos_livres(S) or {},
-            versao_mod = S.versao_mod}
+            versao_mod = S.versao_mod, territorios = S.territorios, janelas = S.janelas}
 end
 
--- situação de sincronia de tempo para um jogador
+-- janela de sincronia (em dias) entre dois reinos. Padrão: P.DIAS_SINCRONIA (paz).
+-- Guerra / exército em trânsito reduzem a janela do par (definir_janela) ao tempo de marcha.
+local function chave_par(a, b)
+    a, b = tostring(a), tostring(b)
+    if a > b then a, b = b, a end
+    return a .. '|' .. b
+end
+
+function definir_janela(S, reino_a, reino_b, dias)
+    S.janelas = S.janelas or {}
+    S.janelas[chave_par(reino_a, reino_b)] = dias
+end
+
+function janela(S, reino_a, reino_b)
+    local d = S.janelas and S.janelas[chave_par(reino_a, reino_b)]
+    return d or P.DIAS_SINCRONIA
+end
+
+-- situação de sincronia de tempo para um jogador:
+-- não pode passar de (tick do outro + janela do par) para nenhum outro jogador conectado
 function sincronia(S, j)
     if S.fase == 'lobby' then
         return {bloqueado = true, motivo = 'lobby'}
@@ -84,14 +104,18 @@ function sincronia(S, j)
     if #on < P.MIN_JOGADORES then
         return {bloqueado = true, motivo = 'aguardando_jogadores'}
     end
-    local menor
+    local limite, menor, quem
     for _, o in ipairs(on) do
         if o.tick == nil then return {bloqueado = true, motivo = 'sincronizando'} end
-        if not menor or o.tick < menor then menor = o.tick end
+        if o.id ~= j.id then
+            local l = o.tick + janela(S, j.reino, o.reino) * P.TICKS_POR_DIA
+            if not limite or l < limite then limite, quem = l, o end
+            if not menor or o.tick < menor then menor = o.tick end
+        end
     end
-    local limite = menor + P.DIAS_SINCRONIA * P.TICKS_POR_DIA
-    if j.tick and j.tick >= limite then
-        return {bloqueado = true, motivo = 'adiantado', limite_tick = limite, menor_tick = menor}
+    if j.tick and limite and j.tick >= limite then
+        return {bloqueado = true, motivo = 'adiantado', limite_tick = limite, menor_tick = menor,
+                esperando = quem and quem.nome, janela_dias = janela(S, j.reino, quem.reino)}
     end
     return {bloqueado = false, limite_tick = limite, menor_tick = menor}
 end
@@ -192,6 +216,7 @@ function H.iniciar(S, con, d, agora, saidas, j)
     local motivo = motivo_nao_iniciar(S)
     if motivo then return saidas, erro(con, 'nao_pode_iniciar', motivo) end
     S.fase = 'jogo'
+    S.territorios = S.territorios or mapa.territorios_iniciais()
     for _, o in pairs(S.jogadores) do o.pronto = false end
     difusao_sala(S, saidas)
     aviso(saidas, 'A partida comecou!')
@@ -271,7 +296,7 @@ function para_salvar(S)
                        fortaleza = j.fortaleza}
     end
     return {fase = S.fase, mundo_id = S.mundo_id, versao_mod = S.versao_mod, ordem = S.ordem, jogadores = js,
-            proximo_id = S.proximo_id}
+            proximo_id = S.proximo_id, janelas = S.janelas, territorios = S.territorios}
 end
 
 function restaurar(dados, config)
@@ -280,6 +305,8 @@ function restaurar(dados, config)
     S.fase = dados.fase or 'lobby'
     S.mundo_id = dados.mundo_id or S.mundo_id
     S.proximo_id = dados.proximo_id or 1
+    S.janelas = dados.janelas
+    S.territorios = dados.territorios or S.territorios
     for _, j in ipairs(dados.jogadores or {}) do
         j.conectado, j.pronto = false, false
         j.ia = S.fase == 'jogo'

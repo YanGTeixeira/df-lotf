@@ -23,7 +23,7 @@ local MOTIVOS = {
     lobby = 'Lobby: o mundo fica pausado até a partida começar.',
     aguardando_jogadores = 'Jogadores insuficientes conectados: jogo pausado.',
     sincronizando = 'Sincronizando relógios...',
-    adiantado = 'Você está 15 dias à frente: aguarde os outros reinos.',
+    adiantado = 'Você está à frente de outro reino além da janela permitida: aguarde.',
     desconectado = 'Sem conexão com a sala: jogo pausado.',
 }
 
