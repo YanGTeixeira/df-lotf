@@ -40,6 +40,17 @@
 - [x] Conferência visual PT e EN
 - [x] Fechar versão (docs, histórico, commit)
 
+## v0.6 — progresso
+- [x] P-05 online sem servidor pago — sim, com ressalvas (convite, migração de host e cópia para a área de
+      transferência testados; UPnP pelo Windows responde; **falta teste real** de abrir porta / túnel bore,
+      que depende de autorização do autor)
+- [x] P-01 embarque automático — sim, com ressalvas (título → mundo → fortaleza → local → avisos → jogar,
+      tudo por clique simulado; posições dependem do tamanho da janela)
+- [ ] P-03 raças jogáveis por RAW (elfos, homens, orcs no modo fortaleza)
+- [ ] P-02 criador de unidades / saída de soldados
+- [ ] P-04 receitas e oficinas em tempo de jogo
+- [ ] Atualizar limitações (L-xx) e roadmap conforme os resultados; fechar a versão
+
 ## Problemas conhecidos
 - Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.14/v0.15.
 - O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.15.
