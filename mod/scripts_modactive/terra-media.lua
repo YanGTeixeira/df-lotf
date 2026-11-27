@@ -18,6 +18,7 @@ local adaptador = reqscript('internal/terra-media/df_adaptador')
 local censo = reqscript('internal/terra-media/censo')
 local estado_mod = reqscript('internal/terra-media/estado')
 local reinos = reqscript('internal/terra-media/reinos')
+local multiplayer = reqscript('internal/terra-media/multiplayer')
 local repeatUtil = require('repeat-util')
 
 local CHAVE = 'terra-media'
@@ -75,11 +76,13 @@ local function carregar()
         estado.sugestao = reinos.sugerir_por_raca(adaptador.info_fortaleza().raca)
     end
     if estado.ativo then ligar() end
+    multiplayer.carregar()
 end
 
 dfhack.onStateChange[CHAVE] = function(sc)
     if sc == SC_MAP_UNLOADED then
         desligar()
+        multiplayer.desligar()
         estado = nil
         dfhack.onStateChange[CHAVE] = nil
         return

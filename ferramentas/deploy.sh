@@ -24,3 +24,10 @@ shopt -s nullglob
 for d in "$DF_USER/data/installed_mods/terra_media"*; do
     copiar "$d"
 done
+
+# se o DF estiver aberto, recarrega as definições de overlay (botões/indicadores)
+DF_DIR="${DF_DIR:-/mnt/e/Games/Dwarf Fortress}"
+if [[ -x "$DF_DIR/dfhack-run.exe" ]]; then
+    (cd "$DF_DIR" && timeout 5 ./dfhack-run.exe lua "require('plugins.overlay').rescan()" >/dev/null 2>&1) \
+        && echo "overlays recarregados" || true
+fi

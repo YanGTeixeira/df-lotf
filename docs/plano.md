@@ -78,9 +78,15 @@ persistência no save, painel do reino in-game. Ver `docs/desenvolvimento.md`.
 Feito: escolha de reino (sugestão pela raça), censo diário, histórico mensal (24 meses), índices estratégicos com
 modificadores do reino, painel + botão "Reino" no mapa, 14 testes automáticos, persistência validada após reiniciar o jogo.
 
-### v0.2 — Multiplayer
+### v0.2 — Multiplayer ✅
 Servidor da sala (Lua), lobby in-game: criar sala, conectar por IP:porta, escolher reino, botão "pronto", início com ≥2.
 Rodadas da fase de preparação, handshake de versão/mundo, reconexão.
+Feito: servidor dentro do DF do host (host também é cliente via 127.0.0.1), protocolo JSON por linha, lobby com
+reino único/pronto/iniciar (só host, ≥2), reinos sem jogador = IA, sincronia de 15 dias com pausa forçada,
+ausência (IA assume; 1 conectado = pausa), reconexão por token, sala salva no save do host, chat, tela "Sala",
+botões e indicador no mapa, `ferramentas/jogador_falso.py` para testes.
+Pendente: ações da fase de preparação (ficam para v0.4/v0.5, junto com economia/guerra); criação do mundo
+compartilhado (v0.3) — hoje cada jogador precisa de uma fortaleza no mesmo mundo (cópia da pasta do mundo).
 
 ### v0.3 — Terra-média
 Preset de mundo, locais fixos de embarque de Erebor, Gondor, Lothlórien e Mordor, mapa estratégico de regiões in-game.

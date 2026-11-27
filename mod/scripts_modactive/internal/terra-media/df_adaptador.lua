@@ -118,3 +118,28 @@ end
 function ler_dados(chave, padrao)
     return dfhack.persistent.getSiteData(chave, padrao)
 end
+
+-- identidade do mundo (igual em todas as máquinas que usam o mesmo mundo; não depende de tradução)
+function id_mundo()
+    local w = df.global.world
+    return ('%s:%dx%d'):format(tostring(w.worldgen.worldgen_parms.seed), w.world_data.world_width,
+        w.world_data.world_height)
+end
+
+function pausado()
+    return df.global.pause_state
+end
+
+function pausar()
+    df.global.pause_state = true
+end
+
+-- mensagem no topo da tela do DF (texto já convertido para a fonte do DF)
+function anunciar(texto_df, cor)
+    dfhack.gui.showAnnouncement(texto_df, cor or COLOR_YELLOW)
+end
+
+-- relógio real em segundos (para timeouts de rede)
+function agora()
+    return dfhack.getTickCount() / 1000
+end

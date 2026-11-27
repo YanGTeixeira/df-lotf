@@ -70,3 +70,44 @@ function numero(n)
     s = s:reverse():gsub('(%d%d%d)', '%1.'):reverse():gsub('^%.', '')
     return (neg and '-' or '') .. s
 end
+
+-- caminho inverso: bytes da fonte do DF (ex.: texto digitado pelo jogador) -> UTF-8
+local inversas = {}
+local function tabela_inversa(codificacao)
+    if not inversas[codificacao] then
+        local inv = {}
+        for ch, byte in pairs(TABELAS[codificacao] or CP437) do inv[byte] = ch end
+        inversas[codificacao] = inv
+    end
+    return inversas[codificacao]
+end
+
+function para_utf8(s, codificacao)
+    codificacao = codificacao or cache_codificacao or detectar_codificacao()
+    local inv = tabela_inversa(codificacao)
+    return (s:gsub('[\128-\255]', function(c) return inv[c:byte()] or '?' end))
+end
+
+-- garante UTF-8 válido (bytes soltos viram '?'), para não quebrar o JSON da rede
+function limpar_utf8(s)
+    local saida = {}
+    local i, n = 1, #s
+    while i <= n do
+        local c = s:byte(i)
+        local tam = c < 0x80 and 1 or (c >= 0xC2 and c <= 0xDF) and 2 or (c >= 0xE0 and c <= 0xEF) and 3
+                    or (c >= 0xF0 and c <= 0xF4) and 4 or 0
+        local ok = tam > 0 and i + tam - 1 <= n
+        for k = 1, tam - 1 do
+            local b = ok and s:byte(i + k)
+            if not b or b < 0x80 or b > 0xBF then ok = false end
+        end
+        if ok then
+            saida[#saida + 1] = s:sub(i, i + tam - 1)
+            i = i + tam
+        else
+            saida[#saida + 1] = '?'
+            i = i + 1
+        end
+    end
+    return table.concat(saida)
+end

@@ -152,7 +152,13 @@ function PainelReino:mostrar_descricao(id)
 end
 
 function PainelReino:confirmar(id)
-    controle().escolher_reino(id)
+    local mp = reqscript('internal/terra-media/multiplayer')
+    if mp.estado().papel then
+        -- em uma sala, o reino é escolhido pelo servidor (evita dois jogadores com o mesmo reino)
+        mp.escolher_reino(id)
+    else
+        controle().escolher_reino(id)
+    end
     self:atualizar()
 end
 
@@ -218,11 +224,11 @@ end
 
 BotaoReino = defclass(BotaoReino, overlay.OverlayWidget)
 BotaoReino.ATTRS{
-    desc = 'Botao para abrir o painel do reino (Terra-media).',
+    desc = 'Botoes do mod Terra-media: painel do reino e sala multiplayer.',
     default_pos = {x = 2, y = -7},
     default_enabled = true,
     viewscreens = 'dwarfmode/Default',
-    frame = {w = 9, h = 3},
+    frame = {w = 17, h = 3},
     frame_style = gui.FRAME_MEDIUM,
     frame_background = gui.CLEAR_PEN,
 }
@@ -233,6 +239,11 @@ function BotaoReino:init()
             frame = {t = 0, l = 0},
             label = 'Reino',
             on_activate = function() dfhack.run_script('terra-media/painel') end,
+        },
+        widgets.TextButton{
+            frame = {t = 0, l = 8},
+            label = 'Sala',
+            on_activate = function() dfhack.run_script('terra-media/sala') end,
         },
     }
 end

@@ -1,0 +1,296 @@
+--@ module = true
+-- Lógica do servidor da sala. PURA: não usa rede nem df.*.
+-- Recebe mensagens já decodificadas e devolve uma lista de saídas:
+--   {para = id_conexao | 'todos', tipo = '...', dados = {...}}
+-- `agora` é um relógio em segundos fornecido por quem chama (testável).
+
+local P = reqscript('internal/terra-media/protocolo')
+
+local function contar(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+
+-- config = {mundo_id, versao_mod, segredo_host, reinos_validos = {ids}, gerar_token = function() end}
+function nova(config)
+    return {
+        fase = 'lobby',
+        mundo_id = config.mundo_id,
+        versao_mod = config.versao_mod or P.VERSAO_MOD,
+        segredo_host = config.segredo_host,
+        reinos_validos = config.reinos_validos or {},
+        gerar_token = config.gerar_token,
+        jogadores = {},     -- [id] = jogador
+        ordem = {},         -- ids na ordem de entrada
+        conexoes = {},      -- [con] = id do jogador (não é salvo)
+        proximo_id = 1,
+    }
+end
+
+local function jogador_da_conexao(S, con)
+    local id = S.conexoes[con]
+    return id and S.jogadores[id] or nil
+end
+
+local function conexao_do_jogador(S, id)
+    for con, jid in pairs(S.conexoes) do if jid == id then return con end end
+end
+
+function conectados(S)
+    local lista = {}
+    for _, id in ipairs(S.ordem) do
+        local j = S.jogadores[id]
+        if j and j.conectado then lista[#lista + 1] = j end
+    end
+    return lista
+end
+
+local function reino_ocupado(S, reino, exceto_id)
+    for id, j in pairs(S.jogadores) do
+        if id ~= exceto_id and j.reino == reino then return true end
+    end
+    return false
+end
+
+local function reino_valido(S, reino)
+    for _, r in ipairs(S.reinos_validos) do if r == reino then return true end end
+    return false
+end
+
+-- reinos sem jogador (controlados pela IA quando a partida começa)
+function reinos_livres(S)
+    local livres = {}
+    for _, r in ipairs(S.reinos_validos) do
+        if not reino_ocupado(S, r) then livres[#livres + 1] = r end
+    end
+    return livres
+end
+
+-- visão pública da sala (sem tokens)
+function snapshot(S)
+    local js = {}
+    for _, id in ipairs(S.ordem) do
+        local j = S.jogadores[id]
+        js[#js + 1] = {id = j.id, nome = j.nome, reino = j.reino, pronto = j.pronto, conectado = j.conectado,
+                       ia = j.ia, host = j.host, tick = j.tick, fortaleza = j.fortaleza}
+    end
+    return {fase = S.fase, jogadores = js, reinos_ia = S.fase == 'jogo' and reinos_livres(S) or {},
+            versao_mod = S.versao_mod}
+end
+
+-- situação de sincronia de tempo para um jogador
+function sincronia(S, j)
+    if S.fase == 'lobby' then
+        return {bloqueado = true, motivo = 'lobby'}
+    end
+    local on = conectados(S)
+    if #on < P.MIN_JOGADORES then
+        return {bloqueado = true, motivo = 'aguardando_jogadores'}
+    end
+    local menor
+    for _, o in ipairs(on) do
+        if o.tick == nil then return {bloqueado = true, motivo = 'sincronizando'} end
+        if not menor or o.tick < menor then menor = o.tick end
+    end
+    local limite = menor + P.DIAS_SINCRONIA * P.TICKS_POR_DIA
+    if j.tick and j.tick >= limite then
+        return {bloqueado = true, motivo = 'adiantado', limite_tick = limite, menor_tick = menor}
+    end
+    return {bloqueado = false, limite_tick = limite, menor_tick = menor}
+end
+
+local function erro(con, codigo, mensagem)
+    return {para = con, tipo = 'erro', dados = {codigo = codigo, mensagem = mensagem}}
+end
+
+local function difusao_sala(S, saidas)
+    saidas[#saidas + 1] = {para = 'todos', tipo = 'sala', dados = snapshot(S)}
+end
+
+local function aviso(saidas, texto)
+    saidas[#saidas + 1] = {para = 'todos', tipo = 'aviso', dados = {texto = texto}}
+end
+
+local function limpar_nome(nome, id)
+    nome = type(nome) == 'string' and nome:gsub('^%s+', ''):gsub('%s+$', ''):gsub('[%c]', '') or ''
+    if #nome == 0 then nome = 'Jogador ' .. id end
+    return nome:sub(1, 24)
+end
+
+local H = {}  -- handlers por tipo
+
+function H.ola(S, con, d, agora, saidas)
+    if d.versao_mod ~= S.versao_mod then
+        saidas[#saidas + 1] = erro(con, 'versao_mod', ('Versao do mod diferente (sala: %s, sua: %s)')
+            :format(tostring(S.versao_mod), tostring(d.versao_mod)))
+        return
+    end
+    if S.mundo_id and d.mundo_id ~= S.mundo_id then
+        saidas[#saidas + 1] = erro(con, 'mundo', 'Seu mundo e diferente do mundo da sala.')
+        return
+    end
+    local j
+    if type(d.token) == 'string' then
+        for _, o in pairs(S.jogadores) do if o.token == d.token then j = o end end
+    end
+    if j then
+        -- reconexão: troca a conexão antiga, se ainda existir
+        local antiga = conexao_do_jogador(S, j.id)
+        if antiga then S.conexoes[antiga] = nil end
+        j.conectado, j.ia = true, false
+    else
+        if S.fase ~= 'lobby' then
+            saidas[#saidas + 1] = erro(con, 'partida_em_andamento', 'A partida ja comecou.')
+            return
+        end
+        if contar(S.jogadores) >= P.MAX_JOGADORES then
+            saidas[#saidas + 1] = erro(con, 'sala_cheia', 'A sala esta cheia.')
+            return
+        end
+        local id = S.proximo_id
+        S.proximo_id = id + 1
+        j = {id = id, nome = limpar_nome(d.nome, id), token = S.gerar_token(), pronto = false,
+             conectado = true, ia = false, host = (S.segredo_host ~= nil and d.segredo == S.segredo_host)}
+        S.jogadores[id] = j
+        S.ordem[#S.ordem + 1] = id
+    end
+    j.fortaleza = d.fortaleza
+    j.ultima_msg = agora
+    S.conexoes[con] = j.id
+    saidas[#saidas + 1] = {para = con, tipo = 'bem_vindo', dados = {jogador_id = j.id, token = j.token,
+                                                                    sala = snapshot(S)}}
+    difusao_sala(S, saidas)
+    aviso(saidas, j.nome .. ' entrou na sala.')
+end
+
+function H.escolher_reino(S, con, d, agora, saidas, j)
+    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'O reino so pode ser escolhido no lobby.') end
+    if not reino_valido(S, d.reino) then return saidas, erro(con, 'reino_invalido', 'Reino invalido.') end
+    if reino_ocupado(S, d.reino, j.id) then return saidas, erro(con, 'reino_ocupado', 'Reino ja escolhido.') end
+    j.reino, j.pronto = d.reino, false
+    difusao_sala(S, saidas)
+end
+
+function H.pronto(S, con, d, agora, saidas, j)
+    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'A partida ja comecou.') end
+    if d.valor and not j.reino then return saidas, erro(con, 'sem_reino', 'Escolha um reino primeiro.') end
+    j.pronto = d.valor and true or false
+    difusao_sala(S, saidas)
+end
+
+-- retorna nil se pode iniciar, ou mensagem do motivo
+function motivo_nao_iniciar(S)
+    if S.fase ~= 'lobby' then return 'A partida ja comecou.' end
+    local on = conectados(S)
+    if #on < P.MIN_JOGADORES then return ('Sao necessarios ao menos %d jogadores.'):format(P.MIN_JOGADORES) end
+    for _, o in ipairs(on) do
+        if not o.reino then return o.nome .. ' ainda nao escolheu um reino.' end
+        if not o.pronto then return o.nome .. ' ainda nao esta pronto.' end
+    end
+    return nil
+end
+
+function H.iniciar(S, con, d, agora, saidas, j)
+    if not j.host then return saidas, erro(con, 'nao_host', 'Somente o host pode iniciar a partida.') end
+    local motivo = motivo_nao_iniciar(S)
+    if motivo then return saidas, erro(con, 'nao_pode_iniciar', motivo) end
+    S.fase = 'jogo'
+    for _, o in pairs(S.jogadores) do o.pronto = false end
+    difusao_sala(S, saidas)
+    aviso(saidas, 'A partida comecou!')
+end
+
+function H.relogio(S, con, d, agora, saidas, j)
+    if type(d.tick) == 'number' then j.tick = d.tick end
+    j.pausado = d.pausado and true or false
+    saidas[#saidas + 1] = {para = con, tipo = 'sincronia', dados = sincronia(S, j)}
+end
+
+function H.conversa(S, con, d, agora, saidas, j)
+    if type(d.texto) ~= 'string' or #d.texto == 0 then return end
+    saidas[#saidas + 1] = {para = 'todos', tipo = 'conversa', dados = {de = j.nome, texto = d.texto:sub(1, 200)}}
+end
+
+function H.sair(S, con, d, agora, saidas, j)
+    local extra = desconectar(S, con, agora)
+    for _, s in ipairs(extra) do saidas[#saidas + 1] = s end
+end
+
+-- processa uma mensagem de uma conexão; retorna lista de saídas
+function processar(S, con, msg, agora)
+    local saidas = {}
+    local handler = H[msg.tipo]
+    if not handler then
+        return {erro(con, 'tipo_desconhecido', 'Mensagem desconhecida: ' .. tostring(msg.tipo))}
+    end
+    if msg.tipo == 'ola' then
+        handler(S, con, msg.dados, agora, saidas)
+        return saidas
+    end
+    local j = jogador_da_conexao(S, con)
+    if not j then return {erro(con, 'nao_identificado', 'Envie ola primeiro.')} end
+    j.ultima_msg = agora
+    local _, e = handler(S, con, msg.dados, agora, saidas, j)
+    if e then saidas[#saidas + 1] = e end
+    return saidas
+end
+
+-- a conexão caiu (ou o jogador saiu)
+function desconectar(S, con, agora)
+    local saidas = {}
+    local j = jogador_da_conexao(S, con)
+    S.conexoes[con] = nil
+    if not j then return saidas end
+    if S.fase == 'lobby' then
+        S.jogadores[j.id] = nil
+        for i, id in ipairs(S.ordem) do if id == j.id then table.remove(S.ordem, i) break end end
+        aviso(saidas, j.nome .. ' saiu da sala.')
+    else
+        j.conectado, j.ia = false, true
+        aviso(saidas, j.nome .. ' desconectou. A IA assume o reino.')
+        if #conectados(S) < P.MIN_JOGADORES then
+            aviso(saidas, 'Jogadores insuficientes: o jogo fica pausado ate alguem voltar.')
+        end
+    end
+    difusao_sala(S, saidas)
+    return saidas
+end
+
+-- conexões sem mensagens há muito tempo
+function expiradas(S, agora)
+    local lista = {}
+    for con, id in pairs(S.conexoes) do
+        local j = S.jogadores[id]
+        if j and j.ultima_msg and agora - j.ultima_msg > P.TIMEOUT_SEGUNDOS then lista[#lista + 1] = con end
+    end
+    return lista
+end
+
+-- cópia para gravar no save do host (sem conexões; todos desconectados ao restaurar)
+function para_salvar(S)
+    local js = {}
+    for id, j in pairs(S.jogadores) do
+        js[#js + 1] = {id = id, nome = j.nome, token = j.token, reino = j.reino, host = j.host, tick = j.tick,
+                       fortaleza = j.fortaleza}
+    end
+    return {fase = S.fase, mundo_id = S.mundo_id, versao_mod = S.versao_mod, ordem = S.ordem, jogadores = js,
+            proximo_id = S.proximo_id}
+end
+
+function restaurar(dados, config)
+    local S = nova(config)
+    if type(dados) ~= 'table' then return S end
+    S.fase = dados.fase or 'lobby'
+    S.mundo_id = dados.mundo_id or S.mundo_id
+    S.proximo_id = dados.proximo_id or 1
+    for _, j in ipairs(dados.jogadores or {}) do
+        j.conectado, j.pronto = false, false
+        j.ia = S.fase == 'jogo'
+        S.jogadores[j.id] = j
+    end
+    for _, id in ipairs(dados.ordem or {}) do
+        if S.jogadores[id] then S.ordem[#S.ordem + 1] = id end
+    end
+    if S.fase == 'lobby' then
+        -- no lobby, quem não está conectado sai da sala
+        S.jogadores, S.ordem = {}, {}
+    end
+    return S
+end

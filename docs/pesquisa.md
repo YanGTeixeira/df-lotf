@@ -21,6 +21,10 @@ Bugs do plugin que precisam de contorno (já implementado no protótipo):
   buffer próprio em Lua; erro contendo `block` = sem dados; outro erro = conexão caiu.
 - `select()` retorna verdadeiro também quando o socket está pronto para escrita — inútil para saber se há dados.
 - Setar não bloqueante em socket aceito funciona (`c:setNonblocking()`).
+- `tcp:connect()` é **bloqueante** e não aceita timeout: ~2 s se a porta está fechada, ~21 s se o endereço não
+  responde. Mitigação na v0.2: reconexão com espera crescente e limite de tentativas. Solução definitiva possível:
+  contribuir um connect não bloqueante para o plugin do DFHack.
+- WSL2 alcança o servidor dentro do DF pelo IP do gateway (Windows); útil para o `jogador_falso.py`.
 
 ## Leitura do jogo
 ✅ Data/tick/pausa, site e civ do jogador, cidadãos/militares/crianças, estoques por tipo de item, riqueza,

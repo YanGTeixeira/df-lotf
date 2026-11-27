@@ -13,7 +13,12 @@ scripts_modactive/                         carregado só em mundos com o mod ati
     censo.lua                              resumo da fortaleza (puro: população, recursos, índices)
     reinos.lua                             dados dos 4 reinos (balanceamento)
     estado.lua                             estado salvo no save (puro)
-    texto.lua                              UTF-8 -> fonte do DF (CP437 sem dfint, CP850 com dfint)
+    texto.lua                              UTF-8 <-> fonte do DF (CP437 sem dfint, CP850 com dfint)
+    protocolo.lua                          mensagens JSON (uma por linha) e constantes da sala
+    sala.lua                               lógica do servidor da sala (pura, testada)
+    rede.lua                               TCP não bloqueante sobre plugins.luasocket (com contornos)
+    multiplayer.lua                        host/cliente, relógio, sincronia, reconexão, persistência
+  terra-media/sala.lua                     tela da sala + indicador de sincronia (overlay)
 ```
 
 Regras:
@@ -30,10 +35,25 @@ Regras:
    - `terra-media` — estado; `terra-media censo` — censo imediato
    - `terra-media/painel` — abre o painel
 
-Mudanças em RAWs (`objects/`) só valem em mundos novos.
+Mudanças em RAWs (`objects/`) só valem em mundos novos. O `deploy.sh` também chama `overlay.rescan()` se o DF
+estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mundo).
+
+## Testar o multiplayer sem um segundo DF
+1. No DF: botão **Sala** → criar sala (porta 27016). Ou via WSL:
+   `./dfhack-run.exe lua "reqscript('internal/terra-media/multiplayer').criar_sala(27016, 'Host')"`
+2. Pegue o id do mundo e o tick: `lua "local a=reqscript('internal/terra-media/df_adaptador'); print(a.id_mundo(), a.tick_absoluto())"`
+3. Do WSL (o Windows é o gateway padrão, ex.: 172.30.128.1):
+   `python3 ferramentas/jogador_falso.py --host 172.30.128.1 --mundo "<id>" --nome Bruno --reino gondor --pronto --tick-base <tick> --dia-offset 0 --duracao 120`
+   (`--token` reconecta como o mesmo jogador; `--dia-offset -20` simula alguém 20 dias atrás; `--interativo` aceita comandos.)
+4. Para matar o jogador falso use `pgrep -f "^python3 -u ferramentas/jogador_falso"` (não use `pkill -f jogador_falso`:
+   ele casa com o próprio comando do shell).
 
 ## Cuidados
 - **Saves do usuário**: o `quicksave` do DFHack dispara o *autosave* do DF, que grava nos slots
   `autosave 1/2` (compartilhados entre mundos). Antes de testar salvamento, faça backup das pastas de save
   que não são de teste.
+- `connect()` do luasocket é bloqueante: porta fechada trava ~2 s, endereço inalcançável ~21 s. Por isso a
+  reconexão automática usa espera crescente e para após 5 falhas.
+- Overlays: um `Label` sem largura fixa num OverlayWidget sem moldura não aparece; use `frame_style` e
+  `updateLayout()` após `setText`. `overlay_onupdate` nem sempre é chamado — atualizamos também no `render`.
 - Mundo de teste com o mod: `region2` (fortaleza de teste nos slots de autosave).
