@@ -4,8 +4,9 @@
 --[====[
 terra-media/sala
 ================
-Abre a tela da sala multiplayer: criar sala (host), entrar em uma sala, escolher reino,
-marcar pronto, iniciar a partida e conversar com os outros jogadores.
+Abre a tela da sala multiplayer: criar sala (host), entrar em uma sala, escolher o mundo compartilhado
+(host) e baixá-lo (demais jogadores), escolher reino, marcar pronto, iniciar a partida e conversar.
+Funciona na tela de título e dentro da fortaleza.
 ]====]
 
 local gui = require('gui')
@@ -23,6 +24,7 @@ local MOTIVOS = {
     lobby = 'Lobby: o mundo fica pausado até a partida começar.',
     aguardando_jogadores = 'Jogadores insuficientes conectados: jogo pausado.',
     sincronizando = 'Sincronizando relógios...',
+    aguardando_embarque = 'Aguardando todos entrarem em suas fortalezas.',
     adiantado = 'Você está à frente de outro reino além da janela permitida: aguarde.',
     desconectado = 'Sem conexão com a sala: jogo pausado.',
 }
@@ -30,6 +32,16 @@ local MOTIVOS = {
 local function nome_reino(id)
     local r = id and reinos.obter(id)
     return r and r.nome or '-'
+end
+
+local function mb(bytes) return ('%.1f MB'):format((bytes or 0) / 1048576) end
+
+local function estado_mundo_txt(j, tem_mundo)
+    if not tem_mundo then return '-', COLOR_GREY end
+    if j.mundo_estado == 'ok' then return 'ok', COLOR_LIGHTGREEN end
+    if j.mundo_estado == 'baixando' then return tostring(j.mundo_progresso or 0) .. '%', COLOR_YELLOW end
+    if j.mundo_estado == 'erro' then return 'erro', COLOR_LIGHTRED end
+    return 'falta', COLOR_LIGHTRED
 end
 
 local function dia_de(tick)
@@ -97,10 +109,11 @@ function JanelaSala:init()
             visible = function() return mp().estado().papel ~= nil end,
             subviews = {
                 widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = 0}, text = ''},
-                widgets.Label{view_id = 'jogadores', frame = {t = 4, l = 0, h = 8}, text = '', auto_height = false},
+                widgets.Label{view_id = 'jogadores', frame = {t = 5, l = 0, h = 7}, text = '', auto_height = false},
+                widgets.Label{view_id = 'mundo', frame = {t = 12, l = 0, r = 0, h = 2}, text = '', auto_height = false},
                 widgets.Panel{
                     view_id = 'escolha',
-                    frame = {t = 13, l = 0, w = 30, h = 7},
+                    frame = {t = 15, l = 0, w = 30, h = 7},
                     visible = function()
                         local e = mp().estado()
                         return e.sala and e.sala.fase == 'lobby'
@@ -118,7 +131,7 @@ function JanelaSala:init()
                     },
                 },
                 widgets.Panel{
-                    frame = {t = 13, l = 32, h = 7},
+                    frame = {t = 15, l = 32, h = 7},
                     subviews = {
                         widgets.HotkeyLabel{view_id = 'bt_pronto', frame = {t = 0, l = 0}, key = 'CUSTOM_P',
                             label = function()
@@ -138,15 +151,21 @@ function JanelaSala:init()
                                 return e.papel == 'host' and e.sala and e.sala.fase == 'lobby'
                             end,
                             on_activate = function() mp().iniciar_partida() end},
+                        widgets.HotkeyLabel{frame = {t = 3, l = 0}, key = 'CUSTOM_M', label = t('Escolher mundo'),
+                            visible = function()
+                                local e = mp().estado()
+                                return e.papel == 'host' and e.sala and e.sala.fase == 'lobby'
+                            end,
+                            on_activate = function() self:escolher_mundo() end},
                         widgets.HotkeyLabel{frame = {t = 2, l = 0}, key = 'CUSTOM_R', label = t('Reconectar'),
                             visible = function() return not mp().estado().conectado end,
                             on_activate = function() mp().reconectar_agora() end},
-                        widgets.HotkeyLabel{frame = {t = 4, l = 0}, key = 'CUSTOM_SHIFT_X', label = t('Sair da sala'),
+                        widgets.HotkeyLabel{frame = {t = 5, l = 0}, key = 'CUSTOM_SHIFT_X', label = t('Sair da sala'),
                             on_activate = function() self:confirmar_saida() end},
                     },
                 },
-                widgets.Label{frame = {t = 21, l = 0}, text = {{text = t('Mensagens'), pen = COLOR_YELLOW}}},
-                widgets.Label{view_id = 'log', frame = {t = 22, l = 0, b = 2}, text = '', auto_height = false},
+                widgets.Label{frame = {t = 23, l = 0}, text = {{text = t('Mensagens'), pen = COLOR_YELLOW}}},
+                widgets.Label{view_id = 'log', frame = {t = 24, l = 0, b = 2}, text = '', auto_height = false},
                 widgets.EditField{view_id = 'conversa', frame = {b = 0, l = 0}, key = 'CUSTOM_ALT_M',
                                   label_text = 'Mensagem: ', text = '',
                                   on_submit = function(txt) self:conversar(txt) end},
@@ -178,6 +197,21 @@ function JanelaSala:entrar()
     if #endereco == 0 then return self:mostrar_erro('Informe o endereço do host.') end
     local ok, err = mp().entrar(endereco, porta, ler_nome(self))
     if not ok then self:mostrar_erro(err) end
+end
+
+function JanelaSala:escolher_mundo()
+    local dialogs = require('gui.dialogs')
+    local pastas = mp().mundos_locais()
+    if #pastas == 0 then
+        dialogs.showMessage(t('Escolher mundo'), t('Nenhum mundo recém-gerado encontrado na pasta save.\n'
+            .. 'Crie um mundo novo (com o mod Terra-média ativo) e volte aqui.'), COLOR_YELLOW)
+        return
+    end
+    local escolhas = {}
+    for _, p in ipairs(pastas) do escolhas[#escolhas + 1] = {text = t('save/' .. p), pasta = p} end
+    dialogs.showListPrompt(t('Mundo da sala'),
+        t('Escolha o mundo que todos vão usar.\nSó aparecem mundos recém-gerados (sem fortaleza).'),
+        COLOR_WHITE, escolhas, function(_, c) if c then mp().definir_mundo(c.pasta) end end)
 end
 
 function JanelaSala:conversar(txt)
@@ -214,6 +248,13 @@ function JanelaSala:atualizar()
     elseif s then
         cab[#cab + 1] = {text = t('Tempo liberado até ' .. dia_de(s.limite_tick) .. '.'), pen = COLOR_LIGHTGREEN}
     end
+    if fase == 'jogo' and not dfhack.isMapLoaded() then
+        local pasta = e.mundo_local or (e.sala.mundo and e.sala.mundo.pasta)
+        cab[#cab + 1] = NEWLINE
+        cab[#cab + 1] = {text = t('Partida iniciada! Feche esta tela, use "Iniciar jogo em mundo existente"'
+            .. (pasta and (' (save/' .. pasta .. ')') or '') .. ' e embarque. A sala segue conectada.'),
+            pen = COLOR_LIGHTCYAN}
+    end
     if e.papel == 'host' and fase == 'lobby' and e.motivo_nao_iniciar then
         cab[#cab + 1] = NEWLINE
         cab[#cab + 1] = {text = t('Para iniciar: ' .. e.motivo_nao_iniciar), pen = COLOR_GREY}
@@ -225,7 +266,9 @@ function JanelaSala:atualizar()
     self.subviews.cabecalho:setText(cab)
 
     local js = {}
-    js[#js + 1] = {text = t(('%-20s %-12s %-10s %s'):format('Jogador', 'Reino', 'Estado', 'Data')), pen = COLOR_YELLOW}
+    local tem_mundo = e.sala and e.sala.mundo ~= nil
+    js[#js + 1] = {text = t(('%-20s %-12s %-10s %-6s %s'):format('Jogador', 'Reino', 'Estado', 'Mundo', 'Data')),
+                   pen = COLOR_YELLOW}
     js[#js + 1] = NEWLINE
     for _, j in ipairs(e.sala and e.sala.jogadores or {}) do
         local estado_txt, cor
@@ -235,6 +278,8 @@ function JanelaSala:atualizar()
         local nome = j.nome .. (j.host and ' (host)' or '') .. (j.id == e.meu_id and ' *' or '')
         js[#js + 1] = {text = t(('%-20s %-12s '):format(nome:sub(1, 20), nome_reino(j.reino))), pen = COLOR_WHITE}
         js[#js + 1] = {text = t(('%-10s '):format(estado_txt)), pen = cor}
+        local mt, mc = estado_mundo_txt(j, tem_mundo)
+        js[#js + 1] = {text = t(('%-6s '):format(mt)), pen = mc}
         js[#js + 1] = {text = t(dia_de(j.tick)), pen = COLOR_GREY}
         js[#js + 1] = NEWLINE
     end
@@ -243,6 +288,24 @@ function JanelaSala:atualizar()
         js[#js + 1] = NEWLINE
     end
     self.subviews.jogadores:setText(js)
+
+    local mu = {}
+    local m = e.sala and e.sala.mundo
+    if not m then
+        mu[#mu + 1] = {text = t(e.papel == 'host' and 'Mundo da sala: nenhum. Use "Escolher mundo" para compartilhar um.'
+            or 'Mundo da sala: o host ainda não escolheu.'), pen = COLOR_GREY}
+    else
+        mu[#mu + 1] = {text = t('Mundo da sala: '), pen = COLOR_GREY}
+        mu[#mu + 1] = {text = t(m.pasta .. ' (' .. mb(m.total) .. ')'), pen = COLOR_WHITE}
+        mu[#mu + 1] = NEWLINE
+        if e.download then
+            mu[#mu + 1] = {text = t(('Baixando para save/%s: %d%%'):format(e.download.pasta,
+                math.floor(e.download.progresso * 100))), pen = COLOR_YELLOW}
+        elseif e.mundo_local then
+            mu[#mu + 1] = {text = t('Você tem este mundo em save/' .. e.mundo_local .. '.'), pen = COLOR_LIGHTGREEN}
+        end
+    end
+    self.subviews.mundo:setText(mu)
 
     local lg = {}
     local inicio = math.max(1, #e.log - 12)
@@ -318,11 +381,111 @@ function IndicadorSala:overlay_onupdate()
     self:updateLayout()
 end
 
-OVERLAY_WIDGETS = {indicador = IndicadorSala}
+-------------------------------------------------------------------------------
+-- Botão na tela de título (overlay): abre a sala antes de carregar um mundo
+-------------------------------------------------------------------------------
+
+BotaoTitulo = defclass(BotaoTitulo, overlay.OverlayWidget)
+BotaoTitulo.ATTRS{
+    desc = 'Botao da sala multiplayer do mod Terra-media na tela de titulo.',
+    default_pos = {x = 2, y = -4},
+    default_enabled = true,
+    viewscreens = 'title/Default',
+    frame = {w = 34, h = 3},
+    frame_style = gui.FRAME_MEDIUM,
+    frame_background = gui.CLEAR_PEN,
+}
+
+function BotaoTitulo:init()
+    self:addviews{
+        widgets.TextButton{
+            frame = {t = 0, l = 0},
+            label = t('Terra-média: Sala multiplayer'),
+            on_activate = function() dfhack.run_script('terra-media/sala') end,
+        },
+    }
+end
+
+-- religa a sala salva (se houver) assim que o DF abre
+function BotaoTitulo:render(dc)
+    if not self.religou then
+        self.religou = true
+        pcall(function() mp().carregar() end)
+    end
+    BotaoTitulo.super.render(self, dc)
+end
+
+-------------------------------------------------------------------------------
+-- Sugestão de embarque na tela de escolha do local (overlay)
+-------------------------------------------------------------------------------
+
+local function sugestao_embarque()
+    local e = mp().estado()
+    local reino = e.eu and e.eu.reino
+    if not reino then return nil end
+    local adaptador = reqscript('internal/terra-media/df_adaptador')
+    local embarque = reqscript('internal/terra-media/embarque')
+    local mundo = adaptador.coletar_mundo()
+    if not mundo then return nil end
+    local s = embarque.sugerir(mundo, reinos.ORDEM)[reino]
+    if not s then return nil end
+    s.reino = reino
+    s.nome_tipo = embarque.NOMES_TIPO[s.tipo] or s.tipo
+    return s
+end
+
+SugestaoEmbarque = defclass(SugestaoEmbarque, overlay.OverlayWidget)
+SugestaoEmbarque.ATTRS{
+    desc = 'Mostra o local de embarque sugerido para o seu reino (Terra-media).',
+    default_pos = {x = 2, y = 2},
+    default_enabled = true,
+    viewscreens = 'choose_start_site',
+    frame = {w = 46, h = 5},
+    frame_style = gui.FRAME_MEDIUM,
+    frame_background = gui.CLEAR_PEN,
+}
+
+function SugestaoEmbarque:init()
+    self:addviews{
+        widgets.Label{view_id = 'txt', frame = {t = 0, l = 0, r = 0, h = 2}, text = '', auto_height = false},
+        widgets.TextButton{
+            view_id = 'ir', frame = {t = 2, l = 0},
+            label = t('Ir para o local sugerido'),
+            on_activate = function()
+                if self.sugestao then
+                    reqscript('internal/terra-media/df_adaptador').ir_para_regiao_embarque(self.sugestao.x,
+                        self.sugestao.y)
+                end
+            end,
+        },
+    }
+end
+
+function SugestaoEmbarque:render(dc)
+    if not self.calculado then
+        self.calculado = true
+        local ok, s = pcall(sugestao_embarque)
+        self.sugestao = ok and s or nil
+        if self.sugestao then
+            local sg = self.sugestao
+            self.subviews.txt:setText({
+                {text = t('Terra-média: ' .. reinos.REINOS[sg.reino].nome), pen = COLOR_YELLOW}, NEWLINE,
+                {text = t(('Local sugerido: %s (região %d,%d)'):format(sg.nome_tipo, sg.x, sg.y)),
+                 pen = COLOR_LIGHTCYAN},
+            })
+        else
+            self.subviews.txt:setText({{text = t('Terra-média: escolha seu reino na sala'), pen = COLOR_GREY},
+                NEWLINE, {text = t('para ver o local sugerido.'), pen = COLOR_GREY}})
+            self.subviews.ir.visible = false
+        end
+        self:updateLayout()
+    end
+    SugestaoEmbarque.super.render(self, dc)
+end
+
+OVERLAY_WIDGETS = {indicador = IndicadorSala, titulo = BotaoTitulo, embarque = SugestaoEmbarque}
 
 if dfhack_flags.module then return end
 
-if not dfhack.isMapLoaded() or not dfhack.world.isFortressMode() then
-    qerror('Carregue uma fortaleza primeiro.')
-end
+pcall(function() mp().carregar() end)
 view = view and view:raise() or TelaSala{}:show()

@@ -87,8 +87,7 @@ Feito: servidor dentro do DF do host (host também é cliente via 127.0.0.1), pr
 reino único/pronto/iniciar (só host, ≥2), reinos sem jogador = IA, sincronia de 15 dias com pausa forçada,
 ausência (IA assume; 1 conectado = pausa), reconexão por token, sala salva no save do host, chat, tela "Sala",
 botões e indicador no mapa, `ferramentas/jogador_falso.py` para testes.
-Pendente: ações da fase de preparação (ficam para v0.4/v0.5, junto com economia/guerra); criação do mundo
-compartilhado (v0.3) — hoje cada jogador precisa de uma fortaleza no mesmo mundo (cópia da pasta do mundo).
+Pendente: ações da fase de preparação (ficam para v0.4/v0.5, junto com economia/guerra). Mundo compartilhado: v0.3.1.
 
 ### v0.3 — Terra-média ✅ (parcial)
 Preset de mundo, locais fixos de embarque de Erebor, Gondor, Lothlórien e Mordor, mapa estratégico de regiões in-game.
@@ -98,8 +97,17 @@ Minas Tirith→Gorgoroth 13,8 dias, Erebor→Gorgoroth 33,9); territórios inici
 tela "Mapa" (botão no mapa da fortaleza) com regiões coloridas pelo dono, clique/lista, rota a partir da capital;
 sugestão de local de embarque de cada reino no mundo do DF por afinidade de terreno; 32 testes.
 Adiado: pintar a geografia real da Terra-média no gerador do DF (não funcionou pelo modo básico, ver
-`docs/pesquisa.md`); transferência do mundo pela sala e lobby na tela de título (`scripts_modinstalled`) — a
-história do mundo não é determinística, então o host precisa enviar a pasta do mundo (~25 MB).
+`docs/pesquisa.md`). A transferência do mundo ficou na v0.3.1.
+
+### v0.3.1 — Mundo compartilhado ✅
+Sala disponível desde a tela de título (botão "Terra-média: Sala multiplayer"); host escolhe uma pasta de mundo
+recém-gerado e os jogadores baixam uma cópia pela própria sala (blocos binários, ~0,6 MB/s no cliente; nunca
+sobrescreve pastas existentes; `world.dat` só é gravado no fim); a partida só inicia quando todos têm o mundo;
+a conexão sobrevive a carregar/sair de mundos; o primeiro jogador a entrar numa fortaleza fixa a identidade do
+mundo (outros mundos são recusados); quem ainda não embarcou segura o tempo dos demais ("aguardando embarque");
+sugestão de embarque na tela de escolha do local com botão "Ir para o local sugerido"; sala e config do jogador
+em `dfhack-config/mods/terra_media/`. Limitação: após baixar o mundo é preciso reiniciar o DF (ele só lista mundos
+ao abrir) — a sala reconecta sozinha.
 
 ### v0.4 — Economia, comércio e diplomacia
 Caravanas reais entre fortalezas de jogadores, tratados, alianças, passagem, reputação.

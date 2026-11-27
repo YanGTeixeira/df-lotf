@@ -24,6 +24,11 @@ Bugs do plugin que precisam de contorno (já implementado no protótipo):
 - `tcp:connect()` é **bloqueante** e não aceita timeout: ~2 s se a porta está fechada, ~21 s se o endereço não
   responde. Mitigação na v0.2: reconexão com espera crescente e limite de tentativas. Solução definitiva possível:
   contribuir um connect não bloqueante para o plugin do DFHack.
+- Volume (v0.3.1, `prototipos/fase0/f0-rede-volume.lua`): `send` de 1 MB em socket não bloqueante (localhost) chega
+  inteiro; `receive(1)` custa ~1,3 s de CPU por MB (~0,8 MB/s); `receive(n)` **sempre devolve n bytes**, completando
+  com lixo quando chegou menos; `receive('*a')` não devolve nada. Por isso: leitura byte a byte com limite de tempo
+  por quadro (12 ms), blocos binários crus (`#BIN n`, sem base64) e pedidos pequenos (32 KB, 2 em voo) para nunca
+  encher o buffer de envio (o `send` do plugin não trata envio parcial).
 - WSL2 alcança o servidor dentro do DF pelo IP do gateway (Windows); útil para o `jogador_falso.py`.
 
 ## Leitura do jogo
@@ -68,6 +73,21 @@ Nota: API de nomes é `dfhack.translation.translateName` (o antigo `dfhack.Trans
   [World token](https://dwarffortresswiki.org/index.php/40d:World_token). Protótipo: `prototipos/fase0/f0-pintar.lua`.
 - Por enquanto: o mapa estratégico é abstrato (quadro 0..100) e cada reino recebe uma **sugestão de embarque**
   no mundo real do DF por afinidade de terreno (`world_data.region_map`: elevação, maldade, vegetação, tipo).
+
+### Mundo compartilhado (v0.3.1)
+- Pasta de mundo recém-gerado tem `world.dat`; save de fortaleza tem `world.sav` (só a primeira é compartilhada).
+- O DF monta a lista "Iniciar jogo em mundo existente" **só ao abrir** (`viewscreen_titlest.region_choice`, com
+  cabeçalhos lidos do `world.dat`): depois de baixar o mundo é preciso reiniciar o DF. Nome da pasta é livre
+  (`region2-tm` aparece normalmente).
+- Pasta de saves = `dfhack.filesystem.getBaseDir() .. 'save/'` (`dfhack.getSavePath()` aponta para o save atual,
+  e na instalação não portátil a pasta do jogo é outra).
+- Sem mundo carregado, o DFHack usa `scripts_modinstalled` da cópia em `mods/`; com mundo, a de
+  `data/installed_mods/`. O ambiente de um script é guardado por caminho de arquivo, então o estado da sala fica
+  em `package.loaded` (compartilhado) e `carregar()` reinicia o laço com o código da cópia atual.
+- Timers `dfhack.timeout(n, 'frames')` continuam vivos ao carregar/sair de um mundo; a conexão sobrevive ao
+  carregamento (o servidor ignora a lacuna de tempo para não derrubar ninguém por timeout).
+- Tela de embarque (`viewscreen_choose_start_sitest`): `location.region_pos` é o quadrado de região do cursor;
+  `zoomed_in` + `zoom_cent_x/y` (em quadrados locais, 16 por região) ampliam o mapa ali.
 
 ## dfint (tradução)
 - Traduz strings em memória, inclusive títulos de presets (`REGIÃO DE BOLSO`) → **nunca comparar por texto exibido**, sempre por id/token.

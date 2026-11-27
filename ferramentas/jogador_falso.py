@@ -8,11 +8,16 @@ Exemplo (do WSL, com o host no Windows):
     python3 ferramentas/jogador_falso.py --host 172.30.128.1 --mundo "SEED:17x17" \
         --nome Bruno --reino gondor --pronto --dia-offset 0 --duracao 60
 
+Baixar o mundo da sala (testa a transferência): --baixar-mundo /tmp/pasta
+Simular um jogador ainda na tela de título (sem data): --sem-tick
+
 Comandos digitados no terminal enquanto roda (modo --interativo):
-    reino <id> | pronto | nao_pronto | iniciar | msg <texto> | dias <n> | sair
+    reino <id> | pronto | nao_pronto | iniciar | msg <texto> | dias <n> | embarcar | sair
 """
 import argparse
+import hashlib
 import json
+import os
 import select
 import socket
 import sys
@@ -26,8 +31,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--host', required=True)
     ap.add_argument('--porta', type=int, default=27016)
-    ap.add_argument('--mundo', required=True, help='mundo_id do host (seed:LxA)')
-    ap.add_argument('--versao-mod', default='0.3.0')
+    ap.add_argument('--mundo', help='mundo_id da fortaleza (seed:LxA); vazio = ainda na tela de título')
+    ap.add_argument('--baixar-mundo', metavar='PASTA', help='baixa o mundo da sala para esta pasta')
+    ap.add_argument('--sem-tick', action='store_true', help='não envia data (como quem ainda não embarcou)')
+    ap.add_argument('--embarcar-apos', type=float, help='com --sem-tick: começa a enviar a data após N segundos')
+    ap.add_argument('--janela', type=int, default=4, help='pedidos de trechos em voo')
+    ap.add_argument('--versao-mod', default='0.3.1')
     ap.add_argument('--nome', default='Falso')
     ap.add_argument('--token')
     ap.add_argument('--reino')
@@ -42,7 +51,9 @@ def main():
     s.setblocking(False)
     buf = b''
     seq = 0
-    estado = {'tick': None, 'dias': a.dia_offset}
+    estado = {'tick': None, 'dias': a.dia_offset, 'com_tick': not a.sem_tick}
+    dl = {'versao': None, 'm': None, 'fila': [], 'voo': [], 'parte': None, 'blob_falta': None,
+          'recebidos': 0, 'inicio': None, 'pronto': False}
 
     def enviar(tipo, dados):
         nonlocal seq
@@ -50,10 +61,43 @@ def main():
         linha = json.dumps({'v': VERSAO_PROTOCOLO, 'tipo': tipo, 'seq': seq, 'dados': dados},
                            ensure_ascii=False) + '\n'
         s.sendall(linha.encode('utf-8'))
-        print(f'>> {tipo} {json.dumps(dados, ensure_ascii=False)}', flush=True)
+        if tipo != 'pedir_parte':
+            print(f'>> {tipo} {json.dumps(dados, ensure_ascii=False)}', flush=True)
 
-    ola = {'nome': a.nome, 'versao_mod': a.versao_mod, 'mundo_id': a.mundo,
-           'fortaleza': {'site_id': -1, 'nome': 'Fortaleza falsa', 'raca': 'HUMAN'}}
+    def pedir_partes():
+        while dl['fila'] and len(dl['voo']) < a.janela:
+            p = dl['fila'].pop(0)
+            dl['voo'].append(p)
+            enviar('pedir_parte', {'arquivo': p[0], 'offset': p[1], 'versao': dl['versao']})
+
+    def tratar_blob(bytes_):
+        d = dl['parte']
+        dl['parte'] = None
+        esperado = dl['voo'].pop(0)
+        assert (d['arquivo'], d['offset']) == esperado, f'fora de ordem: {d} {esperado}'
+        arq = dl['m']['arquivos'][d['arquivo'] - 1]
+        caminho = os.path.join(a.baixar_mundo, dl['m']['pasta'], arq['nome'])
+        with open(caminho, 'wb' if d['offset'] == 0 else 'ab') as f:
+            f.write(bytes_)
+        dl['recebidos'] += len(bytes_)
+        if not dl['fila'] and not dl['voo']:
+            seg = time.time() - dl['inicio']
+            print(f'** mundo baixado: {dl["recebidos"]} bytes em {seg:.1f} s '
+                  f'({dl["recebidos"] / 1048576 / max(seg, 0.001):.2f} MB/s)', flush=True)
+            h = hashlib.md5()
+            for arq in dl['m']['arquivos']:
+                with open(os.path.join(a.baixar_mundo, dl['m']['pasta'], arq['nome']), 'rb') as f:
+                    h.update(arq['nome'].encode() + f.read())
+            print(f'** md5 do mundo: {h.hexdigest()}', flush=True)
+            enviar('estado_mundo', {'estado': 'ok', 'progresso': 1})
+            dl['pronto'] = True
+        else:
+            pedir_partes()
+
+    ola = {'nome': a.nome, 'versao_mod': a.versao_mod}
+    if a.mundo:
+        ola['mundo_id'] = a.mundo
+        ola['fortaleza'] = {'site_id': -1, 'nome': 'Fortaleza falsa', 'raca': 'HUMAN'}
     if a.token:
         ola['token'] = a.token
     enviar('ola', ola)
@@ -70,22 +114,58 @@ def main():
                 print('!! conexão encerrada pelo servidor', flush=True)
                 return 1
             buf += dados
-            while b'\n' in buf:
+            while True:
+                if dl['blob_falta'] is not None:
+                    if len(buf) < dl['blob_falta']:
+                        break
+                    blob, buf = buf[:dl['blob_falta']], buf[dl['blob_falta']:]
+                    dl['blob_falta'] = None
+                    tratar_blob(blob)
+                    continue
+                if b'\n' not in buf:
+                    break
                 linha, buf = buf.split(b'\n', 1)
+                if linha.startswith(b'#BIN '):
+                    dl['blob_falta'] = int(linha[5:])
+                    continue
                 msg = json.loads(linha.decode('utf-8'))
                 tipo, d = msg['tipo'], msg['dados']
                 if tipo == 'sala':
                     js = [(j['nome'], j.get('reino'), 'on' if j['conectado'] else 'off',
-                           'pronto' if j.get('pronto') else '') for j in d['jogadores']]
-                    print(f'<< sala fase={d["fase"]} jogadores={js} ia={d.get("reinos_ia")}', flush=True)
-                    if estado['tick'] is None and a.tick_base is None:
-                        ticks = [j['tick'] for j in d['jogadores'] if j.get('tick') is not None]
-                        if ticks:
+                           'pronto' if j.get('pronto') else '', j.get('mundo_estado')) for j in d['jogadores']]
+                    print(f'<< sala fase={d["fase"]} jogadores={js} ia={d.get("reinos_ia")} '
+                          f'mundo={d.get("mundo")}', flush=True)
+                    m = d.get('mundo')
+                    if a.baixar_mundo and m and m['versao'] != dl['versao']:
+                        dl['versao'] = m['versao']
+                        enviar('pedir_manifesto', {})
+                    if a.tick_base is None:
+                        # data base = a do jogador mais lento entre os outros (vale até começar a enviar a própria)
+                        ticks = [j['tick'] for j in d['jogadores']
+                                 if j.get('tick') is not None and j['nome'] != a.nome]
+                        if ticks and (estado['tick'] is None or not estado.get('base_fixa')):
                             estado['tick'] = min(ticks)
                 elif tipo == 'sincronia':
                     if not getattr(main, '_ult_sinc', None) == d:
                         print(f'<< sincronia {d}', flush=True)
                         main._ult_sinc = d
+                elif tipo == 'manifesto':
+                    print(f'<< manifesto {d["pasta"]}: {len(d["arquivos"])} arquivos, {d["total"]} bytes', flush=True)
+                    dl['m'] = d
+                    os.makedirs(os.path.join(a.baixar_mundo, d['pasta']), exist_ok=True)
+                    dl['fila'] = []
+                    for i, arq in enumerate(d['arquivos'], 1):
+                        off = 0
+                        while True:
+                            dl['fila'].append((i, off))
+                            off += 32 * 1024
+                            if off >= arq['tamanho']:
+                                break
+                    dl['inicio'] = time.time()
+                    enviar('estado_mundo', {'estado': 'baixando', 'progresso': 0})
+                    pedir_partes()
+                elif tipo == 'mundo_parte':
+                    dl['parte'] = d
                 else:
                     print(f'<< {tipo} {json.dumps(d, ensure_ascii=False)}', flush=True)
                 if tipo == 'bem_vindo':
@@ -105,6 +185,8 @@ def main():
                 enviar('iniciar', {})
             elif cmd[0] == 'msg':
                 enviar('conversa', {'texto': cmd[1]})
+            elif cmd[0] == 'embarcar':
+                estado['com_tick'] = True
             elif cmd[0] == 'dias':
                 estado['dias'] = float(cmd[1])
             elif cmd[0] == 'sair':
@@ -113,12 +195,21 @@ def main():
         if a.pronto and reino_enviado and not pronto_enviado and time.time() - inicio > 1.5:
             enviar('pronto', {'valor': True})
             pronto_enviado = True
+        if a.embarcar_apos is not None and not estado['com_tick'] and time.time() - inicio > a.embarcar_apos:
+            estado['com_tick'] = True
+            print('** embarcou (enviando data)', flush=True)
         if time.time() - ultimo_relogio >= 1.0:
             ultimo_relogio = time.time()
             base = a.tick_base if a.tick_base is not None else (estado['tick'] or 0)
-            tick = int(base + estado['dias'] * TICKS_POR_DIA)
-            s.sendall((json.dumps({'v': 1, 'tipo': 'relogio', 'seq': 0,
-                                   'dados': {'tick': tick, 'pausado': False}}) + '\n').encode())
+            rel = {'pausado': False}
+            if estado['com_tick']:
+                estado['base_fixa'] = True
+                rel['tick'] = int(base + estado['dias'] * TICKS_POR_DIA)
+                if a.mundo:
+                    rel['mundo_id'] = a.mundo
+            s.sendall((json.dumps({'v': 1, 'tipo': 'relogio', 'seq': 0, 'dados': rel}) + '\n').encode())
+            if dl['m'] and not dl['pronto']:
+                enviar('estado_mundo', {'estado': 'baixando', 'progresso': dl['recebidos'] / max(1, dl['m']['total'])})
     print('fim do tempo', flush=True)
     return 0
 

@@ -7,22 +7,31 @@
 local socket = require('plugins.luasocket')
 
 MAX_LINHA = 1024 * 1024      -- linha maior que isso derruba a conexão
+MAX_BLOB = 1024 * 1024       -- bloco binário maior que isso derruba a conexão
 MAX_BYTES_POR_PASSO = 65536  -- limite de leitura por quadro, para não travar o jogo
+MAX_SEGUNDOS_POR_PASSO = 0.012
+-- Obs.: receive(n) do plugin sempre devolve n bytes, completando com lixo quando chegou menos;
+-- por isso só lemos 1 byte por chamada (~0,8 MB/s de CPU).
+
+-- Formato: linhas de texto terminadas em "\n". Uma linha "#BIN <n>" indica que os próximos n bytes
+-- são um bloco binário (entregue como {blob = bytes}).
 
 Conexao = defclass(Conexao)
 Conexao.ATTRS{sock = DEFAULT_NIL}
 
 function Conexao:init()
     self.buf = ''
+    self.blob_falta = nil
     self.viva = true
 end
 
--- lê o que estiver disponível; retorna lista de linhas completas
+-- lê o que estiver disponível; retorna lista de itens: linhas (string) ou blocos ({blob = bytes})
 function Conexao:receber()
-    local linhas = {}
-    if not self.viva then return linhas end
+    local itens = {}
+    if not self.viva then return itens end
     local pedacos = {}
-    for _ = 1, MAX_BYTES_POR_PASSO do
+    local inicio = os.clock()
+    for i = 1, MAX_BYTES_POR_PASSO do
         local ok, b = pcall(self.sock.receive, self.sock, 1)
         if ok and b then
             pedacos[#pedacos + 1] = b
@@ -33,16 +42,32 @@ function Conexao:receber()
             end
             break
         end
+        if i % 256 == 0 and os.clock() - inicio > MAX_SEGUNDOS_POR_PASSO then break end
     end
     if #pedacos > 0 then self.buf = self.buf .. table.concat(pedacos) end
     while true do
-        local i = self.buf:find('\n', 1, true)
-        if not i then break end
-        linhas[#linhas + 1] = self.buf:sub(1, i - 1):gsub('\r$', '')
-        self.buf = self.buf:sub(i + 1)
+        if self.blob_falta then
+            if #self.buf < self.blob_falta then break end
+            itens[#itens + 1] = {blob = self.buf:sub(1, self.blob_falta)}
+            self.buf = self.buf:sub(self.blob_falta + 1)
+            self.blob_falta = nil
+        else
+            local i = self.buf:find('\n', 1, true)
+            if not i then break end
+            local linha = self.buf:sub(1, i - 1):gsub('\r$', '')
+            self.buf = self.buf:sub(i + 1)
+            local n = linha:match('^#BIN (%d+)$')
+            if n then
+                n = tonumber(n)
+                if n > MAX_BLOB then self.viva = false break end
+                self.blob_falta = n
+            else
+                itens[#itens + 1] = linha
+            end
+        end
     end
-    if #self.buf > MAX_LINHA then self.viva = false end
-    return linhas
+    if not self.blob_falta and #self.buf > MAX_LINHA then self.viva = false end
+    return itens
 end
 
 function Conexao:enviar(texto)
@@ -50,6 +75,10 @@ function Conexao:enviar(texto)
     local ok = pcall(self.sock.send, self.sock, texto)
     if not ok then self.viva = false end
     return ok
+end
+
+function Conexao:enviar_blob(bytes)
+    return self:enviar(('#BIN %d\n'):format(#bytes) .. bytes)
 end
 
 function Conexao:fechar()
@@ -85,6 +114,11 @@ end
 function Servidor:enviar(id, texto)
     local c = self.conexoes[id]
     return c and c:enviar(texto) or false
+end
+
+function Servidor:enviar_blob(id, bytes)
+    local c = self.conexoes[id]
+    return c and c:enviar_blob(bytes) or false
 end
 
 function Servidor:fechar_conexao(id)

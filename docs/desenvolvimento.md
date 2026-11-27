@@ -4,23 +4,26 @@
 ```
 info.txt                                   metadados do mod (ID terra_media)
 objects/                                   RAWs
-scripts_modactive/                         carregado só em mundos com o mod ativo
-  terra-media.lua                          script de controle (liga no carregamento do mapa, ciclo diário)
-  terra-media/painel.lua                   painel do reino + botão "Reino" (overlay) no mapa
+scripts_modinstalled/                      disponível sempre (tela de título e dentro do mundo)
+  terra-media/sala.lua                     tela da sala + overlays: indicador (fortaleza), botão (título),
+                                           sugestão de embarque (tela de escolha do local)
   terra-media/testes.lua                   testes automáticos (rodam dentro do DF)
   internal/terra-media/
-    df_adaptador.lua                       ÚNICO arquivo que lê df.* — tudo sai como tabela Lua simples
+    df_adaptador.lua                       ÚNICO arquivo que lê df.* (e arquivos) — tudo sai como tabela Lua simples
     censo.lua                              resumo da fortaleza (puro: população, recursos, índices)
     reinos.lua                             dados dos 4 reinos (balanceamento)
     estado.lua                             estado salvo no save (puro)
     texto.lua                              UTF-8 <-> fonte do DF (CP437 sem dfint, CP850 com dfint)
     protocolo.lua                          mensagens JSON (uma por linha) e constantes da sala
     sala.lua                               lógica do servidor da sala (pura, testada)
-    rede.lua                               TCP não bloqueante sobre plugins.luasocket (com contornos)
-    multiplayer.lua                        host/cliente, relógio, sincronia, reconexão, persistência
+    mundo.lua                              mundo compartilhado: manifesto, trechos, download (puro, testado)
+    rede.lua                               TCP não bloqueante sobre plugins.luasocket (linhas + blocos binários)
+    multiplayer.lua                        host/cliente, relógio, sincronia, reconexão, download do mundo
     mapa.lua                               mapa estratégico (puro): regiões, fronteiras, marcha, territórios
     embarque.lua                           sugestão de embarque de cada reino no mundo do DF (puro)
-  terra-media/sala.lua                     tela da sala + indicador de sincronia (overlay)
+scripts_modactive/                         só em mundos com o mod ativo
+  terra-media.lua                          script de controle (liga no carregamento do mapa, ciclo diário)
+  terra-media/painel.lua                   painel do reino + botões "Reino/Sala/Mapa" (overlay) no mapa
   terra-media/mapa.lua                     tela do mapa estratégico
 ```
 
@@ -39,7 +42,10 @@ Regras:
    - `terra-media/painel` — abre o painel; `terra-media/mapa` — abre o mapa estratégico
    - para fechar uma tela pelo WSL: `lua "local m=reqscript('terra-media/mapa'); if m.view then m.view:dismiss() end"`
 
-Mudanças em RAWs (`objects/`) só valem em mundos novos. O `deploy.sh` também chama `overlay.rescan()` se o DF
+Mudanças em RAWs (`objects/`) só valem em mundos novos. O DFHack só recalcula os caminhos de scripts dos mods
+ao carregar um mundo: arquivo **novo** em `scripts_modinstalled` com o jogo aberto exige recarregar o mundo (ou
+`dfhack.internal.addScriptPath(...)`). Depois de mudar `multiplayer.lua`, rode
+`lua "reqscript('internal/terra-media/multiplayer').carregar()"` para o laço da sala passar a usar o código novo. O `deploy.sh` também chama `overlay.rescan()` se o DF
 estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mundo).
 
 ## Testar o multiplayer sem um segundo DF
@@ -51,6 +57,14 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
    (`--token` reconecta como o mesmo jogador; `--dia-offset -20` simula alguém 20 dias atrás; `--interativo` aceita comandos.)
 4. Para matar o jogador falso use `pgrep -f "^python3 -u ferramentas/jogador_falso"` (não use `pkill -f jogador_falso`:
    ele casa com o próprio comando do shell).
+
+## Testar o mundo compartilhado
+- Host (pode ser na tela de título): criar sala, `definir_mundo('region2')` (ou botão "Escolher mundo").
+- Cliente falso baixando: `jogador_falso.py ... --sem-tick --baixar-mundo /tmp/pasta` (imprime o md5 do mundo).
+- Cliente Lua de verdade (no próprio host): `lua "reqscript('internal/terra-media/multiplayer').forcar_download(true)"`
+  baixa para `save/<pasta>-tm`. Apague essa pasta depois (ela tem o arquivo-marca `.terra-media`).
+- Estado fora do save: `dfhack-config/mods/terra_media/jogador.json` e `sala.json` (na pasta do jogo).
+  **Saia da sala ao terminar os testes**, senão o DF abre como host na próxima vez.
 
 ## Cuidados
 - **Saves do usuário**: o `quicksave` do DFHack dispara o *autosave* do DF, que grava nos slots

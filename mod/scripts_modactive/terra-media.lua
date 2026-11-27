@@ -82,7 +82,7 @@ end
 dfhack.onStateChange[CHAVE] = function(sc)
     if sc == SC_MAP_UNLOADED then
         desligar()
-        multiplayer.desligar()
+        -- a sala continua ligada fora da fortaleza (tela de título); só o relógio para de andar
         estado = nil
         dfhack.onStateChange[CHAVE] = nil
         return

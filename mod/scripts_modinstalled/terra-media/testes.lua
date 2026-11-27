@@ -295,6 +295,148 @@ teste('embarque sugerido', function()
     local vistos = {}
     for _, r in pairs(s) do local k = r.x .. ',' .. r.y; assert(not vistos[k], 'repetido'); vistos[k] = true end
 end)
+-- mundo compartilhado ------------------------------------------------------------
+local mundo = reqscript('internal/terra-media/mundo')
+
+-- sistema de arquivos em memória: arquivos[caminho] = conteúdo; pastas[caminho] = true
+local function fs_falso(arquivos)
+    local fs = {arquivos = arquivos or {}, pastas = {}}
+    for c in pairs(fs.arquivos) do fs.pastas[c:match('^(.*)/[^/]*$')] = true end
+    function fs.listar(dir)
+        local l = {}
+        for c in pairs(fs.arquivos) do
+            local d, n = c:match('^(.*)/([^/]*)$')
+            if d == dir then l[#l + 1] = n end
+        end
+        table.sort(l)
+        return l
+    end
+    function fs.tamanho(c) return fs.arquivos[c] and #fs.arquivos[c] or nil end
+    function fs.existe(c) return fs.arquivos[c] ~= nil or fs.pastas[c] ~= nil end
+    function fs.criar_pasta(c) fs.pastas[c] = true return true end
+    function fs.renomear(a, b) fs.arquivos[b], fs.arquivos[a] = fs.arquivos[a], nil return true end
+    function fs.ler(c, off, n) return fs.arquivos[c] and fs.arquivos[c]:sub(off + 1, off + n) end
+    function fs.gravar(c, dados, truncar)
+        fs.arquivos[c] = (truncar and '' or (fs.arquivos[c] or '')) .. dados
+        return true
+    end
+    return fs
+end
+
+local function mundo_falso()
+    local grande = {}
+    for i = 1, 5000 do grande[i] = string.char(i % 256) .. 'xyz' end   -- 20 KB binário
+    grande = table.concat(grande):rep(4)                                -- 80 KB (3 partes)
+    return fs_falso{
+        ['save/r1/world.dat'] = 'MUNDO' .. ('\0'):rep(100),
+        ['save/r1/unit-1.dat'] = grande,
+        ['save/r1/vazio.dat'] = '',
+        ['save/r1/dfhack-status.dat'] = 'nao copiar',
+        ['save/forte/world.sav'] = 'fortaleza',
+    }
+end
+
+teste('mundo: manifesto', function()
+    local fs = mundo_falso()
+    local l = mundo.mundos_disponiveis(fs, 'save/', {'forte', 'r1'})
+    igual(#l, 1); igual(l[1], 'r1')
+    assert(not mundo.manifesto(fs, 'save/', 'forte'), 'save de fortaleza não pode ser compartilhado')
+    local m = mundo.manifesto(fs, 'save/', 'r1')
+    igual(#m.arquivos, 3, 'sem arquivos dfhack-*')
+    igual(m.arquivos[#m.arquivos].nome, 'world.dat', 'world.dat por último')
+    igual(m.total, 105 + 80000)
+    assert(mundo.manifesto_valido(m))
+    m.arquivos[1].nome = '../../x'
+    assert(not mundo.manifesto_valido(m), 'nome com caminho é rejeitado')
+    assert(not mundo.nome_seguro('a/b') and not mundo.nome_seguro('..') and mundo.nome_seguro('region 2'))
+end)
+teste('mundo: download completo', function()
+    local fs = mundo_falso()
+    local m = mundo.manifesto(fs, 'save/', 'r1')
+    local pasta, ja = mundo.destino(fs, 'save/', m)
+    igual(ja, true, 'o host já tem')
+    igual(pasta, 'r1')
+    pasta, ja = mundo.destino(fs, 'save/', m, true)
+    igual(pasta, 'r1-tm'); igual(ja, false)
+    local dl = mundo.novo_download(fs, 'save/', m, pasta)
+    local voltas = 0
+    while not dl.concluido and voltas < 100 do
+        voltas = voltas + 1
+        local pedidos = mundo.proximos_pedidos(dl)
+        assert(#pedidos <= mundo.JANELA_PEDIDOS)
+        for _, p in ipairs(pedidos) do
+            local bytes = mundo.ler_parte(fs, 'save/', m, p.arquivo, p.offset)
+            mundo.receber_parte(dl, p, bytes)
+            assert(not dl.erro, dl.erro)
+            -- world.dat só aparece no fim (o DF não lista o mundo incompleto)
+            if not dl.concluido then assert(not fs.existe('save/r1-tm/world.dat')) end
+        end
+    end
+    assert(dl.concluido, 'download não terminou')
+    igual(mundo.progresso(dl), 1)
+    for _, a in ipairs(m.arquivos) do
+        igual(fs.arquivos['save/r1-tm/' .. a.nome], fs.arquivos['save/r1/' .. a.nome], a.nome)
+    end
+    local p2, ja2 = mundo.destino(fs, 'save/', m, true)
+    igual(p2, 'r1-tm'); igual(ja2, true, 'cópia completa é reconhecida')
+    -- outra pasta com o mesmo nome, mas de outro mundo: não sobrescreve
+    fs.arquivos['save/r1-tm/world.dat'] = 'outro'
+    igual((mundo.destino(fs, 'save/', m, true)), 'r1-tm2')
+end)
+teste('mundo: trecho fora de ordem', function()
+    local fs = mundo_falso()
+    local m = mundo.manifesto(fs, 'save/', 'r1')
+    local dl = mundo.novo_download(fs, 'save/', m, 'x')
+    local p = mundo.proximos_pedidos(dl)
+    mundo.receber_parte(dl, p[2], mundo.ler_parte(fs, 'save/', m, p[2].arquivo, p[2].offset))
+    assert(dl.erro, 'deveria acusar ordem errada')
+    assert(not mundo.ler_parte(fs, 'save/', m, 99, 0), 'índice inválido')
+    assert(not mundo.ler_parte(fs, 'save/', m, 1, -5), 'offset inválido')
+end)
+teste('sala: mundo compartilhado', function()
+    local fs = mundo_falso()
+    local n = 0
+    local S = sala.nova{versao_mod = 'v', segredo_host = 'S', reinos_validos = REINOS_IDS,
+                        gerar_token = function() n = n + 1 return 'tok' .. n end,
+                        manifesto = function(p) return mundo.manifesto(fs, 'save/', p) end,
+                        ler_parte = function(m, i, o) return mundo.ler_parte(fs, 'save/', m, i, o) end}
+    ola(S, 1, 'A', {segredo = 'S', mundo_id = nil}); ola(S, 2, 'B')
+    assert(tem(sala.processar(S, 2, msg('definir_mundo', {pasta = 'r1'}), 0), 'erro', 'nao_host'))
+    assert(tem(sala.processar(S, 1, msg('definir_mundo', {pasta = 'forte'}), 0), 'erro', 'mundo_invalido'))
+    local r = sala.processar(S, 1, msg('definir_mundo', {pasta = 'r1'}), 0)
+    local snap = tem(r, 'sala').dados
+    igual(snap.mundo.pasta, 'r1'); igual(snap.mundo.versao, 1)
+    igual(S.jogadores[1].mundo_estado, 'ok', 'host já tem o mundo')
+    local man = tem(sala.processar(S, 2, msg('pedir_manifesto', {}), 0), 'manifesto').dados
+    igual(#man.arquivos, 3)
+    local parte = tem(sala.processar(S, 2, msg('pedir_parte', {arquivo = 1, offset = 0, versao = 1}), 0), 'mundo_parte')
+    igual(#parte.blob, mundo.TAMANHO_PARTE)
+    assert(tem(sala.processar(S, 2, msg('pedir_parte', {arquivo = 1, offset = 0, versao = 7}), 0), 'erro', 'mundo_mudou'))
+    -- não inicia enquanto B não tiver o mundo
+    for i, rr in ipairs({'erebor', 'gondor'}) do
+        sala.processar(S, i, msg('escolher_reino', {reino = rr}), 0)
+        sala.processar(S, i, msg('pronto', {valor = true}), 0)
+    end
+    assert(sala.motivo_nao_iniciar(S):find('mundo'), 'precisa do mundo')
+    sala.processar(S, 2, msg('estado_mundo', {estado = 'baixando', progresso = 0.5}), 0)
+    igual(S.jogadores[2].mundo_progresso, 50)
+    sala.processar(S, 2, msg('estado_mundo', {estado = 'ok'}), 0)
+    igual(sala.motivo_nao_iniciar(S), nil)
+    -- o primeiro a entrar numa fortaleza fixa o mundo; outro mundo é recusado
+    sala.processar(S, 1, msg('iniciar'), 0)
+    sala.processar(S, 1, msg('relogio', {tick = 10, mundo_id = 'W1'}), 0)
+    igual(S.mundo_id, 'W1')
+    assert(tem(sala.processar(S, 2, msg('relogio', {tick = 10, mundo_id = 'W2'}), 0), 'erro', 'mundo'))
+    -- quem ainda não embarcou segura o tempo dos outros
+    local s1 = tem(sala.processar(S, 1, msg('relogio', {tick = 10}), 0), 'sincronia').dados
+    igual(s1.motivo, 'aguardando_embarque'); igual(s1.esperando, 'B')
+end)
+teste('sala: renovar após travamento', function()
+    local S = nova_sala()
+    ola(S, 1, 'A'); ola(S, 2, 'B')
+    sala.renovar(S, 1000)
+    igual(#sala.expiradas(S, 1000 + P.TIMEOUT_SEGUNDOS - 1), 0)
+end)
 teste('ausência: IA e pausa', function()
     local S = sala_em_jogo()
     local r = sala.desconectar(S, 3, 0)
@@ -344,6 +486,28 @@ if adaptador.jogo_carregado() then
         assert(b.fortaleza.site_id >= 0)
         local r = censo.resumir(b, nil)
         igual(r.populacao.total, #b.unidades)
+    end)
+    teste('mundo: download com arquivos reais', function()
+        local fs, base = adaptador.sistema_arquivos(), adaptador.pasta_saves()
+        local pastas = mundo.mundos_disponiveis(fs, base, adaptador.listar_pastas(base))
+        if #pastas == 0 then return end
+        local m = assert(mundo.manifesto(fs, base, pastas[1]))
+        local destino = '.terra-media-teste'
+        local dl = mundo.novo_download(fs, base, m, destino)
+        while not dl.concluido and not dl.erro do
+            for _, p in ipairs(mundo.proximos_pedidos(dl)) do
+                mundo.receber_parte(dl, p, mundo.ler_parte(fs, base, m, p.arquivo, p.offset))
+            end
+        end
+        assert(not dl.erro, dl.erro)
+        for _, a in ipairs(m.arquivos) do
+            local orig = fs.ler(base .. m.pasta .. '/' .. a.nome, 0, a.tamanho)
+            local copia = fs.ler(base .. destino .. '/' .. a.nome, 0, a.tamanho)
+            assert(orig == copia, 'conteúdo diferente: ' .. a.nome)
+            os.remove(base .. destino .. '/' .. a.nome)
+        end
+        os.remove(base .. destino .. '/.terra-media')
+        dfhack.filesystem.rmdir(base .. destino)
     end)
     teste('persistencia ida e volta', function()
         adaptador.salvar_dados('terra-media/teste', {a = 1, b = {c = 'ção'}})

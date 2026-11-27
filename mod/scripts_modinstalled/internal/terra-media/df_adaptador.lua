@@ -20,6 +20,7 @@ end
 TICKS_POR_DIA = 1200
 TICKS_POR_ANO = 403200
 function tick_absoluto()
+    if not jogo_carregado() then return nil end
     return df.global.cur_year * TICKS_POR_ANO + df.global.cur_year_tick
 end
 
@@ -99,6 +100,12 @@ function coletar_itens()
     return lista
 end
 
+-- fortaleza atual, ou nil fora de um jogo
+function info_fortaleza_opcional()
+    if not jogo_carregado() then return nil end
+    return info_fortaleza()
+end
+
 -- pacote completo de dados brutos para o censo
 function coletar()
     return {
@@ -121,22 +128,24 @@ end
 
 -- identidade do mundo (igual em todas as máquinas que usam o mesmo mundo; não depende de tradução)
 function id_mundo()
+    if not dfhack.isWorldLoaded() then return nil end
     local w = df.global.world
     return ('%s:%dx%d'):format(tostring(w.worldgen.worldgen_parms.seed), w.world_data.world_width,
         w.world_data.world_height)
 end
 
 function pausado()
+    if not jogo_carregado() then return true end
     return df.global.pause_state
 end
 
 function pausar()
-    df.global.pause_state = true
+    if jogo_carregado() then df.global.pause_state = true end
 end
 
--- mensagem no topo da tela do DF (texto já convertido para a fonte do DF)
+-- mensagem no topo da tela do DF (texto já convertido para a fonte do DF); fora de um jogo, não faz nada
 function anunciar(texto_df, cor)
-    dfhack.gui.showAnnouncement(texto_df, cor or COLOR_YELLOW)
+    if jogo_carregado() then dfhack.gui.showAnnouncement(texto_df, cor or COLOR_YELLOW) end
 end
 
 -- relógio real em segundos (para timeouts de rede)
@@ -163,4 +172,103 @@ function coletar_mundo()
     local site = df.world_site.find(df.global.plotinfo.site_id)
     return {largura = wd.world_width, altura = wd.world_height, celulas = celulas,
             fortaleza = site and {x = site.pos.x, y = site.pos.y} or nil}
+end
+
+-------------------------------------------------------------------------------
+-- Arquivos (saves e estado do mod fora do save)
+-------------------------------------------------------------------------------
+
+-- pasta "save" do DF (na pasta de dados do usuário, que pode ser diferente da pasta do jogo)
+function pasta_saves()
+    return dfhack.filesystem.getBaseDir() .. 'save/'
+end
+
+-- pasta para arquivos do mod que não ficam dentro de um save (sala do host, config do jogador)
+function pasta_estado()
+    local p = 'dfhack-config/mods/terra_media/'
+    dfhack.filesystem.mkdir_recursive(p)
+    return p
+end
+
+function listar_pastas(base)
+    local lista = {}
+    for _, nome in ipairs(dfhack.filesystem.listdir(base) or {}) do
+        if nome ~= '.' and nome ~= '..' and dfhack.filesystem.isdir(base .. nome) then lista[#lista + 1] = nome end
+    end
+    table.sort(lista)
+    return lista
+end
+
+function listar_arquivos(pasta)
+    local lista = {}
+    for _, nome in ipairs(dfhack.filesystem.listdir(pasta) or {}) do
+        if dfhack.filesystem.isfile(pasta .. '/' .. nome) then lista[#lista + 1] = nome end
+    end
+    table.sort(lista)
+    return lista
+end
+
+function tamanho_arquivo(caminho)
+    local f = io.open(caminho, 'rb')
+    if not f then return nil end
+    local n = f:seek('end')
+    f:close()
+    return n
+end
+
+function existe(caminho) return dfhack.filesystem.exists(caminho) end
+function criar_pasta(caminho) return dfhack.filesystem.mkdir_recursive(caminho) end
+function renomear(de, para) return os.rename(de, para) end
+
+function ler_json(caminho)
+    local ok, v = pcall(require('json').decode_file, caminho)
+    return ok and v or nil
+end
+
+function gravar_json(caminho, valor)
+    require('json').encode_file(valor, caminho, {pretty = false})
+end
+
+-- lê n bytes de um arquivo a partir de offset (binário)
+function ler_trecho(caminho, offset, n)
+    local f = io.open(caminho, 'rb')
+    if not f then return nil end
+    f:seek('set', offset)
+    local dados = n > 0 and f:read(n) or ''
+    f:close()
+    return dados or ''
+end
+
+-- grava (truncando ou acrescentando) dados num arquivo binário
+function gravar_trecho(caminho, dados, truncar)
+    local f = io.open(caminho, truncar and 'wb' or 'ab')
+    if not f then return false end
+    f:write(dados)
+    f:close()
+    return true
+end
+
+-- funções de arquivo no formato que mundo.lua espera
+function sistema_arquivos()
+    return {
+        listar = listar_arquivos, tamanho = tamanho_arquivo, existe = existe, criar_pasta = criar_pasta,
+        renomear = renomear, ler = ler_trecho, gravar = gravar_trecho,
+    }
+end
+
+-- tela de escolha do local de embarque: está aberta?
+function tela_embarque()
+    local s = dfhack.gui.getDFViewscreen(true)
+    return df.viewscreen_choose_start_sitest:is_instance(s) and s or nil
+end
+
+-- leva o mapa de embarque (já ampliado) até um quadrado de região do mundo
+function ir_para_regiao_embarque(x, y)
+    local s = tela_embarque()
+    if not s then return false end
+    s.location.region_pos.x, s.location.region_pos.y = x, y
+    s.region_cent_x, s.region_cent_y = x, y
+    s.zoomed_in = true
+    s.zoom_cent_x, s.zoom_cent_y = x * 16 + 8, y * 16 + 8   -- o zoom usa quadrados locais (16 por região)
+    return true
 end

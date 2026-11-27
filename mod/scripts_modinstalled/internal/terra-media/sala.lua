@@ -9,7 +9,9 @@ local mapa = reqscript('internal/terra-media/mapa')
 
 local function contar(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 
--- config = {mundo_id, versao_mod, segredo_host, reinos_validos = {ids}, gerar_token = function() end}
+-- config = {mundo_id, versao_mod, segredo_host, reinos_validos = {ids}, gerar_token = function() end,
+--           manifesto = function(pasta) -> m | nil, erro,      (mundo compartilhado; opcionais)
+--           ler_parte = function(m, arquivo, offset) -> bytes | nil}
 function nova(config)
     return {
         fase = 'lobby',
@@ -18,6 +20,9 @@ function nova(config)
         segredo_host = config.segredo_host,
         reinos_validos = config.reinos_validos or {},
         gerar_token = config.gerar_token,
+        manifesto = config.manifesto,
+        ler_parte = config.ler_parte,
+        mundo = nil,        -- manifesto do mundo compartilhado (definido pelo host)
         jogadores = {},     -- [id] = jogador
         ordem = {},         -- ids na ordem de entrada
         conexoes = {},      -- [con] = id do jogador (não é salvo)
@@ -64,16 +69,25 @@ function reinos_livres(S)
     return livres
 end
 
+-- resumo do mundo compartilhado (o manifesto completo vai só por pedido)
+function resumo_mundo(S)
+    local m = S.mundo
+    if not m then return nil end
+    return {pasta = m.pasta, total = m.total, arquivos = #m.arquivos, versao = m.versao}
+end
+
 -- visão pública da sala (sem tokens)
 function snapshot(S)
     local js = {}
     for _, id in ipairs(S.ordem) do
         local j = S.jogadores[id]
         js[#js + 1] = {id = j.id, nome = j.nome, reino = j.reino, pronto = j.pronto, conectado = j.conectado,
-                       ia = j.ia, host = j.host, tick = j.tick, fortaleza = j.fortaleza}
+                       ia = j.ia, host = j.host, tick = j.tick, fortaleza = j.fortaleza,
+                       mundo_estado = j.mundo_estado, mundo_progresso = j.mundo_progresso}
     end
     return {fase = S.fase, jogadores = js, reinos_ia = S.fase == 'jogo' and reinos_livres(S) or {},
-            versao_mod = S.versao_mod, territorios = S.territorios, janelas = S.janelas}
+            versao_mod = S.versao_mod, territorios = S.territorios, janelas = S.janelas,
+            mundo = resumo_mundo(S)}
 end
 
 -- janela de sincronia (em dias) entre dois reinos. Padrão: P.DIAS_SINCRONIA (paz).
@@ -106,7 +120,7 @@ function sincronia(S, j)
     end
     local limite, menor, quem
     for _, o in ipairs(on) do
-        if o.tick == nil then return {bloqueado = true, motivo = 'sincronizando'} end
+        if o.tick == nil then return {bloqueado = true, motivo = 'aguardando_embarque', esperando = o.nome} end
         if o.id ~= j.id then
             local l = o.tick + janela(S, j.reino, o.reino) * P.TICKS_POR_DIA
             if not limite or l < limite then limite, quem = l, o end
@@ -146,7 +160,7 @@ function H.ola(S, con, d, agora, saidas)
             :format(tostring(S.versao_mod), tostring(d.versao_mod)))
         return
     end
-    if S.mundo_id and d.mundo_id ~= S.mundo_id then
+    if S.mundo_id and d.mundo_id and d.mundo_id ~= S.mundo_id then
         saidas[#saidas + 1] = erro(con, 'mundo', 'Seu mundo e diferente do mundo da sala.')
         return
     end
@@ -207,6 +221,7 @@ function motivo_nao_iniciar(S)
     for _, o in ipairs(on) do
         if not o.reino then return o.nome .. ' ainda nao escolheu um reino.' end
         if not o.pronto then return o.nome .. ' ainda nao esta pronto.' end
+        if S.mundo and o.mundo_estado ~= 'ok' then return o.nome .. ' ainda nao tem o mundo da sala.' end
     end
     return nil
 end
@@ -223,6 +238,14 @@ function H.iniciar(S, con, d, agora, saidas, j)
 end
 
 function H.relogio(S, con, d, agora, saidas, j)
+    if type(d.mundo_id) == 'string' then
+        if not S.mundo_id then
+            S.mundo_id = d.mundo_id     -- o primeiro jogador a entrar numa fortaleza fixa o mundo da sala
+        elseif d.mundo_id ~= S.mundo_id then
+            saidas[#saidas + 1] = erro(con, 'mundo', 'Sua fortaleza esta em outro mundo, diferente do mundo da sala.')
+            return
+        end
+    end
     if type(d.tick) == 'number' then j.tick = d.tick end
     j.pausado = d.pausado and true or false
     saidas[#saidas + 1] = {para = con, tipo = 'sincronia', dados = sincronia(S, j)}
@@ -236,6 +259,56 @@ end
 function H.sair(S, con, d, agora, saidas, j)
     local extra = desconectar(S, con, agora)
     for _, s in ipairs(extra) do saidas[#saidas + 1] = s end
+end
+
+-- host escolhe a pasta de mundo a compartilhar
+function H.definir_mundo(S, con, d, agora, saidas, j)
+    if not j.host then return saidas, erro(con, 'nao_host', 'Somente o host escolhe o mundo.') end
+    if S.fase ~= 'lobby' then return saidas, erro(con, 'fase', 'O mundo so pode ser trocado no lobby.') end
+    if not S.manifesto then return saidas, erro(con, 'sem_suporte', 'Este servidor nao compartilha mundos.') end
+    local m, err = S.manifesto(d.pasta)
+    if not m then return saidas, erro(con, 'mundo_invalido', err or 'Mundo invalido.') end
+    m.versao = ((S.mundo and S.mundo.versao) or 0) + 1
+    S.mundo, S.mundo_id = m, nil
+    for _, o in pairs(S.jogadores) do
+        o.pronto = false
+        if not o.host then o.mundo_estado, o.mundo_progresso = nil, nil end
+    end
+    j.mundo_estado = 'ok'
+    difusao_sala(S, saidas)
+    aviso(saidas, 'Mundo da sala: ' .. m.pasta .. '. Os jogadores vao baixar uma copia.')
+end
+
+function H.pedir_manifesto(S, con, d, agora, saidas, j)
+    if not S.mundo then return saidas, erro(con, 'sem_mundo', 'A sala ainda nao tem mundo.') end
+    saidas[#saidas + 1] = {para = con, tipo = 'manifesto', dados = S.mundo}
+end
+
+function H.pedir_parte(S, con, d, agora, saidas, j)
+    if not (S.mundo and S.ler_parte) or d.versao ~= S.mundo.versao then
+        return saidas, erro(con, 'mundo_mudou', 'O mundo da sala mudou; recomece o download.')
+    end
+    local bytes = S.ler_parte(S.mundo, d.arquivo, d.offset)
+    if not bytes then return saidas, erro(con, 'parte_invalida', 'Trecho invalido.') end
+    saidas[#saidas + 1] = {para = con, tipo = 'mundo_parte', dados = {arquivo = d.arquivo, offset = d.offset},
+                           blob = bytes}
+end
+
+local ESTADOS_MUNDO = {ok = true, baixando = true, falta = true, erro = true}
+function H.estado_mundo(S, con, d, agora, saidas, j)
+    if not ESTADOS_MUNDO[d.estado] then return end
+    local mudou = j.mundo_estado ~= d.estado
+    j.mundo_estado = d.estado
+    j.mundo_progresso = type(d.progresso) == 'number' and math.floor(d.progresso * 100) or nil
+    if mudou or d.estado ~= 'baixando' then difusao_sala(S, saidas) end
+end
+
+-- depois de o DF ficar travado (ex.: carregando um mundo), não derruba ninguém por timeout
+function renovar(S, agora)
+    for _, id in pairs(S.conexoes) do
+        local j = S.jogadores[id]
+        if j then j.ultima_msg = agora end
+    end
 end
 
 -- processa uma mensagem de uma conexão; retorna lista de saídas
@@ -296,7 +369,7 @@ function para_salvar(S)
                        fortaleza = j.fortaleza}
     end
     return {fase = S.fase, mundo_id = S.mundo_id, versao_mod = S.versao_mod, ordem = S.ordem, jogadores = js,
-            proximo_id = S.proximo_id, janelas = S.janelas, territorios = S.territorios}
+            proximo_id = S.proximo_id, janelas = S.janelas, territorios = S.territorios, mundo = S.mundo}
 end
 
 function restaurar(dados, config)
@@ -307,6 +380,7 @@ function restaurar(dados, config)
     S.proximo_id = dados.proximo_id or 1
     S.janelas = dados.janelas
     S.territorios = dados.territorios or S.territorios
+    S.mundo = dados.mundo
     for _, j in ipairs(dados.jogadores or {}) do
         j.conectado, j.pronto = false, false
         j.ia = S.fase == 'jogo'
