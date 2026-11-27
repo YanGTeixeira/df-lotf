@@ -276,6 +276,25 @@ teste('mapa: territórios iniciais', function()
     local S = sala_em_jogo()
     igual(S.territorios.minas_tirith, 'gondor', 'territórios ao iniciar')
 end)
+teste('arte do mapa: marcadores e máscara', function()
+    local arte = reqscript('internal/terra-media/mapa_arte')
+    igual(#arte.ORDEM_REGIOES, #mapa.REGIOES, 'regiões na máscara')
+    for tam, tm in pairs(arte.TAMANHOS) do
+        igual(#arte.MASCARAS[tam], tm.h, 'linhas da máscara ' .. tam)
+        igual(#arte.MASCARAS[tam][1], tm.w, 'colunas da máscara ' .. tam)
+        local usadas = {}
+        for _, r in ipairs(mapa.REGIOES) do
+            local cx, cy = arte.celula(tam, r.x, r.y)
+            local k = cy * tm.w + cx
+            if usadas[k] then error(('%s: %s e %s na mesma célula'):format(tam, usadas[k], r.id)) end
+            usadas[k] = r.id
+            igual(arte.regiao_da_celula(tam, cx, cy), r.id, tam .. ': célula do marcador de ' .. r.id)
+        end
+    end
+    igual(arte.escolher_tamanho(200, 80), 'grande')
+    igual(arte.escolher_tamanho(90, 40), 'pequeno')
+    igual(arte.regiao_da_celula('grande', 0, 0), nil, 'mar/borda')
+end)
 teste('embarque sugerido', function()
     local embarque = reqscript('internal/terra-media/embarque')
     local cel = {}

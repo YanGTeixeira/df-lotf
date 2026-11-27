@@ -363,6 +363,7 @@ function publico(D)
     for _, ev in pairs(D.eventos) do
         if ev.tipo == 'caravana' then
             caravanas[#caravanas + 1] = {id = ev.id, de = ev.de, para = ev.para, chegada_tick = ev.chegada_tick,
+                                         partida_tick = ev.partida_tick, caminho = ev.caminho,
                                          dias = ev.dias, itens = #ev.itens, valor = valor_total(ev.itens)}
         end
     end

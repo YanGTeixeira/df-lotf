@@ -3,6 +3,7 @@
 ## Estrutura do mod (`mod/`)
 ```
 info.txt                                   metadados do mod (ID terra_media)
+arte/                                      PNGs gerados por ferramentas/gerar_arte.py (não edite à mão)
 objects/                                   RAWs
 scripts_modinstalled/                      disponível sempre (tela de título e dentro do mundo)
   terra-media/sala.lua                     tela da sala + overlays: indicador (fortaleza), botão (título),
@@ -22,6 +23,9 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     mapa.lua                               mapa estratégico (puro): regiões, fronteiras, marcha, territórios
     embarque.lua                           sugestão de embarque de cada reino no mundo do DF (puro)
     diplomacia.lua                         relações, tratados, reputação, propostas, caravanas/eventos (puro)
+    mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
+    tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
+                                           diálogos (mensagem/confirmar/escolher)
 scripts_modactive/                         só em mundos com o mod ativo
   terra-media.lua                          script de controle (liga no carregamento do mapa, ciclo diário)
   terra-media/painel.lua                   painel do reino + botões "Reino/Sala/Mapa" (overlay) no mapa
@@ -30,6 +34,8 @@ scripts_modactive/                         só em mundos com o mod ativo
 ```
 
 Regras:
+- Telas novas usam `tema.Janela`, `tema.Secao`, `tema.Botao` (com `enabled`/`motivo` em vez de esconder ações) e
+  os diálogos de `tema` (não os de `gui.dialogs`, exceto o campo de texto).
 - Código e textos em português. Strings exibidas na tela **sempre** passam por `texto.t()`.
 - Só `df_adaptador.lua` toca em `df.*`. Lógica nova vai em módulos puros e ganha teste em `testes.lua`.
 - Nunca comparar textos exibidos (o dfint traduz em memória) — use ids/tokens.
@@ -59,6 +65,16 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
    (`--token` reconecta como o mesmo jogador; `--dia-offset -20` simula alguém 20 dias atrás; `--interativo` aceita comandos.)
 4. Para matar o jogador falso use `pgrep -f "^python3 -u ferramentas/jogador_falso"` (não use `pkill -f jogador_falso`:
    ele casa com o próprio comando do shell).
+
+## Arte (mapa, moldura, brasões)
+- `python3 ferramentas/gerar_arte.py` regenera `mod/arte/*.png` e `mapa_arte.lua` (precisa de Pillow, numpy, scipy
+  e das fontes Palatino do Windows — `--fontes` muda a pasta). Rode depois de mexer em regiões de `mapa.lua`.
+- Cada PNG tem o hash do conteúdo no nome: o DFHack guarda texturas pelo caminho, então um arquivo novo com o
+  mesmo nome não seria recarregado sem reiniciar o DF.
+- Peças em `marcadores-*.png`: escudos, rota, caravana, local, tintas de território, bordas (máscara de lados
+  n=1, s=2, o=4, l=8) e combinações `marcador+tinta` (o DF só mistura UMA peça sobre o fundo).
+- Para ver uma tela pelo WSL: `dfhack-config/reabrir.sh terra-media/mapa` (fecha as telas do mod, abre a pedida
+  e tira um print em `dfhack-config/full.png`).
 
 ## Testar diplomacia e comércio
 - `jogador_falso.py ... --mercado` publica um mercado falso (barras de ferro, carvalho);

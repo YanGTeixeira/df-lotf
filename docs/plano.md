@@ -127,6 +127,22 @@ Limitações: comida/bebida e itens dentro de recipientes ainda não são comerc
 passagem só terá efeito real com exércitos (v0.5); itens são validados por confiança (o cliente informa o que
 retirou).
 
+### v0.4.1 — Tema e UX ✅
+Cara de Terra-média em todas as telas do mod. **Mapa ilustrado** original em pergaminho (gerado por
+`ferramentas/gerar_arte.py` a partir das coordenadas de `mapa.lua` — nada copiado de mapas oficiais): costa,
+mares, cordilheiras, florestas, rios, estradas, pântanos, deserto, Mordor, rosa dos ventos e nomes. No jogo, o
+mapa é pintado como textura, com territórios tingidos e contornados na cor de cada reino, região sob o mouse e
+selecionada em destaque, rota de marcha pontilhada a partir da sua capital, escudos nas capitais e caravanas
+andando pelo caminho conforme a data. Clique em qualquer ponto da região; lista com busca. Dois tamanhos (escolhido
+pela tela); sem modo gráfico cai no mapa em letras. **Tema**: moldura própria (bronze e ouro), seções, botões
+clicáveis com atalho que ficam apagados quando não se aplicam (e explicam o motivo ao clicar), diálogos próprios,
+brasões dos quatro reinos e estandarte. **Telas refeitas**: painel do reino (cartões com brasão para escolher,
+população e recursos lado a lado), diplomacia (todas as ações visíveis, confirmação com custo de reputação,
+propostas abertas num diálogo com detalhes, barra de reputação), carga (setas ±1, Shift ±10, Tab troca de lista,
+balanço da troca), sala (estandarte, cartões de reino com "livre/ocupado", botões do lobby só no lobby, atalhos na
+partida), botão da tela de título, indicador da sala (some fora de uma sala), barra de botões com aviso de
+propostas novas e sugestão de embarque com brasão.
+
 ### v0.5 — Guerra
 Esquadrões enviados contra outro jogador chegam como cerco no DF dele; resultado volta ao atacante. Conquista de territórios.
 
@@ -146,6 +162,7 @@ mod/                          # pasta que vai para Dwarf Fortress/mods/
   objects/                    # RAWs (criaturas, entidades, materiais...)
   scripts_modactive/          # Lua carregado quando o mod está ativo no save
   scripts_modinstalled/       # Lua disponível sempre (lobby, criar mundo)
+  arte/                       # PNGs gerados (mapa, moldura, marcadores, brasões); nome leva hash do conteúdo
 docs/
-ferramentas/                  # scripts de dev (deploy para o DF, testes)
+ferramentas/                  # scripts de dev (deploy, jogador falso, gerar_arte.py)
 ```

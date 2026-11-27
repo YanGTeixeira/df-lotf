@@ -43,7 +43,7 @@ def main():
     ap.add_argument('--aceitar-propostas', action='store_true')
     ap.add_argument('--mercado', action='store_true')
     ap.add_argument('--janela', type=int, default=4, help='pedidos de trechos em voo')
-    ap.add_argument('--versao-mod', default='0.4.0')
+    ap.add_argument('--versao-mod', default='0.4.1')
     ap.add_argument('--nome', default='Falso')
     ap.add_argument('--token')
     ap.add_argument('--reino')

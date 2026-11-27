@@ -1,3 +1,4 @@
 *.png
+!mod/arte/*.png
 *.log
 __pycache__/

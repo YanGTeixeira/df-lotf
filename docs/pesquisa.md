@@ -53,6 +53,19 @@ Comércio entre fortalezas (v0.4):
   depois `dfhack.items.moveToGround` no depósito de comércio (`building_tradedepotst`) ou junto a um cidadão.
 - Valor: `dfhack.items.getValue`; nome: `dfhack.items.getReadableDescription`.
 
+Imagens na interface (v0.4.1):
+- `dfhack.textures.loadTileset(caminho_absoluto, w, h, true)` fatia um PNG em peças (devolve handles);
+  `getTexposByHandle` dá o texpos para a caneta (`tile=`). A peça é esticada para o tamanho da célula (10x16 numa
+  tela 2560x1080): usamos 20x32 px por célula. O DFHack **guarda pelo caminho** — mudar o arquivo exige outro nome.
+- Camadas: `write_to_lower=true` pinta o fundo; `keep_lower=true` pinta por cima com transparência (alfa
+  funciona). `bottom_of_text` **não** mistura com a camada do meio (substitui) — por isso combinamos
+  marcador+tinta numa peça só. Texto sempre tem fundo sólido (só as 16 cores do DF): painéis ficam escuros.
+- Paleta deste DF: `COLOR_LIGHTRED` é laranja (255,113,17); vermelho de verdade é `COLOR_RED`; `COLOR_BROWN` é
+  dourado (215,155,45).
+- Pintar no fundo fora de uma janela deixa resíduo na camada de baixo até o DF redesenhar a área.
+- Molduras: atlas 7x3 (índices 1..21) no mesmo formato de `hack/data/art/border-*.png`; `paint_frame` aceita
+  qualquer tabela de canetas (`lt_frame_pen`, `t_frame_pen`...). `signature_pen=false` tira o "DFHack".
+
 **Consequência:** para guerra entre jogadores precisamos do nosso próprio criador de unidades (adaptar o truque da arena
 à estrutura nova, ou criar `df.unit` manualmente). É o maior risco técnico até agora → tarefa dedicada antes da v0.5.
 

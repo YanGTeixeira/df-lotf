@@ -15,6 +15,7 @@ local overlay = require('plugins.overlay')
 local texto = reqscript('internal/terra-media/texto')
 local reinos = reqscript('internal/terra-media/reinos')
 local P = reqscript('internal/terra-media/protocolo')
+local tema = reqscript('internal/terra-media/tema')
 
 local t = texto.t
 
@@ -40,8 +41,8 @@ local function estado_mundo_txt(j, tem_mundo)
     if not tem_mundo then return '-', COLOR_GREY end
     if j.mundo_estado == 'ok' then return 'ok', COLOR_LIGHTGREEN end
     if j.mundo_estado == 'baixando' then return tostring(j.mundo_progresso or 0) .. '%', COLOR_YELLOW end
-    if j.mundo_estado == 'erro' then return 'erro', COLOR_LIGHTRED end
-    return 'falta', COLOR_LIGHTRED
+    if j.mundo_estado == 'erro' then return 'erro', COLOR_RED end
+    return 'falta', COLOR_RED
 end
 
 local function dia_de(tick)
@@ -51,132 +52,199 @@ local function dia_de(tick)
     return ('ano %d, dia %d'):format(ano, dia)
 end
 
+local function no_lobby()
+    local e = mp().estado()
+    return e.sala ~= nil and e.sala.fase == 'lobby'
+end
+
+local function sou_host() return mp().estado().papel == 'host' end
+
 -------------------------------------------------------------------------------
 -- Janela
 -------------------------------------------------------------------------------
 
-JanelaSala = defclass(JanelaSala, widgets.Window)
+local LARGURA = 92
+
+JanelaSala = defclass(JanelaSala, tema.Janela)
 JanelaSala.ATTRS{
-    frame_title = 'Terra-media: Sala',
-    frame = {w = 76, h = 44},
-    frame_inset = 1,
+    frame = {w = LARGURA, h = 52},
     resizable = true,
 }
 
 function JanelaSala:init()
-    self.frame_title = t('Terra-média: Sala multiplayer')
-    local escolhas = {}
-    for _, id in ipairs(reinos.ORDEM) do
-        escolhas[#escolhas + 1] = {text = t(reinos.REINOS[id].nome), id = id}
-    end
+    self.frame_title = t('Sala multiplayer')
     self.contador = 0
+    local meio = (LARGURA - 4) // 2
+
+    -- cartões de reino (lobby)
+    local cartoes = {}
+    for i, id in ipairs(reinos.ORDEM) do
+        cartoes[#cartoes + 1] = tema.CartaoReino{
+            frame = {t = 1, l = (i - 1) * 20 + 2}, reino = id,
+            selecionado = function() local eu = mp().estado().eu return eu and eu.reino end,
+            rodape = function() return self:rodape_reino(id) end,
+            ao_clicar = function(rid) self:escolher_reino(rid) end,
+        }
+    end
+    local painel_reinos = {tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = 'Escolha seu reino (clique no brasão)'}}
+    for _, c in ipairs(cartoes) do painel_reinos[#painel_reinos + 1] = c end
 
     self:addviews{
+        tema.Estandarte{frame = {t = 0, l = (LARGURA - 4 - 40) // 2}},
         -- sem sala -------------------------------------------------------------
         widgets.Panel{
             view_id = 'fora',
+            frame = {t = 4},
             visible = function() return not mp().estado().papel end,
             subviews = {
-                widgets.Label{frame = {t = 0, l = 0}, text = {{text = t('Seu nome'), pen = COLOR_YELLOW}}},
+                tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = 'Seu nome'},
                 widgets.EditField{view_id = 'nome', frame = {t = 1, l = 0, w = 40}, key = 'CUSTOM_ALT_N',
                                   label_text = 'Nome: ', text = ''},
-                widgets.Label{frame = {t = 3, l = 0}, text = {{text = t('Criar uma sala (você é o host)'),
-                                                                 pen = COLOR_YELLOW}}},
+                tema.Secao{frame = {t = 3, l = 0, w = meio - 2}, texto = 'Criar uma sala (você é o host)'},
                 widgets.EditField{view_id = 'porta_host', frame = {t = 4, l = 0, w = 30}, key = 'CUSTOM_ALT_P',
                                   label_text = 'Porta: ', text = tostring(P.PORTA_PADRAO)},
-                widgets.HotkeyLabel{frame = {t = 5, l = 0}, key = 'CUSTOM_C', label = t('Criar sala'),
-                                    on_activate = function() self:criar() end},
-                widgets.Label{frame = {t = 7, l = 0}, text = {{text = t('Entrar em uma sala'), pen = COLOR_YELLOW}}},
-                widgets.EditField{view_id = 'endereco', frame = {t = 8, l = 0, w = 50}, key = 'CUSTOM_ALT_E',
+                tema.Botao{frame = {t = 6, l = 0}, key = 'CUSTOM_C', label = 'Criar sala', cor = COLOR_YELLOW,
+                           on_activate = function() self:criar() end},
+                tema.Secao{frame = {t = 3, l = meio, r = 0}, texto = 'Entrar numa sala'},
+                widgets.EditField{view_id = 'endereco', frame = {t = 4, l = meio, r = 0}, key = 'CUSTOM_ALT_E',
                                   label_text = t('Endereço (IP): '), text = ''},
-                widgets.EditField{view_id = 'porta_cliente', frame = {t = 9, l = 0, w = 30}, key = 'CUSTOM_ALT_O',
+                widgets.EditField{view_id = 'porta_cliente', frame = {t = 5, l = meio, w = 30}, key = 'CUSTOM_ALT_O',
                                   label_text = 'Porta: ', text = tostring(P.PORTA_PADRAO)},
-                widgets.HotkeyLabel{frame = {t = 10, l = 0}, key = 'CUSTOM_E', label = t('Entrar'),
-                                    on_activate = function() self:entrar() end},
+                tema.Botao{frame = {t = 6, l = meio}, key = 'CUSTOM_E', label = 'Entrar', cor = COLOR_YELLOW,
+                           on_activate = function() self:entrar() end},
+                widgets.Label{view_id = 'erro_fora', frame = {t = 8, l = 0, r = 0, h = 1}, auto_height = false,
+                              text = ''},
+                tema.Secao{frame = {t = 10, l = 0, r = 0}, texto = 'Como funciona'},
                 widgets.WrappedLabel{
-                    frame = {t = 12, l = 0},
-                    text_to_wrap = t('Todos os jogadores precisam usar o mesmo mundo e a mesma versão do mod. '
+                    frame = {t = 11, l = 0, r = 0},
+                    text_to_wrap = t('Cada jogador governa um reino a partir da própria fortaleza. O host cria a sala '
+                        .. 'e escolhe um mundo recém-gerado; os outros baixam esse mundo pela própria sala. '
+                        .. 'Todos usam a mesma versão do mod.\n\n'
                         .. 'O host precisa liberar a porta no firewall do Windows (e no roteador, para jogar '
-                        .. 'pela internet).'),
+                        .. 'pela internet). Reinos sem jogador ficam com a IA.'),
                     text_pen = COLOR_GREY,
                 },
-                widgets.Label{view_id = 'erro_fora', frame = {t = 16, l = 0}, text = ''},
             },
         },
         -- dentro de uma sala ---------------------------------------------------
         widgets.Panel{
             view_id = 'dentro',
+            frame = {t = 4},
             visible = function() return mp().estado().papel ~= nil end,
             subviews = {
-                widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = 0}, text = ''},
-                widgets.Label{view_id = 'jogadores', frame = {t = 5, l = 0, h = 7}, text = '', auto_height = false},
-                widgets.Label{view_id = 'mundo', frame = {t = 12, l = 0, r = 0, h = 2}, text = '', auto_height = false},
+                widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = 0, r = 0, h = 4}, auto_height = false,
+                              text = ''},
+                tema.Secao{frame = {t = 5, l = 0, r = 0}, texto = 'Jogadores'},
+                widgets.Label{view_id = 'jogadores', frame = {t = 6, l = 0, r = 0, h = 6}, text = '',
+                              auto_height = false},
+                tema.Secao{frame = {t = 12, l = 0, r = 0}, texto = 'Mundo compartilhado'},
+                widgets.Label{view_id = 'mundo', frame = {t = 13, l = 0, r = 0, h = 2}, text = '', auto_height = false},
+                widgets.Panel{frame = {t = 16, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
                 widgets.Panel{
-                    view_id = 'escolha',
-                    frame = {t = 15, l = 0, w = 30, h = 7},
-                    visible = function()
-                        local e = mp().estado()
-                        return e.sala and e.sala.fase == 'lobby'
-                    end,
+                    frame = {t = 16, l = 0, r = 0, h = 9},
+                    visible = function() return not no_lobby() end,
                     subviews = {
-                        widgets.Label{frame = {t = 0, l = 0}, text = {{text = t('Escolha seu reino:'),
-                                                                         pen = COLOR_YELLOW}}},
-                        widgets.List{view_id = 'reinos', frame = {t = 1, l = 0, h = 4}, choices = escolhas,
-                                     on_submit = function(_, c) mp().escolher_reino(c.id) end},
-                        widgets.HotkeyLabel{frame = {t = 5, l = 0}, key = 'SELECT', label = t('Escolher'),
-                            on_activate = function()
-                                local _, c = self.subviews.reinos:getSelected()
-                                if c then mp().escolher_reino(c.id) end
-                            end},
+                        tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = 'Partida em andamento'},
+                        widgets.WrappedLabel{frame = {t = 1, l = 0, r = 0}, text_pen = COLOR_GREY,
+                            text_to_wrap = t('Cada reino vive no próprio calendário, dentro de uma janela de tempo. '
+                                .. 'Reinos sem jogador conectado ficam com a IA. Interações entre reinos (caravanas, '
+                                .. 'propostas) chegam na data de quem enviou mais o tempo de marcha.')},
+                        tema.Botao{frame = {t = 5, l = 0}, key = 'CUSTOM_SHIFT_M', label = 'Mapa', on_activate = function()
+                            dfhack.run_script('terra-media/mapa') end,
+                            enabled = function() return dfhack.isMapLoaded() end,
+                            motivo = function() return 'Entre na sua fortaleza primeiro.' end},
+                        tema.Botao{frame = {t = 5, l = 10}, key = 'CUSTOM_D', label = 'Diplomacia', on_activate = function()
+                            dfhack.run_script('terra-media/diplomacia') end,
+                            enabled = function() return dfhack.isMapLoaded() end,
+                            motivo = function() return 'Entre na sua fortaleza primeiro.' end},
+                        tema.Botao{frame = {t = 5, l = 27}, key = 'CUSTOM_SHIFT_R', label = 'Seu reino', on_activate = function()
+                            dfhack.run_script('terra-media/painel') end,
+                            enabled = function() return dfhack.isMapLoaded() end,
+                            motivo = function() return 'Entre na sua fortaleza primeiro.' end},
                     },
                 },
                 widgets.Panel{
-                    frame = {t = 15, l = 32, h = 7},
+                    frame = {t = 26, l = 0, r = 0, h = 1},
                     subviews = {
-                        widgets.HotkeyLabel{view_id = 'bt_pronto', frame = {t = 0, l = 0}, key = 'CUSTOM_P',
+                        tema.Botao{frame = {t = 0, l = 0, w = 20}, key = 'CUSTOM_P', visible = no_lobby,
                             label = function()
                                 local eu = mp().estado().eu
-                                return t((eu and eu.pronto) and 'Cancelar pronto' or 'Estou pronto')
+                                return (eu and eu.pronto) and 'Cancelar pronto' or 'Estou pronto'
                             end,
-                            visible = function()
-                                local e = mp().estado(); return e.sala and e.sala.fase == 'lobby'
+                            cor = COLOR_LIGHTGREEN,
+                            enabled = function() local eu = mp().estado().eu return no_lobby() and eu and eu.reino end,
+                            motivo = function()
+                                if not no_lobby() then return 'A partida já começou.' end
+                                return 'Escolha um reino primeiro.'
                             end,
                             on_activate = function()
                                 local eu = mp().estado().eu
                                 mp().marcar_pronto(not (eu and eu.pronto))
                             end},
-                        widgets.HotkeyLabel{frame = {t = 1, l = 0}, key = 'CUSTOM_I', label = t('Iniciar partida'),
-                            visible = function()
-                                local e = mp().estado()
-                                return e.papel == 'host' and e.sala and e.sala.fase == 'lobby'
+                        tema.Botao{frame = {t = 0, l = 21}, key = 'CUSTOM_I', label = 'Iniciar partida', visible = no_lobby,
+                            cor = COLOR_YELLOW,
+                            enabled = function() return sou_host() and no_lobby() and not mp().estado().motivo_nao_iniciar end,
+                            motivo = function()
+                                if not sou_host() then return 'Só o host inicia a partida.' end
+                                if not no_lobby() then return 'A partida já começou.' end
+                                return 'Ainda não dá para iniciar: ' .. (mp().estado().motivo_nao_iniciar or '?')
                             end,
                             on_activate = function() mp().iniciar_partida() end},
-                        widgets.HotkeyLabel{frame = {t = 3, l = 0}, key = 'CUSTOM_M', label = t('Escolher mundo'),
-                            visible = function()
-                                local e = mp().estado()
-                                return e.papel == 'host' and e.sala and e.sala.fase == 'lobby'
+                        tema.Botao{frame = {t = 0, l = 42}, key = 'CUSTOM_M', label = 'Escolher mundo', visible = no_lobby,
+                            enabled = function() return sou_host() and no_lobby() end,
+                            motivo = function()
+                                return not sou_host() and 'Só o host escolhe o mundo.' or 'A partida já começou.'
                             end,
                             on_activate = function() self:escolher_mundo() end},
-                        widgets.HotkeyLabel{frame = {t = 2, l = 0}, key = 'CUSTOM_R', label = t('Reconectar'),
-                            visible = function() return not mp().estado().conectado end,
-                            on_activate = function() mp().reconectar_agora() end},
-                        widgets.HotkeyLabel{frame = {t = 5, l = 0}, key = 'CUSTOM_SHIFT_X', label = t('Sair da sala'),
-                            on_activate = function() self:confirmar_saida() end},
+
                     },
                 },
-                widgets.Label{frame = {t = 23, l = 0}, text = {{text = t('Mensagens'), pen = COLOR_YELLOW}}},
-                widgets.Label{view_id = 'log', frame = {t = 24, l = 0, b = 2}, text = '', auto_height = false},
-                widgets.EditField{view_id = 'conversa', frame = {b = 0, l = 0}, key = 'CUSTOM_ALT_M',
+                tema.Secao{frame = {t = 28, l = 0, r = 0}, texto = 'Mensagens'},
+                widgets.Label{view_id = 'log', frame = {t = 29, l = 0, r = 0, b = 3}, text = '', auto_height = false},
+                widgets.EditField{view_id = 'conversa', frame = {b = 2, l = 0, r = 0}, key = 'CUSTOM_ALT_M',
                                   label_text = 'Mensagem: ', text = '',
                                   on_submit = function(txt) self:conversar(txt) end},
+                tema.Botao{frame = {b = 0, l = 0}, key = 'CUSTOM_SHIFT_X', label = 'Sair da sala', cor = COLOR_RED,
+                           on_activate = function() self:confirmar_saida() end},
+                tema.Botao{frame = {b = 0, l = 18}, key = 'CUSTOM_R', label = 'Reconectar',
+                           enabled = function() return not mp().estado().conectado end,
+                           motivo = function() return 'Você está conectado.' end,
+                           on_activate = function() mp().reconectar_agora() end},
             },
         },
     }
     self:atualizar()
 end
 
+-- texto sob o cartão de um reino no lobby: quem já escolheu
+function JanelaSala:rodape_reino(id)
+    local e = mp().estado()
+    for _, j in ipairs(e.sala and e.sala.jogadores or {}) do
+        if j.reino == id then
+            if j.id == e.meu_id then return {'você', COLOR_LIGHTGREEN} end
+            return {j.nome, COLOR_GREY}
+        end
+    end
+    return {'livre', COLOR_DARKGREY}
+end
+
+function JanelaSala:escolher_reino(id)
+    local e = mp().estado()
+    for _, j in ipairs(e.sala and e.sala.jogadores or {}) do
+        if j.reino == id and j.id ~= e.meu_id then
+            tema.mensagem('Reino ocupado', nome_reino(id) .. ' já foi escolhido por ' .. j.nome .. '.', COLOR_YELLOW)
+            return
+        end
+    end
+    if e.eu and e.eu.pronto then
+        tema.mensagem('Reino', 'Cancele o "pronto" antes de trocar de reino.', COLOR_YELLOW)
+        return
+    end
+    mp().escolher_reino(id)
+end
+
 function JanelaSala:mostrar_erro(msg)
-    self.subviews.erro_fora:setText({{text = t(msg), pen = COLOR_LIGHTRED}})
+    self.subviews.erro_fora:setText({{text = t(msg), pen = COLOR_RED}})
 end
 
 local function ler_nome(self)
@@ -203,8 +271,8 @@ function JanelaSala:escolher_mundo()
     local dialogs = require('gui.dialogs')
     local pastas = mp().mundos_locais()
     if #pastas == 0 then
-        dialogs.showMessage(t('Escolher mundo'), t('Nenhum mundo recém-gerado encontrado na pasta save.\n'
-            .. 'Crie um mundo novo (com o mod Terra-média ativo) e volte aqui.'), COLOR_YELLOW)
+        tema.mensagem('Escolher mundo', 'Nenhum mundo recém-gerado encontrado na pasta save.\n\n'
+            .. 'Crie um mundo novo (com o mod Terra-média ativo) e volte aqui.', COLOR_YELLOW)
         return
     end
     local escolhas = {}
@@ -220,10 +288,9 @@ function JanelaSala:conversar(txt)
 end
 
 function JanelaSala:confirmar_saida()
-    local dialogs = require('gui.dialogs')
-    dialogs.showYesNoPrompt(t('Sair da sala'),
-        t('Sair da sala? Na partida em andamento a IA assume o seu reino até você voltar.'),
-        COLOR_YELLOW, function() mp().sair() end)
+    tema.confirmar('Sair da sala',
+        'Sair da sala? Numa partida em andamento, a IA assume o seu reino até você voltar.',
+        'Sair', function() mp().sair() end, COLOR_YELLOW)
 end
 
 function JanelaSala:atualizar()
@@ -231,16 +298,16 @@ function JanelaSala:atualizar()
     if not e.papel then return end
     local cab = {}
     local fase = e.sala and e.sala.fase or '?'
-    cab[#cab + 1] = {text = t(e.papel == 'host' and 'Host da sala' or 'Jogador'), pen = COLOR_LIGHTCYAN}
-    cab[#cab + 1] = {text = t(e.papel == 'host' and (' — porta ' .. tostring(e.config.porta))
-                                              or (' — ' .. tostring(e.config.endereco) .. ':' .. tostring(e.config.porta))),
+    cab[#cab + 1] = {text = t(e.papel == 'host' and 'Você é o host' or 'Você é jogador'), pen = COLOR_LIGHTCYAN}
+    cab[#cab + 1] = {text = t(e.papel == 'host' and (' (porta ' .. tostring(e.config.porta) .. ')')
+                                              or (' em ' .. tostring(e.config.endereco) .. ':' .. tostring(e.config.porta))),
                      pen = COLOR_GREY}
     cab[#cab + 1] = '   '
     cab[#cab + 1] = e.conectado and {text = t('conectado'), pen = COLOR_LIGHTGREEN}
-                                 or {text = t('desconectado'), pen = COLOR_LIGHTRED}
-    cab[#cab + 1] = NEWLINE
-    cab[#cab + 1] = {text = t('Fase: ' .. (fase == 'lobby' and 'lobby (preparação)' or fase == 'jogo' and 'partida em andamento' or fase)),
-                     pen = COLOR_WHITE}
+                                 or {text = t('desconectado'), pen = COLOR_RED}
+    cab[#cab + 1] = '   '
+    cab[#cab + 1] = {text = t(fase == 'lobby' and 'preparação (lobby)' or fase == 'jogo' and 'partida em andamento'
+                                or fase), pen = COLOR_YELLOW}
     cab[#cab + 1] = NEWLINE
     local s = e.sincronia
     if s and s.bloqueado then
@@ -252,8 +319,7 @@ function JanelaSala:atualizar()
         local pasta = e.mundo_local or (e.sala.mundo and e.sala.mundo.pasta)
         cab[#cab + 1] = NEWLINE
         cab[#cab + 1] = {text = t('Partida iniciada! Feche esta tela, use "Iniciar jogo em mundo existente"'
-            .. (pasta and (' (save/' .. pasta .. ')') or '') .. ' e embarque. A sala segue conectada.'),
-            pen = COLOR_LIGHTCYAN}
+            .. (pasta and (' (save/' .. pasta .. ')') or '') .. ' e embarque.'), pen = COLOR_LIGHTCYAN}
     end
     if e.papel == 'host' and fase == 'lobby' and e.motivo_nao_iniciar then
         cab[#cab + 1] = NEWLINE
@@ -261,30 +327,33 @@ function JanelaSala:atualizar()
     end
     if e.erro then
         cab[#cab + 1] = NEWLINE
-        cab[#cab + 1] = {text = t(e.erro), pen = COLOR_LIGHTRED}
+        cab[#cab + 1] = {text = t(e.erro), pen = COLOR_RED}
     end
     self.subviews.cabecalho:setText(cab)
 
     local js = {}
     local tem_mundo = e.sala and e.sala.mundo ~= nil
-    js[#js + 1] = {text = t(('%-20s %-12s %-10s %-6s %s'):format('Jogador', 'Reino', 'Estado', 'Mundo', 'Data')),
-                   pen = COLOR_YELLOW}
+    js[#js + 1] = {text = ('%-22s %-12s %-11s %-6s %s'):format(t('Jogador'), t('Reino'), t('Estado'), t('Mundo'),
+                                                                 t('Data')), pen = COLOR_DARKGREY}
     js[#js + 1] = NEWLINE
     for _, j in ipairs(e.sala and e.sala.jogadores or {}) do
         local estado_txt, cor
-        if not j.conectado then estado_txt, cor = (j.ia and 'IA' or 'offline'), COLOR_LIGHTRED
+        if not j.conectado then estado_txt, cor = (j.ia and 'IA' or 'offline'), COLOR_RED
         elseif fase == 'lobby' then estado_txt, cor = (j.pronto and 'pronto' or 'escolhendo'), (j.pronto and COLOR_LIGHTGREEN or COLOR_WHITE)
         else estado_txt, cor = 'jogando', COLOR_LIGHTGREEN end
         local nome = j.nome .. (j.host and ' (host)' or '') .. (j.id == e.meu_id and ' *' or '')
-        js[#js + 1] = {text = t(('%-20s %-12s '):format(nome:sub(1, 20), nome_reino(j.reino))), pen = COLOR_WHITE}
-        js[#js + 1] = {text = t(('%-10s '):format(estado_txt)), pen = cor}
+        js[#js + 1] = {text = ('%-22s '):format(t(nome):sub(1, 22)), pen = COLOR_WHITE}
+        js[#js + 1] = {text = ('%-12s '):format(t(nome_reino(j.reino))), pen = tema.cor_reino(j.reino)}
+        js[#js + 1] = {text = ('%-11s '):format(t(estado_txt)), pen = cor}
         local mt, mc = estado_mundo_txt(j, tem_mundo)
-        js[#js + 1] = {text = t(('%-6s '):format(mt)), pen = mc}
+        js[#js + 1] = {text = ('%-6s '):format(t(mt)), pen = mc}
         js[#js + 1] = {text = t(dia_de(j.tick)), pen = COLOR_GREY}
         js[#js + 1] = NEWLINE
     end
     for _, r in ipairs(e.sala and e.sala.reinos_ia or {}) do
-        js[#js + 1] = {text = t(('%-20s %-12s %s'):format('(IA)', nome_reino(r), 'IA')), pen = COLOR_GREY}
+        js[#js + 1] = {text = ('%-22s '):format(t('(IA)')), pen = COLOR_GREY}
+        js[#js + 1] = {text = ('%-12s '):format(t(nome_reino(r))), pen = tema.cor_reino(r)}
+        js[#js + 1] = {text = 'IA', pen = COLOR_GREY}
         js[#js + 1] = NEWLINE
     end
     self.subviews.jogadores:setText(js)
@@ -292,15 +361,21 @@ function JanelaSala:atualizar()
     local mu = {}
     local m = e.sala and e.sala.mundo
     if not m then
-        mu[#mu + 1] = {text = t(e.papel == 'host' and 'Mundo da sala: nenhum. Use "Escolher mundo" para compartilhar um.'
-            or 'Mundo da sala: o host ainda não escolheu.'), pen = COLOR_GREY}
+        local msg
+        if fase ~= 'lobby' then msg = 'Nenhum: cada jogador usa o próprio mundo.'
+        elseif e.papel == 'host' then msg = 'Nenhum. Use "Escolher mundo" para compartilhar um mundo recém-gerado.'
+        else msg = 'O host ainda não escolheu.' end
+        mu[#mu + 1] = {text = t(msg), pen = COLOR_GREY}
     else
-        mu[#mu + 1] = {text = t('Mundo da sala: '), pen = COLOR_GREY}
         mu[#mu + 1] = {text = t(m.pasta .. ' (' .. mb(m.total) .. ')'), pen = COLOR_WHITE}
         mu[#mu + 1] = NEWLINE
         if e.download then
-            mu[#mu + 1] = {text = t(('Baixando para save/%s: %d%%'):format(e.download.pasta,
-                math.floor(e.download.progresso * 100))), pen = COLOR_YELLOW}
+            local p = e.download.progresso or 0
+            local n = math.floor(p * 40)
+            mu[#mu + 1] = {text = t('Baixando '), pen = COLOR_YELLOW}
+            mu[#mu + 1] = {text = ('='):rep(n), pen = COLOR_YELLOW}
+            mu[#mu + 1] = {text = ('-'):rep(40 - n), pen = COLOR_DARKGREY}
+            mu[#mu + 1] = {text = (' %d%%'):format(math.floor(p * 100)), pen = COLOR_YELLOW}
         elseif e.mundo_local then
             mu[#mu + 1] = {text = t('Você tem este mundo em save/' .. e.mundo_local .. '.'), pen = COLOR_LIGHTGREEN}
         end
@@ -308,7 +383,7 @@ function JanelaSala:atualizar()
     self.subviews.mundo:setText(mu)
 
     local lg = {}
-    local inicio = math.max(1, #e.log - 12)
+    local inicio = math.max(1, #e.log - 14)
     for i = inicio, #e.log do
         lg[#lg + 1] = {text = t(e.log[i].texto), pen = e.log[i].cor}
         lg[#lg + 1] = NEWLINE
@@ -343,8 +418,8 @@ IndicadorSala.ATTRS{
     default_pos = {x = 40, y = 6},
     default_enabled = true,
     viewscreens = 'dwarfmode/Default',
-    frame = {w = 60, h = 3},
-    frame_style = gui.FRAME_MEDIUM,     -- com moldura (como os botões) o rótulo é posicionado corretamente
+    frame = {w = 66, h = 3},
+    frame_style = tema.MOLDURA,      -- com moldura o rótulo é posicionado corretamente
     frame_background = gui.CLEAR_PEN,
     overlay_onupdate_max_freq_seconds = 1,
 }
@@ -354,14 +429,25 @@ function IndicadorSala:init()
     self:addviews{widgets.Label{view_id = 'txt', frame = {t = 0, l = 0, r = 0, h = 1}, text = ''}}
 end
 
+local function em_sala()
+    local ok, e = pcall(function() return mp().estado() end)
+    return ok and e.papel ~= nil
+end
+
 -- o overlay nem sempre chama overlay_onupdate; atualizamos também ao desenhar (no máx. 1x/s)
 function IndicadorSala:render(dc)
+    if not em_sala() then return end    -- fora de uma sala, nada aparece
     local agora = dfhack.getTickCount()
     if not self.ultima or agora - self.ultima >= 1000 then
         self.ultima = agora
         self:overlay_onupdate()
     end
     IndicadorSala.super.render(self, dc)
+end
+
+function IndicadorSala:onInput(keys)
+    if not em_sala() then return false end
+    return IndicadorSala.super.onInput(self, keys)
 end
 
 function IndicadorSala:overlay_onupdate()
@@ -374,10 +460,12 @@ function IndicadorSala:overlay_onupdate()
     end
     local s = e.sincronia
     local msg, cor
-    if not e.conectado then msg, cor = 'Sala: desconectado', COLOR_LIGHTRED
-    elseif s and s.bloqueado then msg, cor = 'Sala: ' .. (MOTIVOS[s.motivo] or s.motivo), COLOR_YELLOW
-    else msg, cor = 'Sala: tempo liberado', COLOR_LIGHTGREEN end
-    self.subviews.txt:setText({{text = t(('[%d/%d] %s'):format(on, total, msg)):sub(1, 56), pen = cor}})
+    if not e.conectado then msg, cor = 'desconectado', COLOR_RED
+    elseif s and s.bloqueado then msg, cor = (MOTIVOS[s.motivo] or s.motivo), COLOR_YELLOW
+    else msg, cor = 'tempo liberado', COLOR_LIGHTGREEN end
+    self.subviews.txt:setText({{text = t('Sala '), pen = COLOR_BROWN},
+                               {text = ('%d/%d  '):format(on, total), pen = COLOR_WHITE},
+                               {text = t(msg):sub(1, 48), pen = cor}})
     self:updateLayout()
 end
 
@@ -391,18 +479,17 @@ BotaoTitulo.ATTRS{
     default_pos = {x = 2, y = -4},
     default_enabled = true,
     viewscreens = 'title/Default',
-    frame = {w = 34, h = 3},
-    frame_style = gui.FRAME_MEDIUM,
+    frame = {w = 44, h = 7},
+    frame_style = tema.MOLDURA,
     frame_background = gui.CLEAR_PEN,
 }
 
 function BotaoTitulo:init()
     self:addviews{
-        widgets.TextButton{
-            frame = {t = 0, l = 0},
-            label = t('Terra-média: Sala multiplayer'),
-            on_activate = function() dfhack.run_script('terra-media/sala') end,
-        },
+        tema.Estandarte{frame = {t = 0, l = 1}},
+        tema.Botao{frame = {t = 4, l = 1}, label = 'Sala multiplayer', cor = COLOR_YELLOW,
+                   on_activate = function() dfhack.run_script('terra-media/sala') end},
+        widgets.Label{view_id = 'estado', frame = {t = 4, l = 22, w = 20, h = 1}, auto_height = false, text = ''},
     }
 end
 
@@ -411,6 +498,13 @@ function BotaoTitulo:render(dc)
     if not self.religou then
         self.religou = true
         pcall(function() mp().carregar() end)
+    end
+    local ok, e = pcall(function() return mp().estado() end)
+    if ok and e.papel then
+        self.subviews.estado:setText({{text = t(e.conectado and 'na sala' or 'reconectando...'),
+                                       pen = e.conectado and COLOR_LIGHTGREEN or COLOR_YELLOW}})
+    else
+        self.subviews.estado:setText('')
     end
     BotaoTitulo.super.render(self, dc)
 end
@@ -440,24 +534,22 @@ SugestaoEmbarque.ATTRS{
     default_pos = {x = 2, y = 2},
     default_enabled = true,
     viewscreens = 'choose_start_site',
-    frame = {w = 46, h = 5},
-    frame_style = gui.FRAME_MEDIUM,
+    frame = {w = 50, h = 7},
+    frame_style = tema.MOLDURA,
     frame_background = gui.CLEAR_PEN,
 }
 
 function SugestaoEmbarque:init()
     self:addviews{
-        widgets.Label{view_id = 'txt', frame = {t = 0, l = 0, r = 0, h = 2}, text = '', auto_height = false},
-        widgets.TextButton{
-            view_id = 'ir', frame = {t = 2, l = 0},
-            label = t('Ir para o local sugerido'),
+        tema.Brasao{frame = {t = 0, l = 0}, reino = function() return self.sugestao and self.sugestao.reino end},
+        widgets.Label{view_id = 'txt', frame = {t = 0, l = 7, r = 0, h = 3}, text = '', auto_height = false},
+        tema.Botao{view_id = 'ir', frame = {t = 3, l = 7}, label = 'Ir para o local sugerido', cor = COLOR_YELLOW,
             on_activate = function()
                 if self.sugestao then
                     reqscript('internal/terra-media/df_adaptador').ir_para_regiao_embarque(self.sugestao.x,
                         self.sugestao.y)
                 end
-            end,
-        },
+            end},
     }
 end
 
@@ -469,13 +561,14 @@ function SugestaoEmbarque:render(dc)
         if self.sugestao then
             local sg = self.sugestao
             self.subviews.txt:setText({
-                {text = t('Terra-média: ' .. reinos.REINOS[sg.reino].nome), pen = COLOR_YELLOW}, NEWLINE,
-                {text = t(('Local sugerido: %s (região %d,%d)'):format(sg.nome_tipo, sg.x, sg.y)),
-                 pen = COLOR_LIGHTCYAN},
+                {text = t(reinos.REINOS[sg.reino].nome), pen = tema.cor_reino(sg.reino)}, NEWLINE,
+                {text = t('Local sugerido: ' .. sg.nome_tipo), pen = COLOR_WHITE}, NEWLINE,
+                {text = t(('região %d,%d do mundo'):format(sg.x, sg.y)), pen = COLOR_GREY},
             })
         else
-            self.subviews.txt:setText({{text = t('Terra-média: escolha seu reino na sala'), pen = COLOR_GREY},
-                NEWLINE, {text = t('para ver o local sugerido.'), pen = COLOR_GREY}})
+            self.subviews.txt:setText({{text = t('Terra-média'), pen = COLOR_YELLOW}, NEWLINE,
+                {text = t('Escolha seu reino na sala para'), pen = COLOR_GREY}, NEWLINE,
+                {text = t('ver o local sugerido.'), pen = COLOR_GREY}})
             self.subviews.ir.visible = false
         end
         self:updateLayout()

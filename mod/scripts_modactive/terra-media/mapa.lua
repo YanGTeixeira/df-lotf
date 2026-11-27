@@ -4,7 +4,8 @@
 --[====[
 terra-media/mapa
 ================
-Abre o mapa estratégico: regiões, fronteiras, donos e tempos de marcha a partir da sua capital.
+Abre o mapa estratégico ilustrado: territórios de cada reino, rotas de marcha a partir da sua capital e
+caravanas a caminho. Clique numa região (ou escolha na lista) para ver os detalhes.
 ]====]
 
 local gui = require('gui')
@@ -12,46 +13,68 @@ local widgets = require('gui.widgets')
 local texto = reqscript('internal/terra-media/texto')
 local reinos = reqscript('internal/terra-media/reinos')
 local mapa = reqscript('internal/terra-media/mapa')
-local embarque = reqscript('internal/terra-media/embarque')
+local arte = reqscript('internal/terra-media/mapa_arte')
+local tema = reqscript('internal/terra-media/tema')
 local adaptador = reqscript('internal/terra-media/df_adaptador')
 
 local t, num = texto.t, texto.numero
+local dscreen = dfhack.screen
 
-local LARGURA, ALTURA = 62, 34   -- tamanho do desenho (células)
-
-CORES_REINO = {
-    erebor = COLOR_YELLOW, gondor = COLOR_LIGHTCYAN, lothlorien = COLOR_LIGHTGREEN, mordor = COLOR_LIGHTRED,
-}
-local COR_NEUTRA = COLOR_GREY
+local LARGURA_LATERAL = 40
 
 local function controle() return reqscript('terra-media') end
 
 local function meu_reino()
+    local ok, mp = pcall(reqscript, 'internal/terra-media/multiplayer')
+    if ok and mp.estado then
+        local e = mp.estado()
+        if e and e.eu and e.eu.reino then return e.eu.reino end
+    end
     local e = controle().obter_estado()
     return e and e.reino or nil
 end
 
+local function estado_sala()
+    local ok, mp = pcall(reqscript, 'internal/terra-media/multiplayer')
+    if ok and mp.estado then return mp.estado() end
+end
+
 -- territórios da partida (da sala, se houver) ou os iniciais
 local function territorios_atuais()
-    local ok, mp = pcall(reqscript, 'internal/terra-media/multiplayer')
-    if ok and mp.estado then
-        local e = mp.estado()
-        if e and e.sala and type(e.sala.territorios) == 'table' and next(e.sala.territorios) then
-            return e.sala.territorios
-        end
+    local e = estado_sala()
+    if e and e.sala and type(e.sala.territorios) == 'table' and next(e.sala.territorios) then
+        return e.sala.territorios
     end
     return mapa.territorios_iniciais()
 end
 
-local function letra(i) return string.char(64 + i) end   -- 1 -> A
-
-local function posicao(r)
-    return math.floor(r.x / 100 * (LARGURA - 1) + 0.5), math.floor(r.y / 100 * (ALTURA - 1) + 0.5)
+local function caravanas_atuais()
+    local e = estado_sala()
+    local pub = e and e.sala and e.sala.diplomacia
+    return pub and pub.caravanas or {}
 end
 
 local function nome_reino(id)
     local r = id and reinos.obter(id)
     return r and r.nome or 'Neutra'
+end
+
+local CAPITAIS = {}
+for _, id in ipairs(reinos.ORDEM) do CAPITAIS[mapa.capital(id) or ''] = id end
+
+-- células de uma linha (Bresenham), sem as pontas
+local function linha_celulas(x0, y0, x1, y1, saida)
+    local dx, dy = math.abs(x1 - x0), -math.abs(y1 - y0)
+    local sx, sy = x0 < x1 and 1 or -1, y0 < y1 and 1 or -1
+    local err = dx + dy
+    local x, y = x0, y0
+    while true do
+        if not (x == x0 and y == y0) and not (x == x1 and y == y1) then saida[#saida + 1] = {x, y} end
+        if x == x1 and y == y1 then break end
+        local e2 = 2 * err
+        if e2 >= dy then err = err + dy; x = x + sx end
+        if e2 <= dx then err = err + dx; y = y + sy end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -60,45 +83,202 @@ end
 
 Desenho = defclass(Desenho, widgets.Widget)
 Desenho.ATTRS{
+    tamanho = 'grande',
     territorios = DEFAULT_NIL,
-    selecionada = DEFAULT_NIL,   -- função que devolve o id da região selecionada
+    reino = DEFAULT_NIL,
+    selecionada = DEFAULT_NIL,   -- função -> id da região selecionada
     ao_clicar = DEFAULT_NIL,
+    ao_passar = DEFAULT_NIL,     -- função(id ou nil) quando o mouse muda de região
 }
 
-function Desenho:onRenderBody(dc)
-    local caneta_linha = dfhack.pen.parse{fg = COLOR_DARKGREY, bg = COLOR_BLACK}
-    -- fronteiras (linhas pontilhadas)
-    for _, f in ipairs(mapa.FRONTEIRAS) do
-        local x0, y0 = posicao(mapa.regiao(f[1]))
-        local x1, y1 = posicao(mapa.regiao(f[2]))
-        local passos = math.max(math.abs(x1 - x0), math.abs(y1 - y0))
-        for i = 1, passos - 1 do
-            local x = math.floor(x0 + (x1 - x0) * i / passos + 0.5)
-            local y = math.floor(y0 + (y1 - y0) * i / passos + 0.5)
-            dc:seek(x, y):char('.', caneta_linha)
+function Desenho:init()
+    local tm = arte.TAMANHOS[self.tamanho]
+    self.w, self.h = tm.w, tm.h
+    self.frame = {t = 0, l = 0, w = self.w, h = self.h}
+    self.canetas = {}
+    self:preparar()
+end
+
+function Desenho:celula_regiao(id)
+    local r = mapa.regiao(id)
+    return arte.celula(self.tamanho, r.x, r.y)
+end
+
+-- grade de peças sobrepostas (tinta de território e bordas), recalculada quando os donos mudam
+function Desenho:preparar()
+    local terr = self.territorios
+    local function dono(cx, cy)
+        local reg = arte.regiao_da_celula(self.tamanho, cx, cy)
+        return reg and terr[reg], reg
+    end
+    self.sobre = {}
+    self.regiao_em = {}
+    for cy = 0, self.h - 1 do
+        for cx = 0, self.w - 1 do
+            local d, reg = dono(cx, cy)
+            self.regiao_em[cy * self.w + cx] = reg
+            if d then
+                local m = 0
+                if dono(cx, cy - 1) ~= d then m = m + 1 end
+                if dono(cx, cy + 1) ~= d then m = m + 2 end
+                if dono(cx - 1, cy) ~= d then m = m + 4 end
+                if dono(cx + 1, cy) ~= d then m = m + 8 end
+                self.sobre[cy * self.w + cx] = m > 0 and ('borda_%s_%d'):format(d, m) or ('tinta_' .. d)
+            end
         end
     end
-    -- regiões
+    self.marcas = {}
+    for _, r in ipairs(mapa.REGIOES) do
+        local cx, cy = self:celula_regiao(r.id)
+        local cap = CAPITAIS[r.id]
+        self.marcas[cy * self.w + cx] = cap and ('escudo_' .. cap) or 'local'
+    end
+end
+
+-- peça transparente pintada sobre o pergaminho (camada de baixo)
+function Desenho:caneta(nome)
+    local tp = tema.tp_marcador(nome)
+    if not tp then return nil end
+    local c = self.canetas[tp]
+    if not c then
+        c = dfhack.pen.parse{tile = tp, ch = 32, keep_lower = true}
+        self.canetas[tp] = c
+    end
+    return c
+end
+
+function Desenho:regiao_no_mouse()
+    local mx, my = self:getMousePos()
+    if not mx then return nil end
+    return self.regiao_em[my * self.w + mx]
+end
+
+-- células da rota da minha capital até a região selecionada
+function Desenho:rota_celulas(sel)
+    local cap = mapa.capital(self.reino)
+    if not (cap and sel and cap ~= sel) then return {}, nil end
+    local dias, caminho = mapa.rota(cap, sel)
+    local cels = {}
+    for i = 1, #(caminho or {}) - 1 do
+        local x0, y0 = self:celula_regiao(caminho[i])
+        local x1, y1 = self:celula_regiao(caminho[i + 1])
+        linha_celulas(x0, y0, x1, y1, cels)
+    end
+    return cels, dias
+end
+
+-- posição atual (célula) de uma caravana, pelo meu relógio
+function Desenho:posicao_caravana(c)
+    if not (c.caminho and #c.caminho >= 2 and c.chegada_tick and c.partida_tick) then return nil end
+    local agora = adaptador.tick_absoluto() or c.partida_tick
+    local total = math.max(1, c.chegada_tick - c.partida_tick)
+    local p = math.max(0, math.min(1, (agora - c.partida_tick) / total))
+    -- distância ao longo do caminho (em células)
+    local pts, comp = {}, 0
+    for i, id in ipairs(c.caminho) do
+        local x, y = self:celula_regiao(id)
+        pts[i] = {x, y}
+        if i > 1 then comp = comp + math.sqrt((x - pts[i - 1][1]) ^ 2 + (y - pts[i - 1][2]) ^ 2) end
+    end
+    local alvo = comp * p
+    for i = 2, #pts do
+        local a, b = pts[i - 1], pts[i]
+        local seg = math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+        if alvo <= seg or i == #pts then
+            local k = seg > 0 and math.min(1, alvo / seg) or 0
+            return math.floor(a[1] + (b[1] - a[1]) * k + 0.5), math.floor(a[2] + (b[2] - a[2]) * k + 0.5)
+        end
+        alvo = alvo - seg
+    end
+end
+
+function Desenho:onRenderBody(dc)
+    if not tema.graficos() then return self:desenhar_texto(dc) end
+    local tm = arte.TAMANHOS[self.tamanho]
+    local rec = tema.recorte(dc)
+    if not tema.pintar_bloco(tm.arquivo, self.w, 0, 0, dc.x1, dc.y1, self.w, self.h, rec) then
+        return self:desenhar_texto(dc)
+    end
+    local sel = self.selecionada and self.selecionada()
+    local hover = self:regiao_no_mouse()
+    if hover ~= self.ultima_hover then
+        self.ultima_hover = hover
+        if self.ao_passar then self.ao_passar(hover) end
+    end
+    local function pintar(cx, cy, nome)
+        local sx, sy = dc.x1 + cx, dc.y1 + cy
+        if sx < rec.x1 or sx > rec.x2 or sy < rec.y1 or sy > rec.y2 then return end
+        local c = self:caneta(nome)
+        if c then dscreen.paintTile(c, sx, sy) end
+    end
+    -- territórios, seleção e região sob o mouse
+    local especiais = {}
+    for cy = 0, self.h - 1 do
+        for cx = 0, self.w - 1 do
+            local k = cy * self.w + cx
+            local reg = self.regiao_em[k]
+            if reg and (reg == sel or reg == hover) then
+                especiais[k] = 'tinta_destaque'
+            elseif self.sobre[k] then
+                especiais[k] = self.sobre[k]
+            end
+        end
+    end
+    -- marcadores, rota e caravanas: peça combinada com a tinta da célula
+    local topo = {}
+    for _, c in ipairs(self:rota_celulas(sel)) do topo[c[2] * self.w + c[1]] = 'rota' end
+    for k, nome in pairs(self.marcas) do topo[k] = nome end
+    for _, cv in ipairs(caravanas_atuais()) do
+        local x, y = self:posicao_caravana(cv)
+        if x then topo[y * self.w + x] = 'caravana' end
+    end
+    for k, nome in pairs(topo) do
+        local fundo = especiais[k]
+        if fundo then
+            fundo = fundo:gsub('^borda_(%a+)_%d+$', 'tinta_%1')
+            especiais[k] = nome .. '+' .. fundo
+        else
+            especiais[k] = nome
+        end
+    end
+    for k, nome in pairs(especiais) do pintar(k % self.w, k // self.w, nome) end
+end
+
+-- sem modo gráfico: o mapa antigo em letras
+function Desenho:desenhar_texto(dc)
+    local caneta_linha = dfhack.pen.parse{fg = COLOR_DARKGREY, bg = COLOR_BLACK}
+    for _, f in ipairs(mapa.FRONTEIRAS) do
+        local x0, y0 = self:celula_regiao(f[1])
+        local x1, y1 = self:celula_regiao(f[2])
+        local cels = {}
+        linha_celulas(x0, y0, x1, y1, cels)
+        for _, c in ipairs(cels) do dc:seek(c[1], c[2]):char('.', caneta_linha) end
+    end
     local sel = self.selecionada and self.selecionada()
     for i, r in ipairs(mapa.REGIOES) do
-        local x, y = posicao(r)
-        local cor = CORES_REINO[self.territorios[r.id]] or COR_NEUTRA
+        local x, y = self:celula_regiao(r.id)
+        local cor = tema.cor_reino(self.territorios[r.id])
         local pen = r.id == sel and dfhack.pen.parse{fg = COLOR_BLACK, bg = cor}
                     or dfhack.pen.parse{fg = cor, bg = COLOR_BLACK, bold = true}
-        dc:seek(x, y):char(letra(i), pen)
+        dc:seek(x, y):char(string.char(64 + i), pen)
     end
 end
 
 function Desenho:onInput(keys)
     if not keys._MOUSE_L then return false end
-    local mx, my = self:getMousePos()
-    if not mx then return false end
-    for _, r in ipairs(mapa.REGIOES) do
-        local x, y = posicao(r)
-        if math.abs(x - mx) <= 1 and y == my then
-            if self.ao_clicar then self.ao_clicar(r.id) end
-            return true
+    local reg = self:regiao_no_mouse()
+    if not reg and not tema.graficos() then
+        local mx, my = self:getMousePos()
+        if mx then
+            for _, r in ipairs(mapa.REGIOES) do
+                local x, y = self:celula_regiao(r.id)
+                if math.abs(x - mx) <= 1 and y == my then reg = r.id end
+            end
         end
+    end
+    if reg then
+        if self.ao_clicar then self.ao_clicar(reg) end
+        return true
     end
     return false
 end
@@ -107,121 +287,175 @@ end
 -- Janela
 -------------------------------------------------------------------------------
 
-JanelaMapa = defclass(JanelaMapa, widgets.Window)
-JanelaMapa.ATTRS{
-    frame_title = 'Terra-media: Mapa',
-    frame = {w = LARGURA + 44, h = ALTURA + 16},
-    frame_inset = 1,
-    resizable = true,
-}
+JanelaMapa = defclass(JanelaMapa, tema.Janela)
+JanelaMapa.ATTRS{resizable = false}
 
 function JanelaMapa:init()
-    self.frame_title = t('Terra-média: Mapa estratégico')
+    self.frame_title = t('Mapa da Terra-média')
     self.territorios = territorios_atuais()
     self.reino = meu_reino()
+    local sw, sh = dscreen.getWindowSize()
+    self.tamanho = arte.escolher_tamanho(sw - LARGURA_LATERAL - 8, sh - 7)
+    local tm = arte.TAMANHOS[self.tamanho]
+    self.frame = {w = tm.w + LARGURA_LATERAL + 5, h = tm.h + 5}
     local inicial = mapa.capital(self.reino) or mapa.REGIOES[1].id
 
     local itens = {}
-    for i, r in ipairs(mapa.REGIOES) do
-        local cor = CORES_REINO[self.territorios[r.id]] or COR_NEUTRA
-        itens[#itens + 1] = {text = {{text = letra(i) .. ' ', pen = cor}, {text = t(r.nome), pen = COLOR_WHITE}},
-                             id = r.id}
+    for _, r in ipairs(mapa.REGIOES) do
+        local dono = self.territorios[r.id]
+        itens[#itens + 1] = {text = {{text = '# ', pen = tema.cor_reino(dono)}, {text = t(r.nome), pen = COLOR_WHITE}},
+                             search_key = r.nome:lower(), id = r.id}
     end
+    table.sort(itens, function(a, b) return a.search_key < b.search_key end)
 
-    local legenda = {}
-    for _, id in ipairs(reinos.ORDEM) do
-        legenda[#legenda + 1] = {text = '# ', pen = CORES_REINO[id]}
-        legenda[#legenda + 1] = {text = t(reinos.REINOS[id].nome) .. '  ', pen = COLOR_GREY}
-    end
-    legenda[#legenda + 1] = {text = '# ', pen = COR_NEUTRA}
-    legenda[#legenda + 1] = {text = t('Neutra'), pen = COLOR_GREY}
-
+    local L = tm.w + 1
+    local function lateral(v) v.frame.l = L; v.frame.w = LARGURA_LATERAL; return v end
     self:addviews{
         Desenho{
             view_id = 'desenho',
-            frame = {t = 0, l = 0, w = LARGURA, h = ALTURA},
+            tamanho = self.tamanho,
             territorios = self.territorios,
+            reino = self.reino,
             selecionada = function() return self.atual end,
             ao_clicar = function(id) self:selecionar(id) end,
+            ao_passar = function(id) self:passar(id) end,
         },
-        widgets.Label{frame = {t = ALTURA + 1, l = 0}, text = legenda},
-        widgets.List{
+        widgets.Label{view_id = 'status', frame = {t = tm.h, l = 0, w = tm.w, h = 1}, auto_height = false, text = ''},
+        lateral(tema.Brasao{frame = {t = 0}, reino = function() return self.reino end}),
+        widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = L + 7, w = LARGURA_LATERAL - 7, h = 4},
+                      auto_height = false, text = self:texto_cabecalho()},
+        lateral(tema.Secao{frame = {t = 5}, texto = 'Região'}),
+        lateral(widgets.Label{view_id = 'detalhe', frame = {t = 6, h = 11}, auto_height = false, text = ''}),
+        lateral(tema.Secao{frame = {t = 18}, texto = 'Caravanas a caminho'}),
+        lateral(widgets.Label{view_id = 'caravanas', frame = {t = 19, h = 4}, auto_height = false, text = ''}),
+        lateral(tema.Secao{frame = {t = 24}, texto = 'Legenda'}),
+        lateral(widgets.Label{frame = {t = 25, h = 3}, auto_height = false, text = self:texto_legenda()}),
+        lateral(tema.Secao{frame = {t = 29}, texto = 'Regiões (digite para buscar)'}),
+        lateral(widgets.FilteredList{
             view_id = 'lista',
-            frame = {t = 0, l = LARGURA + 2, r = 0, h = ALTURA},
+            frame = {t = 30, b = 2},
             choices = itens,
             on_select = function(_, c) if c then self:selecionar(c.id, true) end end,
-        },
-        widgets.Label{view_id = 'detalhe', frame = {t = ALTURA + 3, l = 0, r = 0, h = 6}, auto_height = false},
-        widgets.Label{view_id = 'embarque', frame = {t = ALTURA + 10, l = 0, r = 0}, text = self:texto_embarque()},
+        }),
+        tema.Botao{frame = {b = 0, l = L, w = 20, h = 1}, key = 'CUSTOM_C', label = 'Minha capital',
+            enabled = function() return mapa.capital(self.reino) ~= nil end,
+            motivo = function() return 'Escolha um reino primeiro (botão Reino).' end,
+            on_activate = function() self:selecionar(mapa.capital(self.reino)) end},
     }
     self:selecionar(inicial)
+    self.contador = 0
 end
 
--- local sugerido de embarque do meu reino no mundo do DF (e onde está a fortaleza)
-function JanelaMapa:texto_embarque()
-    if not self.reino then return '' end
-    local ok, mundo = pcall(adaptador.coletar_mundo)
-    if not ok or not mundo then return '' end
-    local s = embarque.sugerir(mundo, reinos.ORDEM)[self.reino]
-    if not s then return '' end
-    local tk = {
-        {text = t('Embarque sugerido para ' .. reinos.REINOS[self.reino].nome .. ': '), pen = COLOR_GREY},
-        {text = t(('mundo %d,%d (%s)'):format(s.x, s.y, embarque.NOMES_TIPO[s.tipo] or s.tipo)),
-         pen = COLOR_LIGHTCYAN},
-    }
-    if mundo.fortaleza then
-        tk[#tk + 1] = {text = t(('   Sua fortaleza: %d,%d'):format(mundo.fortaleza.x, mundo.fortaleza.y)),
-                       pen = COLOR_GREY}
+function JanelaMapa:texto_cabecalho()
+    if not self.reino then
+        return tema.tokens({{'Sem reino escolhido', tema.COR.aviso}, NEWLINE, {'Use o botão Reino.', tema.COR.suave}})
     end
+    local r = reinos.obter(self.reino)
+    local n = 0
+    for _, d in pairs(self.territorios) do if d == self.reino then n = n + 1 end end
+    return tema.tokens({{r.nome, tema.cor_reino(self.reino)}, NEWLINE, {r.titulo, tema.COR.suave}, NEWLINE,
+                        {('%d regiões'):format(n), tema.COR.texto}})
+end
+
+function JanelaMapa:texto_legenda()
+    local tk = {}
+    for i, id in ipairs(reinos.ORDEM) do
+        tk[#tk + 1] = {text = '# ', pen = tema.cor_reino(id)}
+        tk[#tk + 1] = {text = ('%-12s'):format(t(reinos.REINOS[id].nome)), pen = COLOR_GREY}
+        if i == 2 then tk[#tk + 1] = NEWLINE end
+    end
+    tk[#tk + 1] = NEWLINE
+    tk[#tk + 1] = {text = t('Escudo: capital   ponto vermelho: rota'), pen = COLOR_DARKGREY}
     return tk
+end
+
+-- texto curto com a região sob o mouse
+function JanelaMapa:passar(id)
+    if not id then self.subviews.status:setText('') return end
+    local r = mapa.regiao(id)
+    local dono = self.territorios[id]
+    self.subviews.status:setText(tema.tokens({{r.nome, tema.COR.titulo}, '  ',
+        {mapa.NOMES_TERRENO[r.terreno] or r.terreno, tema.COR.suave}, '  ',
+        {nome_reino(dono), tema.cor_reino(dono)}, '   ', {'(clique para detalhes)', tema.COR.apagado}}))
+end
+
+-- quebra uma lista de nomes em linhas que cabem na lateral
+local function quebrar(tk, prefixo, nomes, sep, cor)
+    local largura = #prefixo
+    tk[#tk + 1] = {text = t(prefixo), pen = COLOR_GREY}
+    for i, n in ipairs(nomes) do
+        local parte = (i > 1 and sep or '') .. t(n)
+        if largura + #parte > LARGURA_LATERAL then
+            tk[#tk + 1] = NEWLINE
+            parte = '  ' .. t(n)
+            largura = 0
+        end
+        tk[#tk + 1] = {text = parte, pen = cor}
+        largura = largura + #parte
+    end
+    tk[#tk + 1] = NEWLINE
 end
 
 function JanelaMapa:selecionar(id, da_lista)
     self.atual = id
     if not self.subviews.detalhe then return end   -- a lista dispara on_select durante o init
     if not da_lista then
-        for i, r in ipairs(mapa.REGIOES) do
-            if r.id == id then self.subviews.lista:setSelected(i) end
+        local lista = self.subviews.lista
+        for i, c in ipairs(lista:getVisibleChoices()) do
+            if c.id == id then lista.list:setSelected(i) end
         end
     end
     local r = mapa.regiao(id)
     local dono = self.territorios[id]
     local tk = {
-        {text = t(r.nome), pen = COLOR_YELLOW}, '  ',
-        {text = t(mapa.NOMES_TERRENO[r.terreno] or r.terreno), pen = COLOR_GREY}, '  ',
-        {text = t('Dono: '), pen = COLOR_GREY}, {text = t(nome_reino(dono)), pen = CORES_REINO[dono] or COR_NEUTRA},
-        NEWLINE,
+        {text = t(r.nome), pen = COLOR_YELLOW}, NEWLINE,
+        {text = t(mapa.NOMES_TERRENO[r.terreno] or r.terreno), pen = COLOR_GREY},
+        {text = t((' (marcha x%.1f)'):format(mapa.CUSTO_TERRENO[r.terreno] or 1)), pen = COLOR_DARKGREY}, NEWLINE,
+        {text = t('Dono: '), pen = COLOR_GREY}, {text = t(nome_reino(dono)), pen = tema.cor_reino(dono)},
     }
-    local viz = {}
-    for _, v in ipairs(mapa.VIZINHOS[id]) do viz[#viz + 1] = t(mapa.regiao(v).nome) end
-    tk[#tk + 1] = {text = t('Fronteiras: '), pen = COLOR_GREY}
-    tk[#tk + 1] = {text = table.concat(viz, ', '), pen = COLOR_WHITE}
+    if CAPITAIS[id] then tk[#tk + 1] = {text = t(' (capital)'), pen = COLOR_GREY} end
     tk[#tk + 1] = NEWLINE
+    local viz = {}
+    for _, v in ipairs(mapa.VIZINHOS[id]) do viz[#viz + 1] = mapa.regiao(v).nome end
+    quebrar(tk, 'Fronteiras: ', viz, ', ', COLOR_WHITE)
     local capital = mapa.capital(self.reino)
-    if capital then
+    if capital and capital ~= id then
         local dias, caminho = mapa.rota(capital, id)
-        local nomes = {}
-        for _, c in ipairs(caminho or {}) do nomes[#nomes + 1] = t(mapa.regiao(c).nome) end
-        tk[#tk + 1] = {text = t('Marcha a partir da sua capital: '), pen = COLOR_GREY}
+        tk[#tk + 1] = {text = t('Marcha da sua capital: '), pen = COLOR_GREY}
         tk[#tk + 1] = {text = t(num(math.ceil(dias or 0)) .. ' dias'), pen = COLOR_LIGHTCYAN}
-        if #nomes > 1 then
-            tk[#tk + 1] = NEWLINE
-            tk[#tk + 1] = {text = t('Rota: '), pen = COLOR_GREY}
-            local largura, max = 6, LARGURA + 36
-            for i, n in ipairs(nomes) do
-                local parte = (i > 1 and ' > ' or '') .. n
-                if largura + #parte > max then
-                    tk[#tk + 1] = NEWLINE
-                    largura = 0
-                end
-                tk[#tk + 1] = {text = parte, pen = COLOR_WHITE}
-                largura = largura + #parte
-            end
-        end
+        tk[#tk + 1] = NEWLINE
+        local nomes = {}
+        for _, c in ipairs(caminho or {}) do nomes[#nomes + 1] = mapa.regiao(c).nome end
+        if #nomes > 1 then quebrar(tk, 'Rota: ', nomes, ' > ', COLOR_WHITE) end
+    elseif capital then
+        tk[#tk + 1] = {text = t('Sua capital.'), pen = COLOR_LIGHTCYAN}
     else
-        tk[#tk + 1] = {text = t('Escolha um reino para ver os tempos de marcha.'), pen = COLOR_GREY}
+        tk[#tk + 1] = {text = t('Escolha um reino para ver as marchas.'), pen = COLOR_GREY}
     end
     self.subviews.detalhe:setText(tk)
+    self:atualizar_caravanas()
+end
+
+function JanelaMapa:atualizar_caravanas()
+    local tk = {}
+    local agora = adaptador.tick_absoluto()
+    for _, c in ipairs(caravanas_atuais()) do
+        if #tk >= 8 then break end
+        local dias = agora and c.chegada_tick and math.max(0, math.ceil((c.chegada_tick - agora) / 1200))
+        tk[#tk + 1] = {text = t(nome_reino(c.de)), pen = tema.cor_reino(c.de)}
+        tk[#tk + 1] = {text = ' > ', pen = COLOR_GREY}
+        tk[#tk + 1] = {text = t(nome_reino(c.para)), pen = tema.cor_reino(c.para)}
+        tk[#tk + 1] = {text = t(dias and ('  ~' .. dias .. ' dias') or ''), pen = COLOR_GREY}
+        tk[#tk + 1] = NEWLINE
+    end
+    if #tk == 0 then tk[1] = {text = t('Nenhuma.'), pen = COLOR_DARKGREY} end
+    self.subviews.caravanas:setText(tk)
+end
+
+function JanelaMapa:onRenderBody(dc)
+    self.contador = self.contador + 1
+    if self.contador % 60 == 0 then self:atualizar_caravanas() end
+    JanelaMapa.super.onRenderBody(self, dc)
 end
 
 -------------------------------------------------------------------------------
