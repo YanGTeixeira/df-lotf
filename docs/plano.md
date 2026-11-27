@@ -72,9 +72,11 @@ mesma versão do mod (e idealmente do DF) — o handshake avisa/bloqueia.
 8. Mod RAW mínimo (pasta `mods/`, formato 50+) carregando 1 civ e 1 material.
 9. Resultado: `docs/pesquisa.md` com o que é possível e as versões travadas.
 
-### v0.1 — Núcleo do mod (single-player)
+### v0.1 — Núcleo do mod (single-player) ✅
 Estrutura do mod, camada de adaptação ao DF, modelo de estado do reino (recursos, população por função, militares),
-persistência no save, painel do reino in-game.
+persistência no save, painel do reino in-game. Ver `docs/desenvolvimento.md`.
+Feito: escolha de reino (sugestão pela raça), censo diário, histórico mensal (24 meses), índices estratégicos com
+modificadores do reino, painel + botão "Reino" no mapa, 14 testes automáticos, persistência validada após reiniciar o jogo.
 
 ### v0.2 — Multiplayer
 Servidor da sala (Lua), lobby in-game: criar sala, conectar por IP:porta, escolher reino, botão "pronto", início com ≥2.

@@ -1,0 +1,136 @@
+-- Testes do mod Terra-média (rodam dentro do DF: `terra-media/testes`)
+--[====[
+terra-media/testes
+==================
+Roda os testes automáticos do mod e imprime o resultado.
+]====]
+
+local texto = reqscript('internal/terra-media/texto')
+local reinos = reqscript('internal/terra-media/reinos')
+local censo = reqscript('internal/terra-media/censo')
+local estado_mod = reqscript('internal/terra-media/estado')
+
+local ok_total, falhas = 0, {}
+local function teste(nome, fn)
+    local ok, err = pcall(fn)
+    if ok then ok_total = ok_total + 1 else falhas[#falhas + 1] = nome .. ': ' .. tostring(err) end
+end
+local function igual(a, b, msg)
+    if a ~= b then error(('%s: esperado %s, obtido %s'):format(msg or '', tostring(b), tostring(a)), 2) end
+end
+local function bytes(s) local b = {} for i = 1, #s do b[#b + 1] = s:byte(i) end return table.concat(b, ',') end
+
+-- texto ----------------------------------------------------------------------
+teste('texto cp437', function()
+    igual(bytes(texto.converter('é', 'cp437')), '130')
+    igual(texto.converter('ação', 'cp437'), 'a' .. string.char(135) .. 'ao', 'ã cai para a')
+    igual(texto.converter('Ração ÁGUA', 'cp437'), 'Ra' .. string.char(135) .. 'ao AGUA')
+end)
+teste('texto cp850', function()
+    igual(texto.converter('ação', 'cp850'), 'a' .. string.char(135, 198) .. 'o')
+    igual(bytes(texto.converter('Õ', 'cp850')), '229')
+end)
+teste('texto ascii intacto', function()
+    igual(texto.converter('Erebor 123 [ok]', 'cp850'), 'Erebor 123 [ok]')
+end)
+teste('numero', function()
+    igual(texto.numero(0), '0'); igual(texto.numero(999), '999'); igual(texto.numero(1234), '1.234')
+    igual(texto.numero(1234567), '1.234.567'); igual(texto.numero(-4500), '-4.500'); igual(texto.numero(2.6), '3')
+end)
+
+-- reinos ---------------------------------------------------------------------
+teste('reinos completos', function()
+    igual(#reinos.ORDEM, 4)
+    for _, id in ipairs(reinos.ORDEM) do
+        local r = reinos.obter(id)
+        assert(r and r.nome and r.modificadores, 'reino incompleto: ' .. id)
+    end
+end)
+teste('sugestao por raca', function()
+    igual(reinos.sugerir_por_raca('DWARF'), 'erebor'); igual(reinos.sugerir_por_raca('HUMAN'), 'gondor')
+    igual(reinos.sugerir_por_raca('ELF'), 'lothlorien'); igual(reinos.sugerir_por_raca('GOBLIN'), 'mordor')
+    igual(reinos.sugerir_por_raca('KOBOLD'), nil)
+end)
+
+-- censo ----------------------------------------------------------------------
+local dados = {
+    data = {ano = 101, tick = 0},
+    unidades = {
+        {profissao = 'MINER'}, {profissao = 'MINER'}, {profissao = 'WEAPONSMITH'}, {profissao = 'CARPENTER'},
+        {profissao = 'PEASANT'}, {profissao = 'MINER', militar = true}, {profissao = 'CHILD', crianca = true},
+        {profissao = 'BROKER', nobre = true},
+    },
+    itens = {
+        {tipo = 'MEAT', qtd = 30}, {tipo = 'DRINK', qtd = 40}, {tipo = 'WOOD', qtd = 10},
+        {tipo = 'BOULDER', material = 'GRANITE', qtd = 1}, {tipo = 'BOULDER', material = 'HEMATITE', minerio = true},
+        {tipo = 'BAR', material = 'IRON', metal = true, qtd = 3}, {tipo = 'BAR', material = 'COPPER', metal = true},
+        {tipo = 'BAR', material = 'MITHRIL', metal = true}, {tipo = 'COIN', material = 'GOLD', qtd = 50},
+        {tipo = 'WEAPON'}, {tipo = 'HELM', nivel_armadura = 1}, {tipo = 'SHOES', nivel_armadura = 0, qtd = 2},
+        {tipo = 'SHIELD'}, {tipo = 'SEEDS', qtd = 99},
+    },
+}
+teste('censo populacao', function()
+    local r = censo.resumir(dados, nil)
+    local p = r.populacao
+    igual(p.total, 8); igual(p.mineiros, 2); igual(p.metalurgicos, 1); igual(p.artesaos, 1)
+    igual(p.trabalhadores, 1); igual(p.soldados, 1, 'militar tem prioridade'); igual(p.criancas, 1); igual(p.nobres, 1)
+end)
+teste('censo recursos', function()
+    local rec = censo.resumir(dados, nil).recursos
+    igual(rec.alimentos, 30); igual(rec.bebida, 40); igual(rec.madeira, 10); igual(rec.pedra, 1); igual(rec.minerio, 1)
+    igual(rec.ferro, 3); igual(rec.outros_metais, 1); igual(rec.mithril, 1); igual(rec.ouro, 50)
+    igual(rec.armas, 1); igual(rec.armaduras, 2, 'elmo + escudo'); igual(rec.roupas, 2, 'sapatos comuns')
+end)
+teste('censo abastecimento', function()
+    -- 8 pessoas: comida 30/(8*0.1)=37.5 ; bebida 40/(8*0.2)=25 -> 25
+    igual(censo.resumir(dados, nil).abastecimento_dias, 25)
+    igual(censo.resumir({unidades = {}, itens = {}}, nil).abastecimento_dias, nil)
+end)
+teste('modificadores do reino', function()
+    local neutro = censo.resumir(dados, nil).indices
+    local erebor = censo.resumir(dados, reinos.obter('erebor')).indices
+    local lorien = censo.resumir(dados, reinos.obter('lothlorien')).indices
+    assert(erebor.mineracao > neutro.mineracao, 'Erebor deve minerar mais')
+    assert(lorien.mineracao < neutro.mineracao, 'Lorien deve minerar menos')
+    assert(math.abs(erebor.mineracao - neutro.mineracao * 1.30) < 1e-6)
+end)
+
+-- estado ---------------------------------------------------------------------
+teste('estado normalizar', function()
+    local e = estado_mod.normalizar({reino = 'gondor', campo_antigo = 1})
+    igual(e.reino, 'gondor'); igual(e.versao, estado_mod.VERSAO); igual(#e.historico, 0)
+    igual(estado_mod.normalizar(nil).reino, nil)
+end)
+teste('estado historico mensal', function()
+    local e = estado_mod.padrao()
+    local function res(n) return {data = {}, populacao = {total = n}, recursos = {}, indices = {}} end
+    igual(estado_mod.registrar_censo(e, res(10), 0), true)
+    igual(estado_mod.registrar_censo(e, res(11), 1200), false, 'um dia depois não grava')
+    igual(e.ultimo_censo.populacao.total, 11)
+    igual(estado_mod.registrar_censo(e, res(15), estado_mod.TICKS_POR_MES), true)
+    igual(estado_mod.variacao(e, 'populacao', 'total'), 5)
+    for i = 2, 40 do estado_mod.registrar_censo(e, res(i), estado_mod.TICKS_POR_MES * i) end
+    igual(#e.historico, estado_mod.MAX_HISTORICO)
+end)
+
+-- integração (só com fortaleza carregada) -------------------------------------
+local adaptador = reqscript('internal/terra-media/df_adaptador')
+if adaptador.jogo_carregado() then
+    teste('adaptador coleta', function()
+        local b = adaptador.coletar()
+        assert(#b.unidades > 0, 'sem cidadãos')
+        assert(#b.itens > 0, 'sem itens')
+        assert(b.fortaleza.site_id >= 0)
+        local r = censo.resumir(b, nil)
+        igual(r.populacao.total, #b.unidades)
+    end)
+    teste('persistencia ida e volta', function()
+        adaptador.salvar_dados('terra-media/teste', {a = 1, b = {c = 'ção'}})
+        local v = adaptador.ler_dados('terra-media/teste')
+        igual(v.a, 1); igual(v.b.c, 'ção')
+        dfhack.persistent.deleteSiteData('terra-media/teste')
+    end)
+end
+
+print(('Testes: %d ok, %d falha(s)'):format(ok_total, #falhas))
+for _, f in ipairs(falhas) do print('  FALHA ' .. f) end

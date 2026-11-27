@@ -1,0 +1,120 @@
+--@ module = true
+-- Camada de adaptação: ÚNICO lugar do mod que lê estruturas internas do DF (df.*).
+-- Tudo o que sai daqui são tabelas Lua simples, para que mudanças de versão do DF
+-- afetem só este arquivo.
+
+-- itens que não pertencem à fortaleza ou não estão disponíveis.
+-- Obs.: NÃO usar a flag 'foreign' — os itens do embarque vêm marcados com ela.
+local FLAGS_EXCLUIR = {'trader', 'hostile', 'removed', 'garbage_collect', 'construction',
+                       'in_building', 'dump', 'murder', 'spider_web', 'rotten', 'on_fire'}
+
+function jogo_carregado()
+    return dfhack.isMapLoaded() and dfhack.world.isFortressMode()
+end
+
+function data_atual()
+    return {ano = df.global.cur_year, tick = df.global.cur_year_tick}
+end
+
+-- tick absoluto (para comparar datas entre anos): 1 ano = 403200 ticks, 1 dia = 1200
+TICKS_POR_DIA = 1200
+TICKS_POR_ANO = 403200
+function tick_absoluto()
+    return df.global.cur_year * TICKS_POR_ANO + df.global.cur_year_tick
+end
+
+local function nome(n)
+    return dfhack.df2utf(dfhack.translation.translateName(n, true))
+end
+
+function info_fortaleza()
+    local p = df.global.plotinfo
+    local site = df.world_site.find(p.site_id)
+    local civ = df.historical_entity.find(p.civ_id)
+    local raca = civ and df.creature_raw.find(civ.race)
+    return {
+        site_id = p.site_id,
+        site_nome = site and nome(site.name) or '?',
+        civ_id = p.civ_id,
+        civ_nome = civ and nome(civ.name) or '?',
+        raca = raca and raca.creature_id or '?',
+        mundo = nome(df.global.world.world_data.name),
+        pausado = df.global.pause_state,
+    }
+end
+
+function coletar_unidades()
+    local lista = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        lista[#lista + 1] = {
+            id = u.id,
+            profissao = df.profession[u.profession] or '?',
+            militar = u.military.squad_id ~= -1,
+            crianca = dfhack.units.isChild(u) or dfhack.units.isBaby(u),
+            nobre = (dfhack.units.getNoblePositions(u) or nil) ~= nil,
+        }
+    end
+    return lista
+end
+
+local function item_disponivel(it)
+    local f = it.flags
+    for _, nome_flag in ipairs(FLAGS_EXCLUIR) do
+        if f[nome_flag] then return false end
+    end
+    if f.in_inventory then
+        -- carregado por alguém: só conta se for cidadão (exclui visitantes, mercadores, invasores)
+        local dono = dfhack.items.getHolderUnit(it)
+        if dono and not dfhack.units.isCitizen(dono) then return false end
+    end
+    return true
+end
+
+-- tipos de vestimenta em que só conta como armadura se armorlevel > 0
+ARMADURA_COM_NIVEL = {ARMOR = true, HELM = true, SHOES = true, GLOVES = true, PANTS = true}
+
+function coletar_itens()
+    local lista = {}
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        if item_disponivel(it) then
+            local tipo = df.item_type[it:getType()]
+            local registro = {tipo = tipo, qtd = it:getStackSize()}
+            if ARMADURA_COM_NIVEL[tipo] then
+                local def = dfhack.items.getSubtypeDef(it:getType(), it:getSubtype())
+                registro.nivel_armadura = def and def.armorlevel or 0
+            end
+            if tipo == 'BOULDER' or tipo == 'BAR' or tipo == 'COIN' then
+                local mi = dfhack.matinfo.decode(it)
+                if mi then
+                    if mi.inorganic then
+                        registro.material = mi.inorganic.id
+                        registro.minerio = mi.inorganic.flags.METAL_ORE
+                    end
+                    registro.metal = mi.material and mi.material.flags.IS_METAL or false
+                end
+            end
+            lista[#lista + 1] = registro
+        end
+    end
+    return lista
+end
+
+-- pacote completo de dados brutos para o censo
+function coletar()
+    return {
+        data = data_atual(),
+        tick = tick_absoluto(),
+        fortaleza = info_fortaleza(),
+        unidades = coletar_unidades(),
+        itens = coletar_itens(),
+    }
+end
+
+-- persistência no save (por fortaleza)
+function salvar_dados(chave, tabela)
+    dfhack.persistent.saveSiteData(chave, tabela)
+end
+
+function ler_dados(chave, padrao)
+    return dfhack.persistent.getSiteData(chave, padrao)
+end

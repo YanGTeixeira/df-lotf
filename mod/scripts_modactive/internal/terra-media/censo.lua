@@ -1,0 +1,113 @@
+--@ module = true
+-- Censo do reino: transforma dados brutos (vindos do adaptador do DF) em um resumo estratégico.
+-- Funções puras: não tocam em df.* — podem ser testadas com dados inventados.
+
+local reinos = reqscript('internal/terra-media/reinos')
+
+-- profissões agrupadas (tokens de df.profession)
+local GRUPOS_PROFISSAO = {
+    mineiro = {MINER = true},
+    metal = {METALSMITH = true, WEAPONSMITH = true, ARMORER = true, BLACKSMITH = true, METALCRAFTER = true,
+             SMELTER = true, FURNACE_OPERATOR = true},
+    artesao = {CARPENTER = true, MASON = true, CRAFTSMAN = true, WOODCRAFTER = true, STONECRAFTER = true,
+               LEATHERWORKER = true, BONE_CARVER = true, WEAVER = true, CLOTHIER = true, GLASSMAKER = true,
+               POTTER = true, GLAZER = true, WAX_WORKER = true, BOWYER = true, ENGRAVER = true, MECHANIC = true,
+               SIEGE_ENGINEER = true, JEWELER = true, GEM_CUTTER = true, GEM_SETTER = true, STRAND_EXTRACTOR = true,
+               ENGINEER = true, STONEWORKER = true, WOODWORKER = true},
+}
+
+-- categorias de recurso por tipo de item (tokens de df.item_type)
+local CATEGORIA_ITEM = {
+    FOOD = 'alimentos', MEAT = 'alimentos', FISH = 'alimentos', CHEESE = 'alimentos', EGG = 'alimentos',
+    PLANT = 'alimentos', PLANT_GROWTH = 'alimentos',
+    DRINK = 'bebida',
+    WOOD = 'madeira',
+    BLOCKS = 'pedra',
+    WEAPON = 'armas', AMMO = 'armas', TRAPCOMP = 'armas',
+    ARMOR = 'armaduras', HELM = 'armaduras', SHOES = 'armaduras', GLOVES = 'armaduras', PANTS = 'armaduras',
+    SHIELD = 'armaduras',
+    CLOTH = 'tecido', THREAD = 'tecido',
+    GEM = 'gemas', ROUGH = 'gemas', SMALLGEM = 'gemas',
+}
+
+local METAIS = {IRON = 'ferro', STEEL = 'ferro', PIG_IRON = 'ferro', GOLD = 'ouro', MITHRIL = 'mithril'}
+
+RECURSOS = {'alimentos', 'bebida', 'madeira', 'pedra', 'minerio', 'ferro', 'ouro', 'mithril', 'outros_metais',
+            'armas', 'armaduras', 'roupas', 'tecido', 'gemas'}
+
+-- consumo estimado por pessoa (unidades por dia de jogo)
+CONSUMO_DIARIO = {alimentos = 1 / 10, bebida = 1 / 5}
+
+function categoria_do_item(item)
+    if item.tipo == 'BOULDER' then
+        return item.minerio and 'minerio' or 'pedra'
+    end
+    if item.tipo == 'BAR' then
+        return METAIS[item.material] or (item.metal and 'outros_metais') or nil
+    end
+    if item.tipo == 'COIN' then
+        return item.material == 'GOLD' and 'ouro' or nil
+    end
+    if item.nivel_armadura ~= nil then
+        -- roupas comuns (meias, vestidos, luvas) não são armadura
+        return item.nivel_armadura > 0 and 'armaduras' or 'roupas'
+    end
+    return CATEGORIA_ITEM[item.tipo]
+end
+
+function classificar_unidade(u)
+    if u.crianca then return 'criancas' end
+    if u.militar then return 'soldados' end
+    if u.nobre then return 'nobres' end
+    if GRUPOS_PROFISSAO.mineiro[u.profissao] then return 'mineiros' end
+    if GRUPOS_PROFISSAO.metal[u.profissao] then return 'metalurgicos' end
+    if GRUPOS_PROFISSAO.artesao[u.profissao] then return 'artesaos' end
+    return 'trabalhadores'
+end
+
+-- dados = {data={ano,tick}, unidades={...}, itens={...}}; reino = tabela de reinos.REINOS (ou nil)
+function resumir(dados, reino)
+    local pop = {total = 0, trabalhadores = 0, mineiros = 0, metalurgicos = 0, artesaos = 0, soldados = 0,
+                 nobres = 0, criancas = 0}
+    for _, u in ipairs(dados.unidades or {}) do
+        local c = classificar_unidade(u)
+        pop[c] = pop[c] + 1
+        pop.total = pop.total + 1
+    end
+
+    local rec = {}
+    for _, k in ipairs(RECURSOS) do rec[k] = 0 end
+    for _, it in ipairs(dados.itens or {}) do
+        local c = categoria_do_item(it)
+        if c then rec[c] = rec[c] + (it.qtd or 1) end
+    end
+
+    local function m(chave) return reinos.modificador(reino, chave) end
+    local adultos = pop.total - pop.criancas
+    local indices = {
+        mineracao = (pop.mineiros * 10 + rec.minerio * 0.5 + rec.pedra * 0.05) * m('mineracao'),
+        metalurgia = (pop.metalurgicos * 10 + rec.ferro + rec.ouro + rec.mithril * 3 + rec.outros_metais * 0.5)
+                     * m('metalurgia'),
+        agricultura = (pop.trabalhadores * 3 + rec.alimentos * 0.1 + rec.madeira * 0.05 * m('floresta'))
+                      * m('agricultura'),
+        militar = (pop.soldados * 10 + (rec.armas + rec.armaduras) * 2 * m('equipamento')) * m('militar'),
+        recrutamento = math.max(0, adultos - pop.soldados) * 0.25 * m('recrutamento'),
+    }
+    indices.economia = (indices.mineracao + indices.metalurgia + indices.agricultura + pop.artesaos * 8)
+                       * m('comercio')
+
+    local abastecimento
+    if pop.total > 0 then
+        local dias_comida = rec.alimentos / (pop.total * CONSUMO_DIARIO.alimentos)
+        local dias_bebida = rec.bebida / (pop.total * CONSUMO_DIARIO.bebida)
+        abastecimento = math.floor(math.min(dias_comida, dias_bebida))
+    end
+
+    return {
+        data = dados.data,
+        populacao = pop,
+        recursos = rec,
+        indices = indices,
+        abastecimento_dias = abastecimento,
+    }
+end
