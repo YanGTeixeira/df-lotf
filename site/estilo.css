@@ -236,6 +236,7 @@ li::marker { color: var(--tinta-suave); }
 strong { font-weight: 600; }
 
 .lead { font-size: 1.27rem; color: var(--tinta-media); line-height: 1.6; }
+.texto > h1 + .lead, .heroi .lead { display: flow-root; min-height: 3.2em; }
 /* capitular na abertura de cada página */
 .texto > h1 + .lead::first-letter,
 .heroi .lead::first-letter {
@@ -369,7 +370,10 @@ hr.ornamento {
   font-family: var(--fonte-titulo); font-variant: normal; font-size: 1.15rem; letter-spacing: var(--espaco-letra-titulo);
   color: var(--tinta); margin: 0;
 }
-.reino .povo { margin: 0 0 var(--esp-2); font-size: var(--texto-pequeno); font-variant: small-caps; letter-spacing: .05em; color: var(--tinta-suave); }
+.reino .povo { margin: 0 0 var(--esp-2); font-size: var(--texto-pequeno); color: var(--tinta-suave); }
+.reino .raca { font-variant: small-caps; letter-spacing: .05em; color: var(--tinta-media); }
+.reino .raca::after { content: ","; }
+.reino .epiteto { font-style: italic; }
 .reino p { margin: 0 0 var(--esp-1); font-size: 1.07rem; line-height: 1.55; }
 .reino .mais::before, .reino .menos::before { display: inline-block; width: 1em; font-weight: 600; }
 .reino .mais::before { content: "+"; color: var(--verde); }
@@ -385,7 +389,7 @@ hr.ornamento {
 .cronica dd { margin: 0; font-size: 1.07rem; line-height: 1.6; }
 
 /* cólofon: fecho da página */
-.colofao { max-width: var(--medida); }
+.colofao > p { max-width: var(--medida); }
 .colofao h2 { margin-top: 0; }
 .colofao .acoes { display: flex; flex-wrap: wrap; gap: var(--esp-3) var(--esp-4); margin-top: var(--esp-4); }
 
@@ -395,7 +399,16 @@ hr.ornamento {
   font-size: var(--texto-pequeno); color: var(--tinta-suave); font-style: italic;
 }
 .rodape p { margin: var(--esp-1) 0; max-width: var(--medida); }
-.rodape-links { font-style: normal; font-variant: small-caps; letter-spacing: .05em; }
+.rodape-links {
+  list-style: none; padding: 0; margin: var(--esp-2) 0 0;
+  display: flex; flex-wrap: wrap; align-items: center;
+  font-style: normal; font-variant: small-caps; letter-spacing: .05em;
+}
+.rodape-links li { margin: 0; }
+.rodape-links li + li::before {
+  content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 var(--esp-3);
+  background: var(--ouro); transform: rotate(45deg) translateY(-2px);
+}
 .rodape-links a { color: var(--tinta-media); }
 
 /* ---------- telas menores ---------- */
@@ -413,8 +426,14 @@ hr.ornamento {
   .topo-dentro { grid-template-columns: minmax(0, 1fr) auto; padding-top: var(--esp-3); }
   .marca { white-space: normal; line-height: 1.25; }
   .menu { grid-column: 1 / -1; grid-row: 2; }
+  .menu {
+    margin: 0 calc(-1 * var(--margem)); overflow-x: auto; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  .menu::-webkit-scrollbar { display: none; }
+  .menu ul { flex-wrap: nowrap; padding: 0 3.5rem 0 var(--margem); white-space: nowrap; }
   .menu li + li::before { margin: 0 var(--esp-2); }
-  .menu a { font-size: 1.02rem; }
+  .menu a { font-size: 1rem; }
   .marca { font-size: .92rem; }
   .reinos { grid-template-columns: 1fr; }
   .passos > li { padding-left: 2.6rem; }
