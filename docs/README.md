@@ -8,6 +8,8 @@
 | Ler a especificação original | [especificacao/00-especificacao-original.md](especificacao/00-especificacao-original.md) |
 | Ver o que cada versão entregou | [historico.md](historico.md) |
 | Entender a API do DF/DFHack que usamos e o que é possível | [pesquisa.md](pesquisa.md) |
+| Guia do jogador (instalar, como jogar, multiplayer, ajuda) | site do mod: [`site/paginas/`](../site/paginas/) → https://yangteixeira.github.io/df-lotf/ |
+| Notas da versão 1.0 (texto do Release) | [lancamento-v1.0.md](lancamento-v1.0.md) |
 | Rodar, testar e mexer no código | [desenvolvimento.md](desenvolvimento.md) |
 | Ver as telas do DF que a tradução quebra e o que o mod corrige | [inventario/README.md](inventario/README.md) |
 

@@ -1,0 +1,103 @@
+<!--meta {"titulo": "Multiplayer", "descricao": "Como jogar Terra-média: Reinos com amigos: rede local, internet com código de convite (UPnP, túnel gratuito ou porta aberta), sincronia de tempo e queda do host.", "sumario": true}-->
+<h1>Multiplayer</h1>
+<p class="lead">De 2 a 4 pessoas governam reinos na mesma Terra-média, e a IA fica com os reinos que sobrarem.
+  Cada jogador roda o próprio Dwarf Fortress e a própria fortaleza.</p>
+
+<h2 id="como-funciona">Como funciona</h2>
+<ul>
+  <li>Quem cria a partida é o <strong>host</strong>. A sala roda no PC dele, dentro do DF, sem servidor pago.</li>
+  <li>Todos jogam no <strong>mesmo mundo</strong>. O host gera o mundo e os outros o baixam pela sala.</li>
+  <li><strong>Cada reino vive no próprio calendário</strong>, dentro de uma janela de tempo. Em paz, um jogador
+    pode estar até 15 dias à frente de outro. Entre reinos em guerra, ou com um exército ou caravana a caminho, a
+    janela cai para o tempo de marcha entre eles. Quem fica muito à frente tem o tempo segurado até os outros
+    alcançarem. A sala mostra até quando o seu tempo está liberado.</li>
+  <li>Tudo o que acontece entre reinos, como caravanas, propostas e exércitos, chega na data de quem enviou mais
+    o tempo de viagem.</li>
+  <li>Se alguém sai, <strong>a IA assume o reino</strong> até a pessoa voltar. Se sobra só um jogador conectado, a
+    partida pausa com um aviso.</li>
+  <li>Todos precisam da <strong>mesma versão do mod</strong>.</li>
+</ul>
+
+<h2 id="rede-local">Rede local (mesma casa ou LAN)</h2>
+<h3>Quem cria (host)</h3>
+<ol>
+  <li>Título → <span class="btn-jogo">Jogar: sozinho ou em rede</span> → digite seu nome →
+    <span class="btn-jogo">Criar partida em rede local</span> (<kbd>C</kbd>).</li>
+  <li>Ajuste as regras e crie a partida.</li>
+  <li>Na sala, clique em <span class="btn-jogo">Gerar mundo</span> (<kbd>G</kbd>) para o mod criar o mundo da
+    Terra-média. Se já tiver um mundo recém-gerado, sem fortaleza, use
+    <span class="btn-jogo">Escolher mundo</span> (<kbd>M</kbd>).</li>
+  <li>Passe aos outros o seu <strong>IP local</strong> e a porta (padrão <code>27016</code>). No Windows, rode
+    <code>ipconfig</code> e veja o "Endereço IPv4".</li>
+</ol>
+<h3>Quem entra</h3>
+<ol>
+  <li>Título → <span class="btn-jogo">Jogar: sozinho ou em rede</span> → digite seu nome.</li>
+  <li>Em <strong>Código ou endereço</strong>, digite o IP do host (por exemplo, <code>192.168.0.10</code> ou
+    <code>192.168.0.10:27016</code>) e clique em <span class="btn-jogo">Entrar</span>. O mundo da sala é
+    baixado sozinho.</li>
+</ol>
+<h3>Todos</h3>
+<ol>
+  <li>Cada um clica no brasão do seu reino e em <span class="btn-jogo">Estou pronto</span> (<kbd>P</kbd>).</li>
+  <li>O host clica em <span class="btn-jogo">Iniciar partida</span> (<kbd>I</kbd>). Se o botão estiver
+    desativado, o motivo aparece ao lado: falta alguém ficar pronto, falta terminar de baixar o mundo etc.</li>
+  <li>O mod leva cada um até a fortaleza do seu reino. Se não levar, use
+    <span class="btn-jogo">Ir para a fortaleza</span> (<kbd>F</kbd>).</li>
+</ol>
+
+<h2 id="internet">Pela internet</h2>
+<p>O caminho é o mesmo da rede local, com duas diferenças: o host escolhe
+  <span class="btn-jogo">Criar partida pela internet</span> (<kbd>N</kbd>), e os outros entram com um
+  <strong>código de convite</strong> no formato <code>TM-XXXX-XXXX-X</code>. Pela internet, a sala também confere
+  tudo o que cada jogador manda (itens, estoques, tropas).</p>
+<h3>Abrir a sala para os amigos</h3>
+<p>Na sala, abra <span class="btn-jogo">Conexão</span> (<kbd>Shift</kbd>+<kbd>C</kbd>) e escolha um dos três
+  caminhos:</p>
+<ol>
+  <li><strong>Abrir a porta pelo roteador (UPnP)</strong>, o mais simples. O mod copia um comando: aperte
+    <kbd>Windows</kbd>+<kbd>R</kbd>, cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> e tecle <kbd>Enter</kbd>. Um script
+    pede ao roteador para abrir a porta, e o código de convite aparece sozinho. O UPnP precisa estar ligado no
+    roteador, e o script não instala nada.</li>
+  <li><strong>Túnel gratuito (bore)</strong>, para quando o roteador não tem UPnP ou a operadora usa CGNAT. Baixe o
+    <a href="https://github.com/ekzhang/bore/releases">bore.exe</a> (gratuito, sem conta), coloque-o na pasta que a
+    tela indica, rode o comando copiado e deixe a janela aberta durante a partida. Você também pode colar o
+    endereço que o bore mostra (<code>bore.pub:NNNNN</code>).</li>
+  <li><strong>Porta aberta à mão</strong>. Abra a porta <code>27016</code> (TCP) no roteador para o seu PC, clique
+    em <span class="btn-jogo">Descobrir meu IP público</span> e depois em <span class="btn-jogo">Usar</span>.</li>
+</ol>
+<p>Depois clique em <span class="btn-jogo">Copiar código</span> e mande o código aos amigos por mensagem ou pelo
+  Discord.</p>
+<h3>Entrar com o código</h3>
+<p>Em <strong>Código ou endereço</strong>, cole o código (o botão <span class="btn-jogo">Colar</span> ou
+  <kbd>Shift</kbd>+<kbd>V</kbd> ajudam) e clique em <span class="btn-jogo">Entrar</span>. Também dá para digitar
+  <code>IP:porta</code> ou <code>bore.pub:NNNNN</code>.</p>
+
+<h2 id="queda">Se alguém cair</h2>
+<ul>
+  <li><strong>Um jogador caiu:</strong> a IA cuida do reino dele. Ao voltar, ele usa
+    <span class="btn-jogo">Reconectar</span> (<kbd>R</kbd>) na sala e retoma o reino.</li>
+  <li><strong>O host caiu:</strong> todo jogador guarda uma cópia da partida. Depois de 1 minuto sem resposta, um
+    dos jogadores (a sala sugere quem) abre <span class="btn-jogo">Conexão</span> e clica em
+    <span class="btn-jogo">Assumir a sala</span>. A partida continua no PC dele, com um código novo. Os outros colam
+    esse código no campo <strong>Código novo</strong> da mesma tela. Quando o antigo host voltar, ele entra como
+    jogador. O código novo precisa ser passado pelos próprios jogadores, porque não existe um servidor central
+    para avisar.</li>
+</ul>
+
+<h2 id="seguranca">Segurança e privacidade</h2>
+<ul>
+  <li>O tráfego da sala <strong>não é criptografado</strong>, porque o DFHack não oferece isso. Não há senhas, mas
+    só jogue com pessoas em quem você confia.</li>
+  <li>Quem tem o código de convite consegue chegar ao seu PC na porta da sala. Ao terminar, feche a porta com
+    <span class="btn-jogo">Copiar comando (fechar porta)</span> em Conexão, ou feche a janela do túnel.</li>
+  <li>O <code>bore.pub</code> é um serviço gratuito de terceiros, sem garantia de funcionamento.</li>
+  <li>A sala confere as ações pela coerência com o que cada jogador declara. Um cliente modificado ainda
+    conseguiria trapacear dentro de certos limites.</li>
+</ul>
+
+<div class="nota">
+  <p>Na versão 1.0, a sala, a rede local e o código de convite foram testados com jogadores simulados no mesmo PC.
+    Uma partida completa entre dois computadores ainda não foi feita. Se você jogar assim, conte como foi
+    <a href="{{repo}}/issues">nas issues do GitHub</a>.</p>
+</div>

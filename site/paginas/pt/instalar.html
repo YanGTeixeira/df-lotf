@@ -1,0 +1,92 @@
+<!--meta {"titulo": "Instalar", "descricao": "Como instalar o mod Terra-média: Reinos no Dwarf Fortress: requisitos, DFHack, pasta mods e primeiros passos.", "sumario": true}-->
+<h1>Instalar</h1>
+<p class="lead">São três passos: instalar o DFHack, copiar a pasta do mod e abrir o jogo. Você não precisa
+  criar um mundo nem ativar o mod à mão.</p>
+
+<h2 id="requisitos">Requisitos</h2>
+<div class="tabela"><table>
+  <tr><th>O quê</th><th>Versão</th><th>Observação</th></tr>
+  <tr><td>Dwarf Fortress</td><td>53.x (testado na 53.10)</td><td>Steam, itch.io ou a versão clássica gratuita.</td></tr>
+  <tr><td>DFHack</td><td>a mesma do DF (testado na 53.10-r2)</td><td><strong>Obrigatório</strong>: o mod é escrito para o DFHack.</td></tr>
+  <tr><td>Sistema</td><td>Windows 10/11</td><td>Foi testado no Windows. Os atalhos de rede para jogar pela internet são do Windows.</td></tr>
+  <tr><td>dfint (tradução do DF)</td><td>opcional</td><td>O mod funciona com e sem ele. Veja <a href="#traducao">Tradução do DF</a>.</td></tr>
+</table></div>
+<p>O mod funciona com gráficos e no modo clássico (ASCII). A tela pode ter qualquer tamanho, mas não mude o
+  tamanho da janela durante o <a href="como-jogar.html#primeira-partida">início direto</a>.</p>
+
+<h2 id="passo-a-passo">Passo a passo</h2>
+<ol class="passos">
+  <li>
+    <strong>Instale o DFHack.</strong>
+    <ul>
+      <li><strong>Steam:</strong> procure <em>DFHack</em> na loja (é gratuito), instale e abra o DF pela Steam como
+        sempre.</li>
+      <li><strong>itch.io ou clássico:</strong> baixe na <a href="https://github.com/DFHack/dfhack/releases">página
+        de versões do DFHack</a> o arquivo da mesma versão do seu DF e extraia tudo dentro da pasta do jogo (onde
+        fica o <code>Dwarf Fortress.exe</code>).</li>
+    </ul>
+    <p>Para conferir, abra o DF. Uma janela de console do DFHack deve abrir junto, e na tela de título aparece a
+      marca do DFHack.</p>
+  </li>
+  <li>
+    <strong>Baixe o mod:</strong> <a href="{{baixar}}">terra-media.zip</a> (versão {{versao}}). Ele também fica
+    na <a href="{{repo}}/releases">página de versões no GitHub</a>.
+  </li>
+  <li>
+    <strong>Copie a pasta <code>terra_media</code></strong> de dentro do zip para a pasta <code>mods</code> do DF:
+    <pre>%APPDATA%\Bay 12 Games\Dwarf Fortress\mods\</pre>
+    <p>Cole esse caminho na barra de endereço do Explorador de Arquivos. Se a pasta <code>mods</code> não existir,
+      crie-a. Ela fica ao lado da pasta <code>save</code>, onde estão seus mundos. Se você usa o DF em <em>modo
+      portátil</em>, a pasta <code>mods</code> fica dentro da pasta do jogo.</p>
+    <p>No fim, este arquivo precisa existir:</p>
+    <pre>mods\terra_media\info.txt</pre>
+    <p>Se ficou <code>mods\terra_media\terra_media\info.txt</code>, a pasta está um nível fundo demais.</p>
+  </li>
+  <li>
+    <strong>Abra o Dwarf Fortress.</strong> Na tela de título aparece o botão
+    <span class="btn-jogo">Jogar: sozinho ou em rede</span>. Siga para
+    <a href="como-jogar.html#primeira-partida">a primeira partida</a>.
+  </li>
+</ol>
+
+<div class="nota">
+  <p><strong>Não é preciso ativar o mod ao criar um mundo.</strong> O início direto gera o mundo da partida com o
+    mod ligado. Se preferir criar o mundo pelo menu do DF, marque <em>Terra-média: Reinos</em> na lista de mods.
+    O mod só funciona em mundos criados com ele.</p>
+</div>
+
+<h2 id="traducao">Tradução do DF (opcional)</h2>
+<p>As telas do mod já estão em português e inglês. Troque o idioma com <kbd>Shift</kbd>+<kbd>L</kbd> no título,
+  na sala ou no painel. As telas do próprio DF ficam em inglês, a menos que você use o
+  <a href="https://github.com/dfint">dfint</a>, a tradução feita pela comunidade.</p>
+<p>Com o dfint instalado, o mod oferece um <strong>dicionário complementar</strong> que corrige palavras cortadas
+  e misturas de português com inglês nas telas do DF. Para instalar, abra a sala e escolha
+  <span class="btn-jogo">Tradução do DF</span> (<kbd>Shift</kbd>+<kbd>T</kbd>). O mod faz uma cópia do seu
+  dicionário antes de mexer nele, e você pode remover tudo pela mesma tela.</p>
+<ul>
+  <li>O dfint só lê o dicionário quando o DF abre. Depois de instalar, reinicie o jogo.</li>
+  <li>Nomes que vêm dos arquivos do mundo, como cargos e itens, só saem traduzidos em mundos gerados depois da
+    instalação.</li>
+</ul>
+
+<h2 id="atualizar">Atualizar</h2>
+<ol>
+  <li>Feche o DF.</li>
+  <li>Apague <code>mods\terra_media</code> e copie a pasta da versão nova no lugar.</li>
+</ol>
+<p>Numa partida em rede, <strong>todos precisam da mesma versão</strong>, senão a sala recusa a entrada.
+  Novidades de conteúdo, como itens, raças e gráficos, só aparecem em mundos gerados depois da atualização.</p>
+
+<h2 id="desinstalar">Desinstalar</h2>
+<ol>
+  <li>Se você instalou o dicionário complementar, remova-o primeiro na tela <span class="btn-jogo">Tradução do
+    DF</span>. O dicionário original do dfint volta como estava.</li>
+  <li>Saia da sala, se estiver numa (<span class="btn-jogo">Sair da sala</span>).</li>
+  <li>Apague a pasta <code>mods\terra_media</code>. Se quiser, apague também
+    <code>dfhack-config\mods\terra_media</code> na pasta do jogo, onde ficam seu nome, o idioma e a sala.</li>
+</ol>
+<p>Seus mundos e fortalezas comuns não são alterados pelo mod.</p>
+
+<h2 id="problemas">Se algo não funcionar</h2>
+<p>Veja a página <a href="ajuda.html">Ajuda</a>. Os problemas mais comuns são o botão que não aparece no título
+  e o início direto que para no meio.</p>

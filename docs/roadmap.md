@@ -16,7 +16,7 @@
                 ├─► 0.10 Raças e eventos ◄─────────────────────────────┘ (P-03)      │
                 │    └─► 0.11 Tecnologias + IA completa + vitória completa ◄── P-04  │
                 └─► 0.12 Guerra II (batalha dentro do DF) ◄───────────────────────── P-02
-0.13 Conteúdo e estruturas ─► 0.14 Interface do DF ─► 0.15 Arte ─► 0.16 Online real (P-05) ─► 0.17 Balanceamento ─► 1.0
+0.13 Conteúdo e estruturas ─► 0.14 Interface do DF ─► 0.15 Arte ─► 0.16 Online real (P-05) ─► 0.17 Balanceamento ─► 1.0 Lançamento
 ```
 
 ## Versões concluídas
@@ -24,7 +24,7 @@ v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
 e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II
 (batalha no DF) · v0.13 conteúdo e estruturas · v0.14 interface do DF e resoluções · v0.15 arte das raças · v0.16 online
-pela internet · v0.17 balanceamento — detalhes em
+pela internet · v0.17 balanceamento · v1.0 lançamento — detalhes em
 `historico.md`.
 
 ---
@@ -125,7 +125,12 @@ cenário (5 anos; pacífico, normal e agressivo), nenhum povo abaixo de ~10% nem
 agressivo Gondor ainda é favorito e Mordor vira alvo de todos; em partidas de 10 anos Mordor raramente vence pela
 tecnologia (é o povo da conquista).
 
-## v1.0 - Montagem do Readme do mod e tutoriais
-Criar um readme de baixar e instalar
-Criar um "Como jogar" com explicações do que o mod adicionou e alterou
-Publicar o Mod
+## v1.0 — Lançamento ✅ (2026-11-28)
+**Objetivo:** release pública: README de baixar e instalar, "Como jogar" com o que o mod acrescenta e altera, e o
+mod publicado.
+**Entregas (D-57):** `README.md` / `README.en.md`; site do mod no GitHub Pages (`site/`, PT + EN: início, instalar,
+como jogar, multiplayer, ajuda) com botão de baixar; `ferramentas/empacotar.sh` → `dist/terra-media.zip` (com os
+gráficos); licença MIT; versão 1.0.0.
+**Publicar:** tag `v1.0.0`, Release no GitHub com o `terra-media.zip` e as notas de `docs/lancamento-v1.0.md`; ligar
+o Pages (Settings > Pages > Source = GitHub Actions).
+**Depois da 1.0:** partida real entre 2 PCs; geografia da Terra-média no gerador (MUN-09); novos reinos (RAC-09).

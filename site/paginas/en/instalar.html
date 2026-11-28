@@ -1,0 +1,88 @@
+<!--meta {"titulo": "Install", "descricao": "How to install the Middle-earth: Realms mod for Dwarf Fortress: requirements, DFHack, the mods folder and first steps.", "sumario": true}-->
+<h1>Install</h1>
+<p class="lead">There are three steps: install DFHack, copy the mod folder and start the game. You don't need to
+  create a world or enable the mod by hand.</p>
+
+<h2 id="requisitos">Requirements</h2>
+<div class="tabela"><table>
+  <tr><th>What</th><th>Version</th><th>Notes</th></tr>
+  <tr><td>Dwarf Fortress</td><td>53.x (tested on 53.10)</td><td>Steam, itch.io or the free classic version.</td></tr>
+  <tr><td>DFHack</td><td>same as DF (tested on 53.10-r2)</td><td><strong>Required</strong>: the mod is written for DFHack.</td></tr>
+  <tr><td>System</td><td>Windows 10/11</td><td>Tested on Windows. The network helpers for online play are Windows scripts.</td></tr>
+  <tr><td>dfint (DF translation)</td><td>optional</td><td>Only for playing DF in Portuguese. See <a href="#traducao">DF translation</a>.</td></tr>
+</table></div>
+<p>The mod works with graphics and in classic (ASCII) mode. Any window size works, but don't resize the window
+  during the <a href="how-to-play.html#primeira-partida">direct start</a>.</p>
+
+<h2 id="passo-a-passo">Step by step</h2>
+<ol class="passos">
+  <li>
+    <strong>Install DFHack.</strong>
+    <ul>
+      <li><strong>Steam:</strong> search the store for <em>DFHack</em> (it's free), install it and launch DF from
+        Steam as usual.</li>
+      <li><strong>itch.io or classic:</strong> download the build matching your DF version from the
+        <a href="https://github.com/DFHack/dfhack/releases">DFHack releases page</a> and extract everything into
+        the game folder (where <code>Dwarf Fortress.exe</code> is).</li>
+    </ul>
+    <p>To check, start DF. A DFHack console window should open alongside it, and the title screen shows the
+      DFHack logo.</p>
+  </li>
+  <li>
+    <strong>Download the mod:</strong> <a href="{{baixar}}">terra-media.zip</a> (version {{versao}}). It's also on
+    the <a href="{{repo}}/releases">GitHub releases page</a>.
+  </li>
+  <li>
+    <strong>Copy the <code>terra_media</code> folder</strong> from the zip into DF's <code>mods</code> folder:
+    <pre>%APPDATA%\Bay 12 Games\Dwarf Fortress\mods\</pre>
+    <p>Paste that path into File Explorer's address bar. If there's no <code>mods</code> folder, create it. It sits
+      next to the <code>save</code> folder that holds your worlds. If you run DF in <em>portable mode</em>, the
+      <code>mods</code> folder is inside the game folder.</p>
+    <p>When you're done, this file must exist:</p>
+    <pre>mods\terra_media\info.txt</pre>
+    <p>If you ended up with <code>mods\terra_media\terra_media\info.txt</code>, the folder is one level too deep.</p>
+  </li>
+  <li>
+    <strong>Start Dwarf Fortress.</strong> The title screen shows a
+    <span class="btn-jogo">Play: solo or online</span> button. Head to
+    <a href="how-to-play.html#primeira-partida">your first game</a>.
+  </li>
+</ol>
+
+<div class="nota">
+  <p><strong>You don't need to enable the mod when creating a world.</strong> The direct start generates the game
+    world with the mod on. If you'd rather create the world from DF's menu, tick <em>Terra-média: Reinos</em> in
+    the mod list. The mod only works in worlds created with it.</p>
+</div>
+
+<h2 id="traducao">DF translation (optional)</h2>
+<p>The mod's own screens come in English and Portuguese. Switch language with <kbd>Shift</kbd>+<kbd>L</kbd> on
+  the title screen, in the room or in the realm panel. DF's own screens stay in English unless you install
+  <a href="https://github.com/dfint">dfint</a>, the community translation.</p>
+<p>If you play DF in Portuguese with dfint, the mod offers a <strong>complementary dictionary</strong> that fixes
+  cut-off words and Portuguese/English mix-ups in DF's screens. To install it, open the room and choose
+  <span class="btn-jogo">DF translation</span> (<kbd>Shift</kbd>+<kbd>T</kbd>). The mod backs up your dictionary
+  before changing it, and the same screen removes everything. When the mod is in English, that screen can also
+  turn dfint's translation off, so DF shows in English.</p>
+
+<h2 id="atualizar">Update</h2>
+<ol>
+  <li>Close DF.</li>
+  <li>Delete <code>mods\terra_media</code> and copy the new version's folder in its place.</li>
+</ol>
+<p>In a network game, <strong>everyone needs the same version</strong>, or the room refuses to let them in. New
+  content, such as items, races and graphics, only shows up in worlds generated after the update.</p>
+
+<h2 id="desinstalar">Uninstall</h2>
+<ol>
+  <li>If you installed the complementary dictionary, remove it first in <span class="btn-jogo">DF
+    translation</span>. dfint's original dictionary goes back to how it was.</li>
+  <li>Leave the room if you're in one (<span class="btn-jogo">Leave room</span>).</li>
+  <li>Delete the <code>mods\terra_media</code> folder. If you like, also delete
+    <code>dfhack-config\mods\terra_media</code> in the game folder, which holds your name, language and room.</li>
+</ol>
+<p>Your regular worlds and fortresses are not changed by the mod.</p>
+
+<h2 id="problemas">If something doesn't work</h2>
+<p>See the <a href="help.html">Help</a> page. The most common problems are the title button not showing up and
+  the direct start stopping halfway.</p>

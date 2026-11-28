@@ -3,8 +3,8 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-28.
 
 ## Onde estamos
-- **Versão estável:** v0.17 — Balanceamento.
-- **Próxima:** v1.0 — README de instalação e tutorial "Como jogar".
+- **Versão estável:** v1.0 — Lançamento (README, site do mod, pacote `terra-media.zip`, licença MIT).
+- **Próxima:** pós-1.0 — partida real entre 2 PCs, geografia da Terra-média (MUN-09), novos reinos (RAC-09).
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -341,6 +341,17 @@
       Antes da v0.17 (20 partidas, 10 anos, normal): Gondor 90%, Lórien 10%, Erebor e Mordor 0%; fim por dominação
       em 85% das partidas (Gondor colonizava 13 regiões sem lutar)
 - [ ] Partida real entre 2 PCs em redes diferentes (pendente desde a v0.16; precisa de um segundo jogador)
+
+## v1.0 — progresso
+- [x] Versão 1.0.0 (`info.txt` com autor e descrição, `VERSAO_MOD` do protocolo); "(v0.10)" tirado de um texto
+      exibido
+- [x] Licença MIT (D-57)
+- [x] `ferramentas/empacotar.sh` → `dist/terra-media.zip` (7,8 MB, 96 arquivos, gráficos incluídos)
+- [x] README em PT e EN
+- [x] Site (`site/` + `ferramentas/gerar_site.py`, 10 páginas PT/EN, links conferidos pelo gerador; claro/escuro;
+      sem rolagem lateral a 390 px) e workflow `.github/workflows/site.yml`
+- [x] Notas da versão (`docs/lancamento-v1.0.md`)
+- [ ] Publicar: push, tag `v1.0.0`, Release com o zip, ligar o GitHub Pages (precisa do autor)
 
 ## Problemas conhecidos
 - Balanceamento (v0.17): no modo agressivo Gondor é favorito e Mordor vira alvo de todos (perde a capital em ~5–8%

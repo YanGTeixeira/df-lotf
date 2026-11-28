@@ -103,6 +103,18 @@ Regras:
   (gráficos do DF; lê a instalação do DF). Mudou itens/oficinas/reinos? Rode os dois e `gerar_entidades.py`.
   Gráficos em `graphics/` só valem em mundos novos (ou ao recarregar o mundo).
 
+## Lançamento e site (v1.0)
+- **Pacote:** `ferramentas/empacotar.sh` → `dist/terra-media.zip` (nome fixo: o site baixa de
+  `releases/latest/download/terra-media.zip`). Confere a versão (`DISPLAYED_VERSION` do `info.txt` = `VERSAO_MOD` do
+  `protocolo.lua`), as imagens de `mod/graphics/` (fora do git: rode `gerar_graficos.py` antes num PC novo) e os
+  catálogos. Nova versão: suba os dois números, `NUMERIC_VERSION` do `info.txt`, rode o script, crie a tag e o
+  Release com o zip.
+- **Site:** conteúdo em `site/paginas/{pt,en}/<id>.html` (1ª linha `<!--meta {json}-->`), moldura em
+  `site/modelo.html`, estilo em `site/estilo.css`. `python3 ferramentas/gerar_site.py` gera `dist/site/` e acusa
+  links e âncoras quebrados. Marcadores: `{{versao}}`, `{{baixar}}`, `{{repo}}`. Página nova: acrescente em `PAGINAS`
+  e `MENU` do gerador, nos dois idiomas. O push em `main` publica pelo workflow `site.yml`.
+- Mudou um botão, tecla ou regra que o guia cita? Atualize as páginas PT e EN do site junto.
+
 ## Balanceamento (v0.17)
 - `ferramentas/balanceamento.sh [partidas=40] [anos=10] [pacifica|normal|agressiva|todas] [todas|tempo] [perfil]`
   roda os módulos puros num **Lua 5.3 fora do DF** (`$LUA`, `lua5.3`, `lua` ou `~/.cache/terra-media/lua53`). Sem Lua

@@ -1,0 +1,117 @@
+<!--meta {"titulo": "Help", "descricao": "Common problems, frequently asked questions and known limitations of Middle-earth: Realms, and how to report a problem.", "sumario": true}-->
+<h1>Help</h1>
+<p class="lead">Common problems, frequently asked questions and what the mod doesn't do yet.</p>
+
+<h2 id="problemas">Common problems</h2>
+
+<details id="botao-titulo">
+  <summary>The "Play: solo or online" button doesn't show on the title screen</summary>
+  <ul>
+    <li>Check that <strong>DFHack</strong> is running. A console window should open alongside DF, and the DFHack
+      version must match DF's.</li>
+    <li>Check the folder: the file <code>mods\terra_media\info.txt</code> must exist. If you ended up with
+      <code>mods\terra_media\terra_media\</code>, move the folder up one level.</li>
+    <li>The right <code>mods</code> folder sits next to the <code>save</code> folder (in
+      <code>%APPDATA%\Bay 12 Games\Dwarf Fortress\</code>, or in the game folder in portable mode).</li>
+    <li>Close and reopen DF after copying the folder.</li>
+  </ul>
+</details>
+
+<details id="inicio-direto">
+  <summary>The direct start stopped halfway ("a DF screen did not respond")</summary>
+  <p>The mod goes through DF's embark screens by clicking for you, and button positions depend on the window
+    size. When something doesn't go as expected, it stops and leaves the DF screen open where it stopped.</p>
+  <ul>
+    <li><strong>Finish by hand:</strong> when choosing the site, the <em>Middle-earth</em> box takes you to the
+      suggested site. Then click <em>Embark</em> and <em>Play now!</em>.</li>
+    <li><strong>Or try again:</strong> go back to the title, keep the window at a fixed size (maximised, for
+      example) and use <span class="btn-jogo">Go to the fortress</span> (<kbd>F</kbd>) in the room.</li>
+    <li>Don't click or resize the window while the progress screen is open.</li>
+  </ul>
+</details>
+
+<details id="sem-civ">
+  <summary>"This world has no civilization for this realm"</summary>
+  <p>The world was generated without the mod, or DF's generator didn't place that people. The fortress then uses
+    another people, but the realm's rules still apply. To play with the right race, let the mod generate the
+    world (offline this happens automatically; on a network use <span class="btn-jogo">Generate world</span>). If you
+    create the world from DF's menu, enable <em>Terra-média: Reinos</em> in the mod list.</p>
+</details>
+
+<details id="traducao">
+  <summary>DF text is cut off or mixes Portuguese and English</summary>
+  <p>That comes from the DF translation (dfint), not from the mod. Install the complementary dictionary in
+    <span class="btn-jogo">DF translation</span> (<kbd>Shift</kbd>+<kbd>T</kbd> in the room) and restart DF. Some
+    parts of DF don't go through dfint, such as the tabs of the information screens, and stay in English. Names of
+    positions and items only come out translated in worlds generated after installing it.</p>
+</details>
+
+<details id="agitados">
+  <summary>Invaders show up as "agitated"</summary>
+  <p>That's normal. DF only starts combat with units created by the mod when they carry the agitated-creature
+    flag, and DF adds that word to their name. The invaders also don't dig or use siege engines: the mod leads
+    them to your fortress, and the combat itself is DF's.</p>
+</details>
+
+<details id="migrantes">
+  <summary>The migration event happened, but nobody arrived</summary>
+  <p>The mod calls a migrant wave, but DF decides how many come, and sometimes it sends nobody.</p>
+</details>
+
+<details id="graficos">
+  <summary>I don't see the realm's insignia on my citizens</summary>
+  <ul>
+    <li>The mod's graphics only exist in worlds generated with this version.</li>
+    <li>Classic (ASCII) mode has no sprites. Peoples and workshops use DF's symbols.</li>
+    <li>The look is per people: every dwarf in the world wears Erebor's insignia, because DF doesn't allow
+      different sprites per civilization.</li>
+  </ul>
+</details>
+
+<details id="soldados">
+  <summary>I can't send every soldier to war</summary>
+  <p>At least one adult has to stay in the fortress. If everyone leaves, DF considers the fortress abandoned and
+    ends the game.</p>
+</details>
+
+<details id="abre-na-sala">
+  <summary>DF opens already inside an old room</summary>
+  <p>The mod remembers your last room so you can return to it. To start from scratch, open the room and click
+    <span class="btn-jogo">Leave room</span> (<kbd>Shift</kbd>+<kbd>X</kbd>).</p>
+</details>
+
+<details id="saves">
+  <summary>Does the mod touch my saves?</summary>
+  <p>No. The mod keeps the game state in the save of the game's fortress, and your preferences (name, language,
+    room) in <code>dfhack-config\mods\terra_media\</code> in the game folder. Other worlds and fortresses are left
+    alone. To play a regular DF fortress, create or load a world without the mod.</p>
+</details>
+
+<details id="linux-mac">
+  <summary>Does it work on Linux or Mac?</summary>
+  <p>The mod was tested on Windows. The game itself only uses DFHack and should work wherever DFHack does, but
+    the network helpers (UPnP and tunnel) are Windows scripts. On Linux, use a manually opened port.</p>
+</details>
+
+<h2 id="limitacoes">Known limitations</h2>
+<ul>
+  <li><strong>Geography:</strong> the DF world is generated by DF itself, with the right terrain for each realm, but
+    it isn't shaped like Middle-earth. The mod's strategic map is separate from DF's map.</li>
+  <li><strong>AI realms have no fortress.</strong> One DF can only run one fortress at a time, so the AI is simulated
+    with the same rules and costs as humans.</li>
+  <li><strong>Battles inside DF</strong> only happen at the capital of a connected player. Other fights are
+    strategic.</li>
+  <li><strong>Content changes</strong> (items, races, graphics) only apply to new worlds.</li>
+  <li><strong>DF furniture and buildings</strong> don't change per people. Only each people's workshop is its own.</li>
+  <li><strong>Network:</strong> no encryption, and validation works by consistency (see
+    <a href="multiplayer.html#seguranca">Security</a>).</li>
+</ul>
+
+<h2 id="relatar">Report a problem</h2>
+<p>Open a <a href="{{repo}}/issues">GitHub issue</a> with:</p>
+<ul>
+  <li>your DF, DFHack and mod versions, and whether you use Steam or itch.io, with or without dfint;</li>
+  <li>what you did, what you expected and what happened;</li>
+  <li>the red messages from the DFHack console (or the <code>stderr.log</code> file in the game folder);</li>
+  <li>a screenshot, if you can.</li>
+</ul>

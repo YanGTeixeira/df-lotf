@@ -1,0 +1,105 @@
+<!--meta {"titulo": "Multiplayer", "descricao": "How to play Middle-earth: Realms with friends: local network, online with an invite code (UPnP, free tunnel or open port), time sync and host loss.", "sumario": true}-->
+<h1>Multiplayer</h1>
+<p class="lead">2 to 4 people rule realms in the same Middle-earth, and the AI takes whatever realms are left.
+  Each player runs their own Dwarf Fortress and their own fortress.</p>
+
+<h2 id="como-funciona">How it works</h2>
+<ul>
+  <li>Whoever creates the game is the <strong>host</strong>. The room runs on their PC, inside DF, with no paid
+    server.</li>
+  <li>Everyone plays in the <strong>same world</strong>. The host generates it and the others download it through
+    the room.</li>
+  <li><strong>Each realm lives on its own calendar</strong>, within a time window. In peace, one player can be up
+    to 15 days ahead of another. Between realms at war, or with an army or caravan on the way, the window shrinks
+    to the marching time between them. A player who gets too far ahead has their time held until the others
+    catch up. The room shows how far your time is cleared.</li>
+  <li>Anything that happens between realms, such as caravans, proposals and armies, arrives on the sender's date
+    plus the travel time.</li>
+  <li>If someone leaves, <strong>the AI takes over their realm</strong> until they come back. If only one player is
+    left connected, the game pauses with a warning.</li>
+  <li>Everyone needs the <strong>same mod version</strong>.</li>
+</ul>
+
+<h2 id="rede-local">Local network (same house or LAN)</h2>
+<h3>Host</h3>
+<ol>
+  <li>Title → <span class="btn-jogo">Play: solo or online</span> → type your name →
+    <span class="btn-jogo">Create a local network game</span> (<kbd>C</kbd>).</li>
+  <li>Set the rules and create the game.</li>
+  <li>In the room, click <span class="btn-jogo">Generate world</span> (<kbd>G</kbd>) to have the mod create the
+    Middle-earth world. If you already have a freshly generated world with no fortress in it, use
+    <span class="btn-jogo">Choose world</span> (<kbd>M</kbd>).</li>
+  <li>Give the others your <strong>local IP</strong> and the port (default <code>27016</code>). On Windows, run
+    <code>ipconfig</code> and look for "IPv4 Address".</li>
+</ol>
+<h3>Joining</h3>
+<ol>
+  <li>Title → <span class="btn-jogo">Play: solo or online</span> → type your name.</li>
+  <li>In <strong>Code or address</strong>, type the host's IP (for example, <code>192.168.0.10</code> or
+    <code>192.168.0.10:27016</code>) and click <span class="btn-jogo">Join</span>. The room's world downloads on
+    its own.</li>
+</ol>
+<h3>Everyone</h3>
+<ol>
+  <li>Each player clicks their realm's coat of arms and <span class="btn-jogo">I'm ready</span> (<kbd>P</kbd>).</li>
+  <li>The host clicks <span class="btn-jogo">Start game</span> (<kbd>I</kbd>). If the button is disabled, the reason
+    is shown next to it: someone isn't ready yet, the world is still downloading, and so on.</li>
+  <li>The mod takes each player to their realm's fortress. If it doesn't, use
+    <span class="btn-jogo">Go to the fortress</span> (<kbd>F</kbd>).</li>
+</ol>
+
+<h2 id="internet">Online</h2>
+<p>It works like the local network, with two differences: the host chooses
+  <span class="btn-jogo">Create internet game</span> (<kbd>N</kbd>), and the others join with an
+  <strong>invite code</strong> like <code>TM-XXXX-XXXX-X</code>. Online, the room also checks everything each
+  player sends (items, stockpiles, troops).</p>
+<h3>Opening the room to your friends</h3>
+<p>In the room, open <span class="btn-jogo">Connection</span> (<kbd>Shift</kbd>+<kbd>C</kbd>) and pick one of
+  three ways:</p>
+<ol>
+  <li><strong>Open the port on the router (UPnP)</strong>, the simplest. The mod copies a command: press
+    <kbd>Windows</kbd>+<kbd>R</kbd>, paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> and hit <kbd>Enter</kbd>. A script
+    asks the router to open the port, and the invite code shows up on its own. UPnP must be enabled on the router,
+    and the script installs nothing.</li>
+  <li><strong>Free tunnel (bore)</strong>, for routers without UPnP or ISPs that use CGNAT. Download
+    <a href="https://github.com/ekzhang/bore/releases">bore.exe</a> (free, no account), put it in the folder the
+    screen shows, run the copied command and keep the window open while you play. You can also paste the
+    address bore prints (<code>bore.pub:NNNNN</code>).</li>
+  <li><strong>Manually opened port</strong>. Forward port <code>27016</code> (TCP) on your router to your PC, click
+    <span class="btn-jogo">Find my public IP</span> and then <span class="btn-jogo">Use</span>.</li>
+</ol>
+<p>Then click <span class="btn-jogo">Copy code</span> and send the code to your friends by message or on
+  Discord.</p>
+<h3>Joining with the code</h3>
+<p>In <strong>Code or address</strong>, paste the code (the <span class="btn-jogo">Paste</span> button or
+  <kbd>Shift</kbd>+<kbd>V</kbd> help) and click <span class="btn-jogo">Join</span>. You can also type
+  <code>IP:port</code> or <code>bore.pub:NNNNN</code>.</p>
+
+<h2 id="queda">If someone drops</h2>
+<ul>
+  <li><strong>A player dropped:</strong> the AI looks after their realm. When they're back, they use
+    <span class="btn-jogo">Reconnect</span> (<kbd>R</kbd>) in the room and take the realm back.</li>
+  <li><strong>The host dropped:</strong> every player keeps a copy of the game. After 1 minute without an answer,
+    one of the players (the room suggests who) opens <span class="btn-jogo">Connection</span> and clicks
+    <span class="btn-jogo">Take over the room</span>. The game continues on their PC with a new code. The others
+    paste that code into the <strong>New code</strong> field on the same screen. When the old host comes back, they
+    join as a player. The players have to pass the new code around themselves, because there's no central server
+    to announce it.</li>
+</ul>
+
+<h2 id="seguranca">Security and privacy</h2>
+<ul>
+  <li>Room traffic is <strong>not encrypted</strong>, because DFHack doesn't offer encryption. There are no
+    passwords, but only play with people you trust.</li>
+  <li>Anyone with the invite code can reach your PC on the room's port. When you're done, close the port with
+    <span class="btn-jogo">Copy command (close port)</span> in Connection, or close the tunnel window.</li>
+  <li><code>bore.pub</code> is a free third-party service, with no guarantee that it stays up.</li>
+  <li>The room checks actions for consistency with what each player declares. A modified client could still cheat
+    within certain limits.</li>
+</ul>
+
+<div class="nota">
+  <p>In version 1.0, the room, the local network and the invite code were tested with simulated players on the
+    same PC. A full game between two computers hasn't been played yet. If you play that way, let us know how it
+    went <a href="{{repo}}/issues">in the GitHub issues</a>.</p>
+</div>

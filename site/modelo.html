@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{titulo_pagina}} · {{nome}}</title>
+  <meta name="description" content="{{descricao}}">
+  <link rel="canonical" href="{{canonico}}">
+  <link rel="alternate" hreflang="{{outro_lang}}" href="{{outro_idioma}}">
+  <meta property="og:title" content="{{titulo}}">
+  <meta property="og:description" content="{{descricao}}">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{{site}}{{mapa}}">
+  <link rel="icon" type="image/png" href="{{raiz}}img/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{raiz}}estilo.css">
+</head>
+<body class="{{classe}}">
+  <a class="pular" href="#conteudo">{{pular}}</a>
+  <header class="topo">
+    <div class="topo-dentro">
+      <a class="marca" href="index.html">
+        <img src="{{raiz}}img/favicon.png" alt="" width="28" height="30">
+        <span>{{nome}}</span>
+      </a>
+      <nav class="menu" aria-label="{{rotulo_menu}}">
+        <ul>
+          {{menu}}
+        </ul>
+      </nav>
+      <div class="topo-acoes">
+        <a class="idioma" href="{{outro_idioma}}" hreflang="{{outro_lang}}" lang="{{outro_lang}}">{{outro_nome}}</a>
+        <a class="botao botao-pequeno" href="{{baixar}}">{{rotulo_baixar}}</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="conteudo" class="conteudo">
+    {{sumario}}
+    <div class="texto">
+{{conteudo}}
+    </div>
+  </main>
+
+  <footer class="rodape">
+    <div class="rodape-dentro">
+      <p>{{rodape}}</p>
+      <p class="rodape-links">
+        <a href="{{repo}}">{{rotulo_codigo}}</a> ·
+        <a href="{{repo}}/issues">{{rotulo_problema}}</a> ·
+        <span>v{{versao}}</span>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

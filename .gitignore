@@ -3,3 +3,5 @@
 !docs/inventario/*.png
 *.log
 __pycache__/
+dist/
+!site/img/*.png

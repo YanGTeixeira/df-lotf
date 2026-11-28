@@ -1,0 +1,117 @@
+<!--meta {"titulo": "Ajuda", "descricao": "Problemas comuns, perguntas frequentes e limitações conhecidas de Terra-média: Reinos, e como relatar um problema.", "sumario": true}-->
+<h1>Ajuda</h1>
+<p class="lead">Problemas comuns, perguntas frequentes e o que o mod ainda não faz.</p>
+
+<h2 id="problemas">Problemas comuns</h2>
+
+<details id="botao-titulo">
+  <summary>O botão "Jogar: sozinho ou em rede" não aparece na tela de título</summary>
+  <ul>
+    <li>Confira se o <strong>DFHack</strong> está ativo. Uma janela de console deve abrir junto com o DF, e a versão
+      do DFHack precisa ser a mesma do DF.</li>
+    <li>Confira a pasta: o arquivo <code>mods\terra_media\info.txt</code> precisa existir. Se ficou
+      <code>mods\terra_media\terra_media\</code>, suba a pasta um nível.</li>
+    <li>A pasta <code>mods</code> certa fica ao lado da pasta <code>save</code> (em
+      <code>%APPDATA%\Bay 12 Games\Dwarf Fortress\</code>, ou na pasta do jogo em modo portátil).</li>
+    <li>Feche e abra o DF de novo depois de copiar a pasta.</li>
+  </ul>
+</details>
+
+<details id="inicio-direto">
+  <summary>O início direto parou no meio ("uma tela do DF não respondeu")</summary>
+  <p>O mod passa pelas telas de embarque do DF clicando por você, e a posição dos botões depende do tamanho da
+    janela. Quando algo não sai como esperado, ele para e deixa a tela do DF aberta onde parou.</p>
+  <ul>
+    <li><strong>Termine à mão:</strong> na escolha do local, o quadro <em>Terra-média</em> leva ao local
+      sugerido. Depois clique em <em>Embarcar</em> e em <em>Jogar agora!</em>.</li>
+    <li><strong>Ou tente de novo:</strong> volte ao título, deixe a janela num tamanho fixo (por exemplo,
+      maximizada) e use <span class="btn-jogo">Ir para a fortaleza</span> (<kbd>F</kbd>) na sala.</li>
+    <li>Não clique nem redimensione a janela enquanto a tela de progresso estiver aberta.</li>
+  </ul>
+</details>
+
+<details id="sem-civ">
+  <summary>"Este mundo não tem a civilização deste reino"</summary>
+  <p>O mundo foi gerado sem o mod, ou o gerador do DF não colocou aquele povo. A fortaleza então usa outro povo,
+    mas as regras do reino continuam valendo. Para jogar com a raça certa, deixe o mod gerar o mundo (no
+    offline isso é automático; em rede use <span class="btn-jogo">Gerar mundo</span>). Se você cria o mundo pelo
+    menu do DF, ative <em>Terra-média: Reinos</em> na lista de mods.</p>
+</details>
+
+<details id="traducao">
+  <summary>Textos do DF cortados ou misturando português e inglês</summary>
+  <p>Isso vem da tradução do DF (dfint), não do mod. Instale o dicionário complementar em
+    <span class="btn-jogo">Tradução do DF</span> (<kbd>Shift</kbd>+<kbd>T</kbd> na sala) e reinicie o DF. Algumas
+    partes do DF não passam pelo dfint, como as abas das telas de informação, e continuam em inglês. Nomes de
+    cargos e itens só saem traduzidos em mundos gerados depois da instalação.</p>
+</details>
+
+<details id="agitados">
+  <summary>Os invasores aparecem como "agitado(a)"</summary>
+  <p>É normal. O DF só inicia o combate com as unidades criadas pelo mod quando elas têm a marca de criatura
+    agitada, e o DF acrescenta essa palavra ao nome. Os invasores também não cavam nem usam máquinas de cerco: o
+    mod os leva até a sua fortaleza, e o combate em si é o do DF.</p>
+</details>
+
+<details id="migrantes">
+  <summary>O evento de migração aconteceu, mas ninguém chegou</summary>
+  <p>O mod chama uma onda de migrantes, mas é o DF que decide quantos vêm, e às vezes ele não manda ninguém.</p>
+</details>
+
+<details id="graficos">
+  <summary>Não vejo a insígnia do reino nos meus cidadãos</summary>
+  <ul>
+    <li>Os gráficos do mod só existem em mundos gerados com esta versão.</li>
+    <li>No modo clássico (ASCII) não há sprites. Os povos e as oficinas usam os símbolos do DF.</li>
+    <li>A identidade é por povo: todo anão do mundo usa a insígnia de Erebor, porque o DF não permite desenhos
+      diferentes por civilização.</li>
+  </ul>
+</details>
+
+<details id="soldados">
+  <summary>Não consigo mandar todos os soldados para a guerra</summary>
+  <p>Pelo menos um adulto precisa ficar na fortaleza. Se todos saem, o DF considera a fortaleza abandonada e
+    encerra o jogo.</p>
+</details>
+
+<details id="abre-na-sala">
+  <summary>O DF abre já dentro de uma sala antiga</summary>
+  <p>O mod lembra a última sala para você poder voltar a ela. Para começar do zero, abra a sala e clique em
+    <span class="btn-jogo">Sair da sala</span> (<kbd>Shift</kbd>+<kbd>X</kbd>).</p>
+</details>
+
+<details id="saves">
+  <summary>O mod mexe nos meus saves?</summary>
+  <p>Não. O mod guarda o estado da partida no save da fortaleza da partida, e as suas preferências (nome, idioma,
+    sala) em <code>dfhack-config\mods\terra_media\</code>, na pasta do jogo. Outros mundos e fortalezas não são
+    tocados. Para jogar uma fortaleza normal do DF, crie ou carregue um mundo sem o mod.</p>
+</details>
+
+<details id="linux-mac">
+  <summary>Funciona no Linux ou no Mac?</summary>
+  <p>O mod foi testado no Windows. O jogo em si usa só o DFHack e deve funcionar onde o DFHack funciona, mas os
+    atalhos de rede (UPnP e túnel) são scripts do Windows. No Linux, use a porta aberta à mão.</p>
+</details>
+
+<h2 id="limitacoes">Limitações conhecidas</h2>
+<ul>
+  <li><strong>Geografia:</strong> o mundo do DF é gerado pelo próprio DF, com o terreno certo para cada reino, mas
+    não tem o formato da Terra-média. O mapa estratégico do mod é separado do mapa do DF.</li>
+  <li><strong>Reinos da IA não têm fortaleza.</strong> Um DF só roda uma fortaleza por vez, então a IA é simulada
+    com as mesmas regras e custos dos humanos.</li>
+  <li><strong>A batalha dentro do DF</strong> só acontece na capital de um jogador conectado. Os outros combates são
+    estratégicos.</li>
+  <li><strong>Mudanças de conteúdo</strong> (itens, raças, gráficos) só valem em mundos novos.</li>
+  <li><strong>Móveis e construções</strong> do DF não mudam por povo. Só a oficina de cada povo é própria.</li>
+  <li><strong>Rede:</strong> sem criptografia, e a validação é por coerência (veja
+    <a href="multiplayer.html#seguranca">Segurança</a>).</li>
+</ul>
+
+<h2 id="relatar">Relatar um problema</h2>
+<p>Abra uma <a href="{{repo}}/issues">issue no GitHub</a> com:</p>
+<ul>
+  <li>as versões do DF, do DFHack e do mod, e se você usa a Steam ou o itch.io, com ou sem dfint;</li>
+  <li>o que você fez, o que esperava e o que aconteceu;</li>
+  <li>as mensagens em vermelho do console do DFHack (ou o arquivo <code>stderr.log</code> na pasta do jogo);</li>
+  <li>se der, uma captura de tela.</li>
+</ul>

@@ -336,6 +336,15 @@ contava duas vezes (D-56). Resultado (40 partidas por cenário, 5 anos): cada po
 pacífico, normal e agressivo, com médias de pontos a ~5 pontos umas das outras. **Testado:** 132 testes no DF,
 `verificar-telas` 190 combinações sem problema.
 
+### v1.0 — Lançamento ✅
+**Pacote** (`ferramentas/empacotar.sh` → `dist/terra-media.zip`): pasta `terra_media` pronta para `mods/`, com os
+gráficos, LEIA-ME/README e licença; confere versão do `info.txt` × protocolo, imagens citadas pelos gráficos e os
+catálogos. **Versão 1.0.0** no `info.txt` (autor, descrição) e no protocolo da sala. **Licença MIT** (D-57).
+**README** em PT e EN. **Site** do mod no GitHub Pages (`site/`, gerado por `ferramentas/gerar_site.py`, publicado
+pelo workflow `site.yml`): início com os quatro reinos e o botão de baixar, instalar, como jogar (guia completo),
+multiplayer e ajuda (problemas comuns, limitações, como relatar), em PT e EN, com tema claro/escuro e conferido no
+celular. Catálogo: a desvantagem de Lothlórien mostrava "(v0.10)" ao jogador.
+
 ### Próximas versões
 Ver `roadmap.md`.
 
@@ -349,6 +358,7 @@ mod/                          # pasta que vai para Dwarf Fortress/mods/
   scripts_modinstalled/       # Lua disponível sempre (lobby, criar mundo)
   arte/                       # PNGs gerados (mapa, moldura, marcadores, brasões); nome leva hash do conteúdo
   graphics/                   # gráficos do DF gerados por gerar_graficos.py (povos, itens, oficinas) — v0.15
-docs/
+docs/                         # documentação técnica
+site/                         # site do mod (GitHub Pages) — v1.0
 ferramentas/                  # scripts de dev (deploy, jogador falso, gerar_arte.py, gerar_graficos.py, verificar_idiomas.py)
 ```
