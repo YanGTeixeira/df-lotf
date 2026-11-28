@@ -15,14 +15,17 @@
       É grátis e sem fins lucrativos. Em português e inglês.</p>
   </div>
   <figure class="lamina">
-    <div class="lamina-moldura">
+    <div class="mapa">
       <img src="img/mapa-pt.jpg" width="1280" height="1152" alt="Mapa em pergaminho da Terra-média com Erebor, a Floresta das Trevas, Lothlórien, Gondor e Mordor">
+      <a class="pino pino-erebor" href="#reino-erebor" style="--x:65.2%;--y:21.7%;--ordem:0"><img src="img/brasao-erebor.png" alt="Erebor" width="52" height="55"></a>
+      <a class="pino pino-lothlorien" href="#reino-lothlorien" style="--x:46.9%;--y:63.8%;--ordem:1"><img src="img/brasao-lothlorien.png" alt="Lothlórien" width="52" height="55"></a>
+      <a class="pino pino-gondor" href="#reino-gondor" style="--x:61.7%;--y:79.4%;--ordem:2"><img src="img/brasao-gondor.png" alt="Gondor" width="52" height="55"></a>
+      <a class="pino pino-mordor" href="#reino-mordor" style="--x:86%;--y:68.5%;--ordem:3"><img src="img/brasao-mordor.png" alt="Mordor" width="52" height="55"></a>
     </div>
     <figcaption>O mapa estratégico do mod, desenhado por código (não é um mapa oficial).</figcaption>
   </figure>
 </section>
 
-<hr class="ornamento">
 
 <section class="secao" aria-labelledby="reinos">
   <header class="secao-cabeca">
@@ -31,7 +34,7 @@
       IA segue as mesmas regras.</p>
   </header>
   <ul class="reinos">
-    <li class="reino reino-erebor"><article>
+    <li class="reino reino-erebor" id="reino-erebor"><article>
       <img src="img/brasao-erebor.png" alt="" width="52" height="55">
       <h3>Erebor</h3>
       <p class="povo"><span class="raca">Anões</span> <span class="epiteto">Reino sob a Montanha</span></p>
@@ -39,7 +42,7 @@
       <p class="mais">Minério e carvão extras, salões seguros, amor ao ouro.</p>
       <p class="menos">Sem bebida o humor desaba; a agricultura é fraca.</p>
     </article></li>
-    <li class="reino reino-gondor"><article>
+    <li class="reino reino-gondor" id="reino-gondor"><article>
       <img src="img/brasao-gondor.png" alt="" width="52" height="55">
       <h3>Gondor</h3>
       <p class="povo"><span class="raca">Homens</span> <span class="epiteto">Reino do Sul</span></p>
@@ -47,7 +50,7 @@
       <p class="mais">Agricultura, comércio, expansão; +15% de renda das terras.</p>
       <p class="menos">Terra aberta, difícil de defender.</p>
     </article></li>
-    <li class="reino reino-lothlorien"><article>
+    <li class="reino reino-lothlorien" id="reino-lothlorien"><article>
       <img src="img/brasao-lothlorien.png" alt="" width="52" height="55">
       <h3>Lothlórien</h3>
       <p class="povo"><span class="raca">Elfos</span> <span class="epiteto">Floresta Dourada</span></p>
@@ -55,7 +58,7 @@
       <p class="mais">Arcos, artesanato, comércio; vida longa.</p>
       <p class="menos">Cada árvore derrubada entristece o povo.</p>
     </article></li>
-    <li class="reino reino-mordor"><article>
+    <li class="reino reino-mordor" id="reino-mordor"><article>
       <img src="img/brasao-mordor.png" alt="" width="52" height="55">
       <h3>Mordor</h3>
       <p class="povo"><span class="raca">Orcs</span> <span class="epiteto">Terra Negra</span></p>
@@ -66,7 +69,35 @@
   </ul>
 </section>
 
-<hr class="ornamento">
+
+<section class="secao secao-jogo" aria-labelledby="jogo">
+  <header class="secao-cabeca">
+    <h2 id="jogo">Dentro do jogo</h2>
+    <p class="sub">Capturas de uma partida offline com Gondor contra a IA, no Dwarf Fortress 53 com gráficos. Clique numa imagem para vê-la no tamanho original.</p>
+  </header>
+  <div class="galeria">
+    <figure class="captura captura-grande">
+      <a href="img/jogo/mapa-pt.webp"><img src="img/jogo/mapa-pt.webp" width="1444" height="972" loading="lazy" alt="Tela do mapa estratégico do mod dentro do Dwarf Fortress, com os territórios de Erebor, Gondor, Lothlórien e Mordor"></a>
+      <figcaption>O mapa estratégico com os territórios dos quatro reinos. Ao lado, a região escolhida, as fronteiras, os exércitos e as caravanas.</figcaption>
+    </figure>
+    <figure class="captura captura-grande">
+      <a href="img/jogo/fortaleza.webp"><img src="img/jogo/fortaleza.webp" width="1600" height="900" loading="lazy" alt="Fortaleza recém-fundada de Gondor no Dwarf Fortress: carroça, colonos humanos, animais e a oficina de Gondor"></a>
+      <figcaption>A expedição de Gondor logo depois de chegar: os homens com a arte nova e a oficina do reino, com o estandarte da Árvore Branca.</figcaption>
+    </figure>
+    <figure class="captura ">
+      <a href="img/jogo/sala-pt.webp"><img src="img/jogo/sala-pt.webp" width="956" height="878" loading="lazy" alt="Tela da sala da partida com os quatro brasões, os jogadores e as regras"></a>
+      <figcaption>A sala da partida. Cada jogador escolhe o reino pelo brasão, e as regras ficam à vista de todos antes de começar.</figcaption>
+    </figure>
+    <figure class="captura ">
+      <a href="img/jogo/diplomacia-pt.webp"><img src="img/jogo/diplomacia-pt.webp" width="1076" height="834" loading="lazy" alt="Tela de diplomacia e comércio com a lista de reinos e as ações possíveis com Erebor"></a>
+      <figcaption>Diplomacia e comércio: reputação, alianças, passagem, caravanas e declaração de guerra.</figcaption>
+    </figure>
+    <figure class="captura ">
+      <a href="img/jogo/tecnologias-pt.webp"><img src="img/jogo/tecnologias-pt.webp" width="1120" height="808" loading="lazy" alt="Tela de tecnologias de Gondor com a árvore, os requisitos e o custo em itens"></a>
+      <figcaption>As tecnologias do reino. Cada uma pede estruturas na fortaleza e é paga com itens de verdade.</figcaption>
+    </figure>
+  </div>
+</section>
 
 <section class="secao" aria-labelledby="acrescenta">
   <header class="secao-cabeca">
@@ -96,7 +127,6 @@
   </dl>
 </section>
 
-<hr class="ornamento">
 
 <section class="colofao" aria-labelledby="governar">
   <h2 id="governar">Pronto para governar?</h2>

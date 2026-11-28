@@ -15,14 +15,17 @@
       non-profit. In English and Portuguese.</p>
   </div>
   <figure class="lamina">
-    <div class="lamina-moldura">
+    <div class="mapa">
       <img src="../img/mapa-en.jpg" width="1280" height="1152" alt="Parchment map of Middle-earth showing Erebor, Mirkwood, Lothlórien, Gondor and Mordor">
+      <a class="pino pino-erebor" href="#reino-erebor" style="--x:65.2%;--y:21.7%;--ordem:0"><img src="../img/brasao-erebor.png" alt="Erebor" width="52" height="55"></a>
+      <a class="pino pino-lothlorien" href="#reino-lothlorien" style="--x:46.9%;--y:63.8%;--ordem:1"><img src="../img/brasao-lothlorien.png" alt="Lothlórien" width="52" height="55"></a>
+      <a class="pino pino-gondor" href="#reino-gondor" style="--x:61.7%;--y:79.4%;--ordem:2"><img src="../img/brasao-gondor.png" alt="Gondor" width="52" height="55"></a>
+      <a class="pino pino-mordor" href="#reino-mordor" style="--x:86%;--y:68.5%;--ordem:3"><img src="../img/brasao-mordor.png" alt="Mordor" width="52" height="55"></a>
     </div>
     <figcaption>The mod's strategic map, drawn by code (not an official map).</figcaption>
   </figure>
 </section>
 
-<hr class="ornamento">
 
 <section class="secao" aria-labelledby="reinos">
   <header class="secao-cabeca">
@@ -31,7 +34,7 @@
       follows the same rules.</p>
   </header>
   <ul class="reinos">
-    <li class="reino reino-erebor"><article>
+    <li class="reino reino-erebor" id="reino-erebor"><article>
       <img src="../img/brasao-erebor.png" alt="" width="52" height="55">
       <h3>Erebor</h3>
       <p class="povo"><span class="raca">Dwarves</span> <span class="epiteto">Kingdom under the Mountain</span></p>
@@ -39,7 +42,7 @@
       <p class="mais">Extra ore and coal, safe halls, love of gold.</p>
       <p class="menos">Without drink, mood collapses; weak farming.</p>
     </article></li>
-    <li class="reino reino-gondor"><article>
+    <li class="reino reino-gondor" id="reino-gondor"><article>
       <img src="../img/brasao-gondor.png" alt="" width="52" height="55">
       <h3>Gondor</h3>
       <p class="povo"><span class="raca">Men</span> <span class="epiteto">South-kingdom</span></p>
@@ -47,7 +50,7 @@
       <p class="mais">Farming, trade, expansion; +15% income from land.</p>
       <p class="menos">Open land, hard to defend.</p>
     </article></li>
-    <li class="reino reino-lothlorien"><article>
+    <li class="reino reino-lothlorien" id="reino-lothlorien"><article>
       <img src="../img/brasao-lothlorien.png" alt="" width="52" height="55">
       <h3>Lothlórien</h3>
       <p class="povo"><span class="raca">Elves</span> <span class="epiteto">The Golden Wood</span></p>
@@ -55,7 +58,7 @@
       <p class="mais">Bows, crafts, trade; long lives.</p>
       <p class="menos">Every felled tree grieves the people.</p>
     </article></li>
-    <li class="reino reino-mordor"><article>
+    <li class="reino reino-mordor" id="reino-mordor"><article>
       <img src="../img/brasao-mordor.png" alt="" width="52" height="55">
       <h3>Mordor</h3>
       <p class="povo"><span class="raca">Orcs</span> <span class="epiteto">The Black Land</span></p>
@@ -66,7 +69,35 @@
   </ul>
 </section>
 
-<hr class="ornamento">
+
+<section class="secao secao-jogo" aria-labelledby="jogo">
+  <header class="secao-cabeca">
+    <h2 id="jogo">Inside the game</h2>
+    <p class="sub">Screenshots from an offline game as Gondor against the AI, in Dwarf Fortress 53 with graphics. Click an image to see it at full size.</p>
+  </header>
+  <div class="galeria">
+    <figure class="captura captura-grande">
+      <a href="../img/jogo/mapa-en.webp"><img src="../img/jogo/mapa-en.webp" width="1444" height="972" loading="lazy" alt="The mod's strategic map screen inside Dwarf Fortress, showing the territory of Erebor, Gondor, Lothlórien and Mordor"></a>
+      <figcaption>The strategic map with the territory of all four realms. Beside it: the selected region, its borders, armies and caravans.</figcaption>
+    </figure>
+    <figure class="captura captura-grande">
+      <a href="../img/jogo/fortaleza.webp"><img src="../img/jogo/fortaleza.webp" width="1600" height="900" loading="lazy" alt="A newly founded Gondor fortress in Dwarf Fortress: wagon, human settlers, animals and the Gondor workshop"></a>
+      <figcaption>A Gondor expedition just after arriving: the Men with their new art and the realm's own workshop, under the banner of the White Tree.</figcaption>
+    </figure>
+    <figure class="captura ">
+      <a href="../img/jogo/sala-en.webp"><img src="../img/jogo/sala-en.webp" width="956" height="878" loading="lazy" alt="The game room screen with the players, their realms and the rules"></a>
+      <figcaption>The game room, with the realm each player chose and the agreed rules.</figcaption>
+    </figure>
+    <figure class="captura ">
+      <a href="../img/jogo/diplomacia-en.webp"><img src="../img/jogo/diplomacia-en.webp" width="1076" height="834" loading="lazy" alt="Diplomacy and trade screen listing the realms and the actions available with Erebor"></a>
+      <figcaption>Diplomacy and trade: reputation, alliances, passage, caravans and declaring war.</figcaption>
+    </figure>
+    <figure class="captura ">
+      <a href="../img/jogo/tecnologias-en.webp"><img src="../img/jogo/tecnologias-en.webp" width="1120" height="808" loading="lazy" alt="Gondor's technology screen with the tree, requirements and item cost"></a>
+      <figcaption>The realm's technologies. Each one needs structures in the fortress and is paid for with real items.</figcaption>
+    </figure>
+  </div>
+</section>
 
 <section class="secao" aria-labelledby="acrescenta">
   <header class="secao-cabeca">
@@ -96,7 +127,6 @@
   </dl>
 </section>
 
-<hr class="ornamento">
 
 <section class="colofao" aria-labelledby="governar">
   <h2 id="governar">Ready to rule?</h2>

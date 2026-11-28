@@ -1,444 +1,380 @@
 /* Terra-média: Reinos — site do mod.
-   Direção de arte: atlas antigo e manuscrito. Papel de mapa, tinta ferrogálica, rubricas em vermelho de
-   cartografia e ouro de Erebor usado com parcimônia. Sem cartões flutuantes, sem sombras difusas, sem pílulas.
+   Ideia: o mapa é a página. O fundo tem o ocre do próprio mapa estratégico do mod, a tinta é a sépia dos seus
+   rótulos e o verde é o do seu mar. Os brasões ficam cravados no mapa e são a legenda dos reinos.
+   Títulos em IM Fell English (tipos de chumbo do séc. XVII), texto em Alegreya Sans.
    Toda a paleta, as fontes e as escalas ficam em :root. */
 
 :root {
-  /* papel e tinta */
-  --pergaminho: #f4efe6;
-  --papel-mapa: #efe6d5;
-  --papel-escuro: #e6dbc4;
-  --tinta: #1f1b18;
-  --tinta-media: #4a4038;
-  --tinta-suave: #6e6255;
-  --linha: #cbbd9f;
-  --linha-forte: #1f1b18;
+  /* papel, tinta e mar (tirados do mapa) */
+  --papel: #e7d7ae;
+  --papel-fundo: #dcc999;      /* faixas e blocos recuados */
+  --papel-claro: #efe3c4;      /* código, teclas */
+  --tinta: #2e2216;
+  --tinta-2: #6a5440;          /* texto secundário */
+  --risco: #b9a271;            /* linhas finas */
+  --mar: #3f5f57;              /* links e botão principal */
+  --mar-escuro: #2d4741;
+  --pedra: #2a2119;            /* faixa final e rodapé */
+  --pedra-texto: #e2d3ad;
+  --pedra-2: #b3a17e;
+  --perigo: #8a2a1c;           /* avisos */
 
-  /* acentos nobres: usar pouco */
-  --ouro: #b08d57;
-  --verde: #3a5a40;
-  --vermelho: #8c2d19;
+  /* cores dos reinos (dos brasões), só em marcadores */
+  --erebor: #c0392b;
+  --gondor: #26262c;
+  --lothlorien: #2f6b3a;
+  --mordor: #b8281c;
 
-  /* botões */
-  --botao-fundo: var(--tinta);
-  --botao-texto: var(--pergaminho);
-  --botao-filete: var(--ouro);
-
-  /* grão do papel (SVG de ruído) */
-  --grao: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .16 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
-
-  /* ornamentos (máscaras: a cor vem de background-color) */
-  --orn-divisor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 18'%3E%3Cpath d='M2 9Q56 8.1 104 9Q56 9.9 2 9Z'/%3E%3Cpath d='M238 9Q184 8.1 136 9Q184 9.9 238 9Z'/%3E%3Ccircle cx='108.5' cy='9' r='1.3'/%3E%3Ccircle cx='131.5' cy='9' r='1.3'/%3E%3Cpath d='M120 .5L121.56 7.44L128.5 9L121.56 10.56L120 17.5L118.44 10.56L111.5 9L118.44 7.44Z'/%3E%3C/svg%3E");
-  --orn-estrela: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0L8.99 5.6L13.66 2.34L10.4 7.01L16 8L10.4 8.99L13.66 13.66L8.99 10.4L8 16L7.01 10.4L2.34 13.66L5.6 8.99L0 8L5.6 7.01L2.34 2.34L7.01 5.6Z'/%3E%3C/svg%3E");
-  --orn-traco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 6' preserveAspectRatio='none'%3E%3Cpath d='M0 3Q38 1 120 3Q38 5 0 3Z'/%3E%3C/svg%3E");
+  --botao-fundo: var(--mar);
+  --botao-fundo-hover: var(--mar-escuro);
+  --botao-texto: #f2e8cf;
 
   /* tipografia */
-  --fonte-titulo: "Cinzel", "Trajan Pro", "Palatino Linotype", Georgia, serif;
-  --fonte-texto: "EB Garamond", Garamond, "Palatino Linotype", Georgia, serif;
-  --fonte-capitular: "Uncial Antiqua", "Cinzel", Georgia, serif;
+  --fonte-titulo: "IM Fell English", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --fonte-texto: "Alegreya Sans", "Gill Sans", "Segoe UI", sans-serif;
   --fonte-codigo: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --texto-base: 1.15rem;
-  --texto-pequeno: .95rem;
-  --entrelinha: 1.7;
-  --espaco-letra-titulo: .05em;
+  --t-0: .9rem;     /* miúdo */
+  --t-1: 1.125rem;  /* corpo */
+  --t-2: 1.3rem;    /* lead, h3 */
+  --t-3: 1.9rem;    /* h2 */
+  --t-4: clamp(2.5rem, 5vw, 3.6rem);   /* h1 das páginas */
+  --t-5: clamp(2.9rem, 5.4vw, 4.5rem);   /* título da capa */
+  --entrelinha: 1.6;
 
-  /* espaçamento e medidas */
-  --esp-1: .25rem;
-  --esp-2: .5rem;
-  --esp-3: .75rem;
-  --esp-4: 1rem;
-  --esp-5: 1.5rem;
-  --esp-6: 2.25rem;
-  --esp-7: 3.5rem;
-  --esp-8: 5rem;
-  --medida: 65ch;
-  --largura: 1120px;
-  --margem: 1rem;
-  --transicao: 200ms ease;
+  /* espaço */
+  --e-1: .25rem;
+  --e-2: .5rem;
+  --e-3: .75rem;
+  --e-4: 1rem;
+  --e-5: 1.5rem;
+  --e-6: 2.5rem;
+  --e-7: 4rem;
+  --e-8: 6rem;
+  --medida: 66ch;
+  --largura: 1200px;
+  --margem: clamp(1rem, 4vw, 2.5rem);
+  --raio: 2px;
+  --transicao: 180ms ease;
 
   color-scheme: light;
 }
 
-/* Ardósia de Moria / Noite de Valfenda */
+/* o mapa à luz de vela */
 @media (prefers-color-scheme: dark) {
   :root {
-    --pergaminho: #141715;
-    --papel-mapa: #1c211e;
-    --papel-escuro: #232925;
-    --tinta: #e8e1d5;
-    --tinta-media: #cfc6b6;
-    --tinta-suave: #a39a8a;
-    --linha: #39403b;
-    --linha-forte: #8c8473;
-    /* os acentos clareiam um pouco para manter o contraste na ardósia */
-    --ouro: #c4a26b;
-    --verde: #8fae8f;
-    --vermelho: #cf6f55;
-    --botao-fundo: #c4a26b;
-    --botao-texto: #141715;
-    --botao-filete: #141715;
-    --grao: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .87 0 0 0 0 .8 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.035'/%3E%3C/svg%3E");
+    --papel: #211a13;
+    --papel-fundo: #2a2119;
+    --papel-claro: #33291f;
+    --tinta: #eadcb8;
+    --tinta-2: #b5a483;
+    --risco: #4a3d2e;
+    --mar: #8db3a4;
+    --mar-escuro: #a9cabd;
+    --pedra: #17120d;
+    --pedra-texto: #e2d3ad;
+    --pedra-2: #a8987a;
+    --perigo: #e08a74;
+    --gondor: #d9d4c7;
+    --botao-fundo: #8db3a4;
+    --botao-fundo-hover: #a9cabd;
+    --botao-texto: #17120d;
     color-scheme: dark;
   }
+  .mapa > img, .reino img, .pino img { filter: brightness(.9) sepia(.1); }
 }
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--esp-5); }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--e-5); }
 body {
   margin: 0;
-  background: var(--pergaminho) var(--grao);
+  background: var(--papel);
   color: var(--tinta);
   font-family: var(--fonte-texto);
-  font-size: var(--texto-base);
+  font-size: var(--t-1);
   line-height: var(--entrelinha);
-  font-variant-numeric: oldstyle-nums;
   text-rendering: optimizeLegibility;
+  overflow-x: clip;
 }
 img { max-width: 100%; height: auto; display: block; }
 a {
-  color: var(--tinta);
+  color: var(--mar);
   text-decoration: underline;
-  text-decoration-color: var(--ouro);
   text-decoration-thickness: 1px;
-  text-underline-offset: .2em;
-  transition: color var(--transicao), text-decoration-color var(--transicao);
+  text-underline-offset: .18em;
+  transition: color var(--transicao);
 }
-a:hover { color: var(--vermelho); text-decoration-color: var(--vermelho); }
-:focus-visible { outline: 1px solid var(--vermelho); outline-offset: 3px; }
-::selection { background: var(--ouro); color: var(--tinta); }
+a:hover { color: var(--tinta); }
+:focus-visible { outline: 2px solid var(--mar); outline-offset: 3px; }
+::selection { background: var(--mar); color: var(--papel); }
 
 .pular { position: absolute; left: -999px; }
-.pular:focus { left: var(--esp-4); top: var(--esp-4); z-index: 10; background: var(--papel-mapa); padding: var(--esp-2) var(--esp-3); border: 1px solid var(--tinta); }
+.pular:focus { left: var(--e-4); top: var(--e-4); z-index: 10; background: var(--papel); padding: var(--e-2) var(--e-3); border: 1px solid var(--tinta); }
 
-/* filete duplo de livro encadernado: 1px + 3px */
-.filete-duplo, .topo, .rodape { position: relative; }
-.topo::after, .rodape::before {
-  content: ""; display: block; height: 7px;
-  border-top: 1px solid var(--linha-forte); border-bottom: 3px solid var(--linha-forte);
-}
-
-/* ---------- cabeçalho: folha de rosto ---------- */
+/* ---------- cabeçalho ---------- */
+.topo { border-bottom: 1px solid var(--risco); }
 .topo-dentro {
-  max-width: var(--largura); margin: 0 auto; padding: var(--esp-4) var(--margem) var(--esp-3);
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--esp-3) var(--esp-6);
+  max-width: var(--largura); margin: 0 auto; padding: var(--e-3) var(--margem);
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--e-3) var(--e-6);
 }
 .marca {
-  display: flex; align-items: center; gap: var(--esp-3);
+  display: flex; align-items: center; gap: var(--e-2);
   color: var(--tinta); text-decoration: none;
-  font-family: var(--fonte-titulo); font-weight: 700; font-size: 1.05rem;
-  letter-spacing: var(--espaco-letra-titulo); white-space: nowrap;
+  font-family: var(--fonte-titulo); font-size: 1.35rem; line-height: 1.1; white-space: nowrap;
 }
 .marca:hover { color: var(--tinta); }
-.marca img { width: 26px; height: auto; }
-.menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; }
-.menu li + li::before {
-  content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 var(--esp-3);
-  background: var(--ouro); transform: rotate(45deg) translateY(-2px);
-}
+.marca img { width: 22px; }
+.menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--e-5); }
+.menu li { margin: 0; }
 .menu a {
-  font-variant: small-caps; letter-spacing: .06em; font-size: 1.08rem;
-  color: var(--tinta-media); text-decoration: none; padding: var(--esp-1) 0;
-  border-bottom: 1px solid transparent;
+  display: block; padding: var(--e-2) 0;
+  color: var(--tinta-2); text-decoration: none; font-weight: 500;
+  border-bottom: 2px solid transparent;
 }
-.menu a:hover { color: var(--tinta); border-bottom-color: var(--ouro); }
-.menu a[aria-current="page"] { color: var(--vermelho); border-bottom-color: var(--vermelho); }
-.topo-acoes { display: flex; align-items: center; gap: var(--esp-4); }
-.idioma { font-style: italic; color: var(--tinta-suave); text-decoration: none; }
-.idioma:hover { color: var(--vermelho); }
+.menu a:hover { color: var(--tinta); }
+.menu a[aria-current="page"] { color: var(--tinta); border-bottom-color: var(--mar); }
+.topo-acoes { display: flex; align-items: center; gap: var(--e-4); }
+.idioma { color: var(--tinta-2); text-decoration: none; }
+.idioma:hover { color: var(--tinta); text-decoration: underline; }
 
-/* ---------- botões: cantos chanfrados, filete de ouro por dentro ---------- */
+/* ---------- botões ---------- */
 .botao {
-  --chanfro: 7px;
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-2);
-  padding: .8rem 1.5rem;
-  font-family: var(--fonte-titulo); font-weight: 700; font-size: .9rem; letter-spacing: .08em;
-  color: var(--botao-texto); text-decoration: none;
-  background-color: var(--botao-fundo);
-  /* brilho de mithril que atravessa o botão no hover */
-  background-image: linear-gradient(105deg, transparent 42%, rgba(244, 239, 230, .22) 50%, transparent 58%);
-  background-size: 260% 100%; background-position: 130% 0; background-repeat: no-repeat;
-  outline: 1px solid var(--botao-filete); outline-offset: -5px;
-  border: 0;
-  clip-path: polygon(var(--chanfro) 0, calc(100% - var(--chanfro)) 0, 100% var(--chanfro), 100% calc(100% - var(--chanfro)),
-                     calc(100% - var(--chanfro)) 100%, var(--chanfro) 100%, 0 calc(100% - var(--chanfro)), 0 var(--chanfro));
-  transition: background-position 700ms ease, color var(--transicao), outline-color var(--transicao);
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: .7rem 1.3rem;
+  font-family: var(--fonte-texto); font-weight: 700; font-size: 1.05rem; line-height: 1.2;
+  color: var(--botao-texto); background: var(--botao-fundo);
+  border: 1px solid var(--botao-fundo); border-radius: var(--raio);
+  text-decoration: none;
+  transition: background-color var(--transicao), border-color var(--transicao);
 }
-.botao:hover { color: var(--botao-texto); background-position: -30% 0; outline-color: var(--pergaminho); }
-.botao:focus-visible { outline: 2px solid var(--vermelho); outline-offset: -5px; }
-.botao-pequeno { --chanfro: 5px; padding: .45rem .95rem; font-size: .78rem; outline-offset: -4px; }
-
-/* secundário: traço de tinta que se enche ao passar o mouse */
+.botao:hover { color: var(--botao-texto); background: var(--botao-fundo-hover); border-color: var(--botao-fundo-hover); }
+.botao-pequeno { padding: .35rem .8rem; font-size: .95rem; }
+/* secundário: só um link firme, sem caixa */
 .botao-secundario {
-  color: var(--tinta);
-  background-color: transparent;
-  background-image: linear-gradient(var(--tinta), var(--tinta));
-  background-size: 0% 100%; background-position: left center;
-  outline: 1px solid var(--tinta); outline-offset: -1px;
-  clip-path: none;   /* cantos retos: o chanfro cortaria o contorno */
-  transition: background-size var(--transicao), color var(--transicao);
+  background: none; border-color: transparent; color: var(--tinta);
+  padding-left: .2rem; padding-right: .2rem;
+  text-decoration: underline; text-decoration-color: var(--mar); text-underline-offset: .25em; text-decoration-thickness: 2px;
 }
-.botao-secundario:hover { color: var(--pergaminho); background-size: 100% 100%; background-position: left center; outline-color: var(--tinta); }
+.botao-secundario:hover { background: none; border-color: transparent; color: var(--mar); }
 
-/* ---------- área de conteúdo ---------- */
-.conteudo { max-width: var(--largura); margin: 0 auto; padding: var(--esp-6) var(--margem) var(--esp-8); }
+/* ---------- conteúdo ---------- */
+.conteudo { max-width: var(--largura); margin: 0 auto; padding: var(--e-6) var(--margem) var(--e-8); }
 .texto { max-width: var(--medida); }
+.pagina-inicio .conteudo { padding-top: var(--e-5); padding-bottom: 0; }
 .pagina-inicio .texto { max-width: none; }
-.conteudo:has(.sumario) { display: grid; grid-template-columns: 14rem minmax(0, var(--medida)); gap: var(--esp-7); align-items: start; }
+.conteudo:has(.sumario) { display: grid; grid-template-columns: 13rem minmax(0, var(--medida)); gap: var(--e-7); align-items: start; }
 
-/* sumário como nota de margem */
-.sumario {
-  position: sticky; top: var(--esp-5);
-  padding-right: var(--esp-5); border-right: 1px solid var(--linha);
-  font-size: var(--texto-pequeno); line-height: 1.5;
-}
-.sumario p {
-  margin: 0 0 var(--esp-3); font-family: var(--fonte-titulo); font-size: .76rem;
-  letter-spacing: .12em; color: var(--vermelho);
-}
-.sumario ol { margin: 0; padding-left: 1.6rem; list-style: lower-roman; }
-.sumario li { margin: var(--esp-1) 0; padding-left: var(--esp-1); }
-.sumario li::marker { color: var(--ouro); font-style: italic; }
-.sumario a { text-decoration: none; color: var(--tinta-media); }
-.sumario a:hover { color: var(--vermelho); }
+/* índice da página, na margem */
+.sumario { position: sticky; top: var(--e-5); font-size: 1rem; line-height: 1.4; padding-top: .9rem; }
+.sumario p { margin: 0 0 var(--e-2); font-weight: 700; color: var(--tinta); }
+.sumario ol { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--risco); }
+.sumario li { margin: 0; }
+.sumario a { display: block; padding: .3rem 0 .3rem var(--e-4); margin-left: -1px; border-left: 2px solid transparent; color: var(--tinta-2); text-decoration: none; }
+.sumario a:hover { color: var(--tinta); border-left-color: var(--mar); }
 
 /* ---------- títulos ---------- */
-h1, h2, h3 { color: var(--tinta); }
-h1 {
-  font-family: var(--fonte-titulo); font-weight: 700; line-height: 1.15;
-  font-size: clamp(2rem, 4.2vw, 2.9rem); letter-spacing: .04em;
-  margin: 0 0 var(--esp-4);
-}
-h2 {
-  font-family: var(--fonte-titulo); font-weight: 600; line-height: 1.3;
-  font-size: 1.32rem; letter-spacing: var(--espaco-letra-titulo);
-  margin: var(--esp-7) 0 var(--esp-4);
-  display: grid; grid-template-columns: .72em minmax(0, 1fr); column-gap: var(--esp-3); align-items: center;
-}
-/* estrela de Eärendil antes, traço de pena embaixo */
-h2::before {
-  content: ""; width: .72em; height: .72em; align-self: start; margin-top: .3em;
-  background: var(--ouro); -webkit-mask: var(--orn-estrela) center / contain no-repeat; mask: var(--orn-estrela) center / contain no-repeat;
-}
-h2::after {
-  content: ""; grid-column: 2; width: 9rem; max-width: 100%; height: 5px; margin-top: var(--esp-2);
-  background: var(--tinta-suave); -webkit-mask: var(--orn-traco) left / 100% 100% no-repeat; mask: var(--orn-traco) left / 100% 100% no-repeat;
-}
-/* rubrica: subtítulos em versalete vermelho, como nos manuscritos */
-h3 {
-  font-family: var(--fonte-texto); font-weight: 600; font-size: 1.18rem; line-height: 1.35;
-  font-variant: small-caps; letter-spacing: .06em; color: var(--vermelho);
-  margin: var(--esp-6) 0 var(--esp-2);
-}
-p, ul, ol { margin: 0 0 var(--esp-4); }
-li { margin: var(--esp-1) 0; }
-li::marker { color: var(--tinta-suave); }
-strong { font-weight: 600; }
-
-.lead { font-size: 1.27rem; color: var(--tinta-media); line-height: 1.6; }
-.texto > h1 + .lead, .heroi .lead { display: flow-root; min-height: 3.2em; }
-/* capitular na abertura de cada página */
-.texto > h1 + .lead::first-letter,
-.heroi .lead::first-letter {
-  float: left; font-family: var(--fonte-capitular); font-size: 3.7em; line-height: .82;
-  color: var(--vermelho); padding: .06em .1em 0 0; margin-top: .04em;
-}
+h1, h2, h3 { color: var(--tinta); font-weight: 400; }
+h1 { font-family: var(--fonte-titulo); font-size: var(--t-4); line-height: 1.05; margin: 0 0 var(--e-4); }
+h2 { font-family: var(--fonte-titulo); font-size: var(--t-3); line-height: 1.15; margin: var(--e-7) 0 var(--e-4); }
+h3 { font-family: var(--fonte-texto); font-weight: 700; font-size: var(--t-2); line-height: 1.3; margin: var(--e-6) 0 var(--e-2); }
+p, ul, ol { margin: 0 0 var(--e-4); }
+li { margin: var(--e-1) 0; }
+strong { font-weight: 700; }
+em { font-style: italic; }
+.lead { font-size: var(--t-2); line-height: 1.5; color: var(--tinta); }
+.texto > h1 + .lead { margin-bottom: var(--e-6); }
 
 /* ---------- miúdos ---------- */
-code, kbd { font-family: var(--fonte-codigo); font-size: .84em; font-variant-numeric: lining-nums; }
-code { background: var(--papel-escuro); padding: .06em .32em; border-radius: 2px; overflow-wrap: anywhere; }
+code, kbd { font-family: var(--fonte-codigo); font-size: .86em; }
+code { background: var(--papel-claro); padding: .08em .3em; border-radius: var(--raio); overflow-wrap: anywhere; }
 kbd {
-  font-family: var(--fonte-texto); font-size: .9em; font-weight: 600; font-variant-numeric: lining-nums;
-  display: inline-block; min-width: 1.6em; text-align: center; padding: 0 .35em; white-space: nowrap;
-  border: 1px solid var(--tinta-suave); border-bottom-width: 2px; border-radius: 2px; background: var(--papel-mapa);
+  font-family: var(--fonte-texto); font-size: .92em; font-weight: 700;
+  display: inline-block; min-width: 1.7em; text-align: center; padding: 0 .35em; white-space: nowrap;
+  background: var(--papel-claro); border: 1px solid var(--risco); border-bottom-width: 3px; border-radius: var(--raio);
 }
 pre {
   font-family: var(--fonte-codigo); font-size: .95rem; line-height: 1.5;
-  background: var(--papel-mapa); border-left: 3px solid var(--ouro);
-  padding: var(--esp-3) var(--esp-4); margin: 0 0 var(--esp-4); overflow-x: auto;
+  background: var(--papel-fundo); border-radius: var(--raio);
+  padding: var(--e-3) var(--e-4); margin: 0 0 var(--e-4); overflow-x: auto;
 }
 pre code { background: none; padding: 0; }
-/* rótulo de botão do jogo: versalete entre colchetes finos */
+/* rótulo de um botão do jogo, desenhado como o botão */
 .btn-jogo {
-  font-variant: small-caps; letter-spacing: .05em; font-weight: 600; white-space: nowrap;
-  color: var(--tinta);
-  border-left: 1px solid var(--ouro); border-right: 1px solid var(--ouro); padding: 0 .35em;
+  display: inline-block; padding: 0 .45em; line-height: 1.5; white-space: nowrap;
+  font-weight: 700; font-size: .95em; color: var(--pedra-texto); background: var(--pedra);
+  border-radius: var(--raio);
 }
 
-/* tabelas de almanaque */
-.tabela { overflow-x: auto; margin: var(--esp-4) 0 var(--esp-5); }
-table {
-  width: 100%; border-collapse: collapse; font-size: 1.04rem; line-height: 1.5;
-  border-top: 3px solid var(--linha-forte); border-bottom: 1px solid var(--linha-forte);
-}
-th, td { text-align: left; vertical-align: top; padding: var(--esp-2) var(--esp-3) var(--esp-2) 0; }
-th {
-  font-family: var(--fonte-titulo); font-weight: 600; font-size: .74rem; letter-spacing: .1em;
-  color: var(--tinta-media); border-bottom: 1px solid var(--linha-forte); padding-top: var(--esp-3);
-}
-td { border-bottom: 1px solid var(--linha); }
+/* tabelas */
+.tabela { overflow-x: auto; margin: var(--e-4) 0 var(--e-5); }
+table { width: 100%; border-collapse: collapse; font-size: 1.02rem; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: var(--e-2) var(--e-4) var(--e-2) 0; border-bottom: 1px solid var(--risco); }
+th { font-weight: 700; border-bottom: 2px solid var(--tinta); }
 tr:last-child td { border-bottom: 0; }
 
-/* passos: numerais romanos pendurados na margem */
-.passos { counter-reset: passo; list-style: none; padding: 0; margin: var(--esp-5) 0; }
-.passos > li { counter-increment: passo; position: relative; padding-left: 3.2rem; margin: 0 0 var(--esp-5); }
+/* passos: é uma sequência de verdade, então tem número */
+.passos { counter-reset: passo; list-style: none; padding: 0; margin: var(--e-5) 0; }
+.passos > li { counter-increment: passo; position: relative; padding-left: 3rem; margin: 0 0 var(--e-5); }
 .passos > li::before {
-  content: counter(passo, upper-roman) "."; position: absolute; left: 0; top: .1em;
-  width: 2.6rem; text-align: right;
-  font-family: var(--fonte-titulo); font-weight: 700; font-size: .95rem; color: var(--vermelho);
+  content: counter(passo); position: absolute; left: 0; top: -.35rem;
+  font-family: var(--fonte-titulo); font-size: 2.2rem; line-height: 1; color: var(--mar);
 }
-.passos ul { margin-top: var(--esp-2); }
+.passos ul { margin-top: var(--e-2); }
 
-/* glosas: notas de margem; avisos em tinta vermelha, como nos mapas de Thrór */
-.nota, .aviso {
-  margin: var(--esp-5) 0; padding: var(--esp-1) 0 var(--esp-1) var(--esp-5);
-  border-left: 1px solid var(--ouro); font-size: 1.07rem;
-}
-.aviso { border-left: 4px double var(--vermelho); }
-.nota p, .aviso p { margin: var(--esp-1) 0; }
-.aviso strong { color: var(--vermelho); }
+/* notas e avisos: blocos recuados no papel */
+.nota, .aviso { margin: var(--e-5) 0; padding: var(--e-3) var(--e-4); background: var(--papel-fundo); border-radius: var(--raio); }
+.aviso { border-left: 4px solid var(--perigo); }
+.nota p, .aviso p { margin: var(--e-1) 0; }
+.aviso strong { color: var(--perigo); }
 
-/* perguntas: entradas de um índice, com uma estrela que gira ao abrir */
-details { border-top: 1px solid var(--linha); }
-details:last-of-type { border-bottom: 1px solid var(--linha); }
-details + :not(details) { margin-top: var(--esp-6); }
+/* perguntas */
+details { border-top: 1px solid var(--risco); }
+details:last-of-type { border-bottom: 1px solid var(--risco); }
+details + :not(details) { margin-top: var(--e-6); }
 summary {
-  list-style: none; cursor: pointer; padding: var(--esp-3) 0; font-weight: 600;
-  display: flex; gap: var(--esp-3); align-items: baseline;
-  transition: color var(--transicao);
+  list-style: none; cursor: pointer; padding: var(--e-3) 0; font-weight: 700;
+  display: grid; grid-template-columns: 1.3rem 1fr; align-items: baseline;
 }
 summary::-webkit-details-marker { display: none; }
-summary::before {
-  content: ""; flex: none; width: .65em; height: .65em; align-self: center;
-  background: var(--ouro); -webkit-mask: var(--orn-estrela) center / contain no-repeat; mask: var(--orn-estrela) center / contain no-repeat;
-  transition: transform var(--transicao), background-color var(--transicao);
-}
-summary:hover { color: var(--vermelho); }
-details[open] > summary::before { transform: rotate(22.5deg); background: var(--vermelho); }
-details > :not(summary) { padding-left: calc(.65em + var(--esp-3)); }
-details[open] { padding-bottom: var(--esp-3); }
+summary::before { content: "+"; font-family: var(--fonte-titulo); font-size: 1.4rem; line-height: 1; color: var(--mar); }
+details[open] > summary::before { content: "−"; }
+summary:hover { color: var(--mar); }
+details > :not(summary) { margin-left: 1.3rem; }
+details[open] { padding-bottom: var(--e-3); }
 
-/* divisor ornamental: traços de pena e rosa dos ventos */
-hr.ornamento {
-  border: 0; height: 18px; width: min(17rem, 70%); margin: var(--esp-7) auto;
-  background: var(--tinta-suave);
-  -webkit-mask: var(--orn-divisor) center / contain no-repeat; mask: var(--orn-divisor) center / contain no-repeat;
-}
-
-/* ---------- início ---------- */
+/* ---------- capa ---------- */
 .heroi {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: var(--esp-7);
-  align-items: start; padding-top: var(--esp-4);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: var(--e-6);
+  align-items: center; padding-bottom: var(--e-7);
 }
-.heroi-texto { max-width: var(--medida); }
-.heroi h1 { font-size: clamp(2.4rem, 5.2vw, 3.6rem); margin-bottom: var(--esp-2); }
-.heroi .lema {
-  font-style: italic; font-size: 1.4rem; color: var(--vermelho); margin: 0 0 var(--esp-5);
-}
-.heroi .acoes { display: flex; flex-wrap: wrap; gap: var(--esp-3) var(--esp-4); margin: var(--esp-5) 0 var(--esp-4); }
-.heroi .requisitos {
-  font-size: var(--texto-pequeno); color: var(--tinta-suave); font-style: italic;
-  padding-top: var(--esp-3); border-top: 1px solid var(--linha); max-width: 52ch;
-}
-/* lâmina do atlas: filete de 3px e filete de 1px */
+.heroi-texto { max-width: 34rem; }
+.heroi h1 { font-size: var(--t-5); line-height: .95; letter-spacing: -.01em; margin-bottom: var(--e-3); }
+.heroi .lema { font-family: var(--fonte-titulo); font-style: italic; font-size: 1.7rem; line-height: 1.2; margin: 0 0 var(--e-5); color: var(--tinta-2); }
+.heroi .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3) var(--e-5); margin: var(--e-5) 0; }
+.heroi .requisitos { font-size: var(--t-0); color: var(--tinta-2); max-width: 46ch; margin: 0; }
+
+/* o mapa, com os brasões cravados */
 .lamina { margin: 0; }
-.lamina-moldura { border: 3px solid var(--linha-forte); padding: 4px; }
-.lamina-moldura img { border: 1px solid var(--linha-forte); width: 100%; }
-.lamina figcaption {
-  margin-top: var(--esp-2); font-size: var(--texto-pequeno); font-style: italic; color: var(--tinta-suave);
+.mapa { position: relative; }
+.mapa > img { width: 100%; border-radius: var(--raio); }
+.pino {
+  position: absolute; left: var(--x); top: var(--y);
+  width: max(22px, 6%);
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 2px 0 rgba(46, 34, 22, .45));
+  transition: transform var(--transicao);
+  animation: cravar 520ms cubic-bezier(.3, 1.4, .5, 1) backwards;
+  animation-delay: calc(350ms + var(--ordem) * 160ms);
 }
+/* a haste do marcador até o ponto exato no mapa */
+.pino::after {
+  content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 10px; margin-left: -1px;
+  background: var(--tinta);
+}
+.pino img { width: 100%; }
+.pino:hover, .pino:focus-visible,
+body:has(#reino-erebor:hover) .pino-erebor,
+body:has(#reino-gondor:hover) .pino-gondor,
+body:has(#reino-lothlorien:hover) .pino-lothlorien,
+body:has(#reino-mordor:hover) .pino-mordor { transform: translate(-50%, -100%) scale(1.22); }
+@keyframes cravar {
+  from { opacity: 0; transform: translate(-50%, -160%); }
+  to { opacity: 1; transform: translate(-50%, -100%); }
+}
+.lamina figcaption { margin-top: var(--e-2); font-size: var(--t-0); color: var(--tinta-2); }
 
-/* seções com o título na margem (assimetria editorial) */
+/* seções da capa: título na margem */
 .secao {
-  display: grid; grid-template-columns: minmax(11rem, 17rem) minmax(0, 1fr); gap: var(--esp-4) var(--esp-7);
-  align-items: start;
+  display: grid; grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr); gap: var(--e-4) var(--e-7);
+  align-items: start; padding: var(--e-7) 0; border-top: 1px solid var(--risco);
 }
-.secao-cabeca h2 { margin-top: 0; }
-.secao-cabeca .sub { font-style: italic; color: var(--tinta-suave); font-size: 1.07rem; }
+.secao h2, .colofao h2 { margin-top: 0; }
+.secao-cabeca h2 { font-size: 2.3rem; }
+.secao-cabeca .sub { color: var(--tinta-2); }
 
-/* registro dos reinos: duas colunas separadas por filetes, sem caixas */
-.reinos {
-  list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--esp-6);
-  border-top: 3px solid var(--linha-forte);
-}
-.reino { margin: 0; padding: var(--esp-4) 0 var(--esp-3); border-bottom: 1px solid var(--linha); }
-.reino article { display: grid; grid-template-columns: 52px minmax(0, 1fr); column-gap: var(--esp-4); }
-.reino img { width: 52px; height: auto; grid-column: 1; grid-row: 1 / span 5; }
+/* legenda do mapa: os quatro reinos */
+.reinos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-5) var(--e-6); }
+.reino { margin: 0; padding: var(--e-3) 0 0; border-top: 4px solid var(--cor-reino, var(--tinta)); scroll-margin-top: var(--e-6); }
+.reino-erebor { --cor-reino: var(--erebor); }
+.reino-gondor { --cor-reino: var(--gondor); }
+.reino-lothlorien { --cor-reino: var(--lothlorien); }
+.reino-mordor { --cor-reino: var(--mordor); }
+.reino:target, body:has(.pino-erebor:hover) #reino-erebor, body:has(.pino-gondor:hover) #reino-gondor,
+body:has(.pino-lothlorien:hover) #reino-lothlorien, body:has(.pino-mordor:hover) #reino-mordor { background: var(--papel-fundo); }
+.reino { transition: background-color var(--transicao); }
+.reino article { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: var(--e-4); padding-right: var(--e-3); }
+.reino img { width: 44px; grid-column: 1; grid-row: 1 / span 5; margin-top: .3rem; }
 .reino article > :not(img) { grid-column: 2; }
-.reino h3 {
-  font-family: var(--fonte-titulo); font-variant: normal; font-size: 1.15rem; letter-spacing: var(--espaco-letra-titulo);
-  color: var(--tinta); margin: 0;
-}
-.reino .povo { margin: 0 0 var(--esp-2); font-size: var(--texto-pequeno); color: var(--tinta-suave); }
-.reino .raca { font-variant: small-caps; letter-spacing: .05em; color: var(--tinta-media); }
+.reino h3 { font-family: var(--fonte-titulo); font-weight: 400; font-size: 1.9rem; line-height: 1.1; margin: 0; }
+.reino .povo { margin: 0 0 var(--e-2); color: var(--tinta-2); font-style: italic; }
 .reino .raca::after { content: ","; }
-.reino .epiteto { font-style: italic; }
-.reino p { margin: 0 0 var(--esp-1); font-size: 1.07rem; line-height: 1.55; }
-.reino .mais::before, .reino .menos::before { display: inline-block; width: 1em; font-weight: 600; }
-.reino .mais::before { content: "+"; color: var(--verde); }
-.reino .menos::before { content: "−"; color: var(--vermelho); }
+.reino p { margin: 0 0 var(--e-1); line-height: 1.45; }
+.reino .mais, .reino .menos { padding-left: 1.1em; text-indent: -1.1em; }
+.reino .mais::before, .reino .menos::before { display: inline-block; width: 1.1em; text-indent: 0; font-weight: 700; }
+.reino .mais::before { content: "+"; color: var(--lothlorien); }
+.reino .menos::before { content: "−"; color: var(--perigo); }
 
-/* crônica: o que o mod acrescenta, em colunas de livro */
-.cronica { margin: 0; columns: 2 19rem; column-gap: var(--esp-6); column-rule: 1px solid var(--linha); }
-.cronica > div { break-inside: avoid; margin: 0 0 var(--esp-5); }
-.cronica dt {
-  font-family: var(--fonte-texto); font-weight: 600; font-variant: small-caps; letter-spacing: .06em;
-  font-size: 1.14rem; color: var(--vermelho); margin: 0;
+/* dentro do jogo: capturas reais, o mapa na largura toda */
+.secao-jogo { grid-template-columns: minmax(0, 1fr); }
+.secao-jogo .secao-cabeca { max-width: var(--medida); }
+.galeria { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-6) var(--e-5); align-items: start; }
+.captura { margin: 0; }
+.captura-grande:first-child { grid-column: 1 / -1; }
+.captura a { display: block; }
+.captura img { width: 100%; border-radius: var(--raio); background: var(--pedra); }
+.captura a:hover img { outline: 2px solid var(--mar); outline-offset: 2px; }
+.captura figcaption { margin-top: var(--e-2); font-size: var(--t-0); line-height: 1.45; color: var(--tinta-2); max-width: 62ch; }
+
+/* o que o mod acrescenta */
+.cronica { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--e-5) var(--e-6); }
+.cronica > div { margin: 0; }
+.cronica dt { font-family: var(--fonte-titulo); font-size: 1.5rem; line-height: 1.2; margin: 0 0 var(--e-1); }
+.cronica dd { margin: 0; line-height: 1.5; color: var(--tinta); }
+
+/* fecho: a faixa de pedra da fortaleza */
+.colofao {
+  margin: var(--e-6) calc(50% - 50vw) 0; padding: var(--e-7) max(var(--margem), calc(50vw - var(--largura) / 2 + var(--margem)));
+  background: var(--pedra); color: var(--pedra-texto);
 }
-.cronica dd { margin: 0; font-size: 1.07rem; line-height: 1.6; }
-
-/* cólofon: fecho da página */
-.colofao > p { max-width: var(--medida); }
-.colofao h2 { margin-top: 0; }
-.colofao .acoes { display: flex; flex-wrap: wrap; gap: var(--esp-3) var(--esp-4); margin-top: var(--esp-4); }
+.colofao h2 { color: var(--pedra-texto); font-size: 2.6rem; }
+.colofao p { max-width: var(--medida); font-size: var(--t-2); }
+.colofao .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3) var(--e-5); margin-top: var(--e-5); }
+.colofao .botao { --botao-fundo: #8db3a4; --botao-fundo-hover: #a9cabd; --botao-texto: #17120d; }
+.colofao .botao-secundario { color: var(--pedra-texto); text-decoration-color: #8db3a4; }
+.colofao .botao-secundario:hover { color: #a9cabd; }
 
 /* ---------- rodapé ---------- */
-.rodape-dentro {
-  max-width: var(--largura); margin: 0 auto; padding: var(--esp-5) var(--margem) var(--esp-6);
-  font-size: var(--texto-pequeno); color: var(--tinta-suave); font-style: italic;
-}
-.rodape p { margin: var(--esp-1) 0; max-width: var(--medida); }
-.rodape-links {
-  list-style: none; padding: 0; margin: var(--esp-2) 0 0;
-  display: flex; flex-wrap: wrap; align-items: center;
-  font-style: normal; font-variant: small-caps; letter-spacing: .05em;
-}
+.rodape { background: var(--pedra); color: var(--pedra-2); }
+.pagina-inicio .rodape { border-top: 1px solid #3d3227; }
+.rodape-dentro { max-width: var(--largura); margin: 0 auto; padding: var(--e-5) var(--margem) var(--e-6); font-size: var(--t-0); }
+.rodape p { margin: 0 0 var(--e-2); max-width: var(--medida); }
+.rodape-links { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-5); }
 .rodape-links li { margin: 0; }
-.rodape-links li + li::before {
-  content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 var(--esp-3);
-  background: var(--ouro); transform: rotate(45deg) translateY(-2px);
-}
-.rodape-links a { color: var(--tinta-media); }
+.rodape a { color: var(--pedra-texto); }
+.rodape a:hover { color: #a9cabd; }
 
 /* ---------- telas menores ---------- */
 @media (max-width: 960px) {
   .conteudo:has(.sumario) { display: block; }
-  .sumario {
-    position: static; border-right: 0; padding: 0 0 var(--esp-4);
-    border-bottom: 1px solid var(--linha); margin-bottom: var(--esp-6);
-  }
-  .heroi { grid-template-columns: 1fr; gap: var(--esp-6); }
-  .secao { grid-template-columns: 1fr; gap: 0; }
+  .sumario { position: static; padding: 0 0 var(--e-5); }
+  .heroi { grid-template-columns: 1fr; gap: var(--e-5); }
+  .secao { grid-template-columns: 1fr; gap: var(--e-3); }
 }
 @media (max-width: 720px) {
-  :root { --texto-base: 1.08rem; --esp-7: 2.5rem; --esp-8: 3.5rem; }
-  .topo-dentro { grid-template-columns: minmax(0, 1fr) auto; padding-top: var(--esp-3); }
-  .marca { white-space: normal; line-height: 1.25; }
-  .menu { grid-column: 1 / -1; grid-row: 2; }
+  :root { --t-1: 1.08rem; --t-3: 1.65rem; --e-7: 2.75rem; --e-8: 4rem; }
+  .topo-dentro { grid-template-columns: minmax(0, 1fr) auto; }
+  .marca { font-size: 1.15rem; white-space: normal; }
   .menu {
+    grid-column: 1 / -1; grid-row: 2;
     margin: 0 calc(-1 * var(--margem)); overflow-x: auto; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent);
   }
   .menu::-webkit-scrollbar { display: none; }
-  .menu ul { flex-wrap: nowrap; padding: 0 3.5rem 0 var(--margem); white-space: nowrap; }
-  .menu li + li::before { margin: 0 var(--esp-2); }
-  .menu a { font-size: 1rem; }
-  .marca { font-size: .92rem; }
-  .reinos { grid-template-columns: 1fr; }
-  .passos > li { padding-left: 2.6rem; }
-  .passos > li::before { width: 2rem; }
+  .menu ul { flex-wrap: nowrap; padding: 0 3.5rem 0 var(--margem); white-space: nowrap; gap: 0 var(--e-4); }
+  .reinos, .galeria { grid-template-columns: 1fr; }
+  .secao-cabeca h2 { font-size: 2rem; }
+  .passos > li { padding-left: 2.4rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
