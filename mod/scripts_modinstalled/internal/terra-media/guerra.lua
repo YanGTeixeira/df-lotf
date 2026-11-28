@@ -17,13 +17,15 @@ local reinos = reqscript('internal/terra-media/reinos')
 local censo = reqscript('internal/terra-media/censo')
 local racas = reqscript('internal/terra-media/racas')
 local idioma = reqscript('internal/terra-media/idioma')
+local itens = reqscript('internal/terra-media/itens')
 local batalha_df = reqscript('internal/terra-media/batalha_df')
 
 local M = idioma.M
 local function R(id) return '@reino.' .. tostring(id) end
 local function G(id) return '@regiao.' .. tostring(id) end
 
-OBJETIVOS = {'saquear', 'sitiar', 'conquistar', 'destruir', 'defender'}   -- defender: reforço (GUE-12, v0.11)
+OBJETIVOS = {'saquear', 'sitiar', 'conquistar', 'destruir', 'defender', 'expedicao'}   -- defender: reforço (GUE-12,
+-- v0.11); expedicao: explorar uma estrutura do mapa (MUN-08, v0.13)
 DIAS_REFORCO = 56                -- dias que um reforço fica guarnecendo a região do aliado
 POSTURAS = {
     cautelosa = {ataque = 0.85, defesa = 1.25},
@@ -123,6 +125,8 @@ function forca_soldado(d)
     if d.arma then f = f * 1.3 end
     f = f * (1 + 0.05 * math.min(6, math.max(0, tonumber(d.armadura) or 0)))
     if d.ferido then f = f * 0.5 end
+    -- v0.13 (ITE-06): o material e o tipo do equipamento pesam (mithril, ferro negro, armas élficas...)
+    if type(d.kit) == 'table' then f = f * itens.fator_kit(d.kit) end
     return math.floor(f * 10 + 0.5) / 10
 end
 
@@ -245,7 +249,15 @@ function formar(Gu, ctx, reino, dados, humano)
     dados = type(dados) == 'table' and dados or {}
     if Gu.derrotados[reino] then return nil, M('erro.guerra.derrotado') end
     local alvo, destino = dados.alvo, dados.destino
-    if dados.objetivo == 'defender' then
+    local est_id
+    if dados.objetivo == 'expedicao' then
+        -- v0.13: expedição a uma estrutura do mapa; quem valida é a partida (ctx.estrutura)
+        est_id = type(dados.estrutura) == 'string' and dados.estrutura or nil
+        local regiao, err = nil, M('estrutura.motivo.desconhecida')
+        if est_id and ctx.estrutura then regiao, err = ctx.estrutura(est_id, reino) end
+        if not regiao then return nil, err end
+        alvo, destino = nil, regiao
+    elseif dados.objetivo == 'defender' then
         -- reforço: região própria (que não seja a capital) ou de um aliado (GUE-12)
         if not alvo or (alvo ~= reino and not diplo.aliados(ctx.diplo, reino, alvo)) then
             return nil, M('erro.guerra.nao_aliado', {reino = R(alvo)})
@@ -288,7 +300,7 @@ function formar(Gu, ctx, reino, dados, humano)
     local id = Gu.proximo_id
     Gu.proximo_id = id + 1
     local ex = {
-        id = id, reino = reino, alvo = alvo, destino = destino, origem = origem, objetivo = objetivo,
+        id = id, reino = reino, alvo = alvo, destino = destino, origem = origem, objetivo = objetivo, estrutura = est_id,
         postura = postura, recuo = recuo, tropas = tropas, n0 = #tropas, humano = humano and true or nil,
         suprimentos = {alimentos = math.max(0, tonumber(sup.alimentos) or 0), bebida = math.max(0, tonumber(sup.bebida) or 0)},
         rota = caminho, andado = 0, fase = 'marcha',
@@ -571,7 +583,28 @@ local function conquistar(Gu, ex, ctx, saida)
     end
 end
 
+-- v0.13: a expedição chegou à estrutura: luta com os guardiões (se houver) e volta com o que achou
+local function chegar_expedicao(Gu, ex, ctx, saida)
+    local d = ctx.expedicao and ctx.expedicao(ex)
+    if not d then
+        registrar(ex, ctx.dia, M('guerra.evento.estrutura_perdida', {regiao = G(ex.destino)}))
+        iniciar_volta(ex, ctx)
+        return
+    end
+    local res = batalha(ex, d)
+    perder(ex, res.perdas_a, 'guardioes')
+    if #ex.tropas == 0 then res.vitoria = false end
+    ex.batalha = {vitoria = res.vitoria, perdas_a = res.perdas_a, perdas_d = res.perdas_d, rodadas = res.rodadas,
+                  defensores = d.n, regiao = ex.destino, dia = ctx.dia, guardioes = true}
+    local msg = M(res.vitoria and 'guerra.noticia.expedicao_venceu' or 'guerra.noticia.expedicao_perdeu',
+                  {a = R(ex.reino), regiao = G(ex.destino), pa = res.perdas_a, pd = res.perdas_d})
+    registrar(ex, ctx.dia, msg)
+    saida[#saida + 1] = {tipo = 'expedicao', ex = ex, res = res, defesa = d, msg = msg}
+    iniciar_volta(ex, ctx)
+end
+
 local function chegar(Gu, ex, ctx, saida)
+    if ex.objetivo == 'expedicao' then return chegar_expedicao(Gu, ex, ctx, saida) end
     local dono = ctx.territorios[ex.destino]
     if ex.objetivo == 'defender' then
         if dono == ex.alvo and (ex.alvo == ex.reino or diplo.aliados(ctx.diplo, ex.reino, ex.alvo)) then
@@ -616,7 +649,7 @@ local function chegar(Gu, ex, ctx, saida)
         saida[#saida + 1] = {tipo = 'invasao', ex = ex, defensor = ex.alvo, regiao = ex.destino}
         return
     end
-    local defesa = ctx.defesa(ex.alvo, ex.destino)
+    local defesa = ctx.defesa(ex.alvo, ex.destino, ex.reino)
     local res = batalha(ex, defesa)
     perder(ex, res.perdas_a, 'batalha')
     depois_da_batalha(Gu, ex, ctx, saida, res, defesa)
@@ -671,7 +704,7 @@ function plano_b(Gu, ex, ctx, saida)
     if not (ex and ex.fase == 'batalha_df') then return saida end
     saida[#saida + 1] = {tipo = 'fim_invasao', ex = ex, defensor = ex.alvo}
     registrar(ex, ctx.dia, M('guerra.evento.sem_resultado_df', {regiao = G(ex.destino)}))
-    local defesa = ctx.defesa(ex.alvo, ex.destino)
+    local defesa = ctx.defesa(ex.alvo, ex.destino, ex.reino)
     local res = batalha(ex, defesa)
     perder(ex, res.perdas_a, 'batalha')
     depois_da_batalha(Gu, ex, ctx, saida, res, defesa)
@@ -781,7 +814,7 @@ function relatorio(ex)
     local por_motivo = {}
     for _, s in ipairs(ex.mortos) do por_motivo[s.motivo or '?'] = (por_motivo[s.motivo or '?'] or 0) + 1 end
     return {exercito = ex.id, reino = ex.reino, alvo = ex.alvo, destino = ex.destino, objetivo = ex.objetivo,
-            partiu = ex.n0, voltaram = #ex.tropas, perdas = por_motivo, batalha = ex.batalha,
+            estrutura = ex.estrutura, achados = ex.achados, partiu = ex.n0, voltaram = #ex.tropas, perdas = por_motivo, batalha = ex.batalha,
             saque_valor = math.floor(ex.saque_valor), n_saque = #ex.saque, eventos = ex.eventos,
             dia_partida = ex.dia_partida}
 end
@@ -830,7 +863,7 @@ function publico(Gu)
         if ex.fase ~= 'fim' then
             local total = ex.fase == 'volta' and ex.dias_volta or ex.dias_ida
             l[#l + 1] = {id = ex.id, reino = ex.reino, alvo = ex.alvo, destino = ex.destino, objetivo = ex.objetivo,
-                         fase = ex.fase, n = #ex.tropas, posicao = posicao(ex),
+                         estrutura = ex.estrutura, fase = ex.fase, n = #ex.tropas, posicao = posicao(ex),
                          dias_restantes = ex.fase == 'cerco' and (DIAS_CERCO - ex.dias_cerco)
                              or ex.fase == 'guarnicao' and (DIAS_REFORCO - (ex.dias_guarnicao or 0))
                              or ex.fase == 'batalha_df' and math.max(0, batalha_df.limite(ex.objetivo) - (ex.espera or 0))

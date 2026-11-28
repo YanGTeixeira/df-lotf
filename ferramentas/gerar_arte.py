@@ -743,6 +743,113 @@ def desenhar_escudo(d, x0, y0, w, h, reino, emblema=True):
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=m)
 
 
+
+# ----------------------------------------------------------------------------- estruturas do mapa (v0.13, ART-05)
+TIPOS_ESTRUTURA = ['ruina', 'fortaleza_abandonada', 'mina', 'torre', 'acampamento', 'monumento', 'cidade_destruida',
+                   'floresta_especial', 'caverna', 'passagem', 'local_historico']   # mesma ordem de estruturas.lua
+# variação 1 = gasta (pedra clara), 2 = comum (tinta), 3 = grandiosa (detalhe em ouro)
+PALETA_VAR = {
+    1: dict(pedra=(170, 160, 140), tinta=(95, 80, 62), destaque=(150, 140, 120)),
+    2: dict(pedra=(140, 122, 100), tinta=TINTA, destaque=(150, 30, 20)),
+    3: dict(pedra=(120, 104, 86), tinta=(40, 24, 12), destaque=OURO),
+}
+
+
+def desenhar_estrutura(tipo, var):
+    """Ícone de 1 célula (20x32), desenhado em 2x e reduzido."""
+    W, H = CEL_W * 2, CEL_H * 2
+    t = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(t)
+    p = PALETA_VAR[var]
+    pedra, tinta, dest = p['pedra'] + (255,), p['tinta'] + (255,), p['destaque'] + (255,)
+    escuro = (25, 15, 8, 255)
+    base = H - 14
+    # sombra no chão (ajuda a ler sobre o pergaminho)
+    d.ellipse([4, base - 3, W - 4, base + 5], fill=(60, 40, 20, 90))
+    if tipo == 'ruina':
+        d.rectangle([7, base - 26, 14, base], fill=pedra, outline=tinta, width=2)
+        d.rectangle([24, base - 16, 31, base], fill=pedra, outline=tinta, width=2)
+        d.line([(7, base - 26), (11, base - 30), (14, base - 26)], fill=tinta, width=2)
+        d.rectangle([4, base - 30, 18, base - 27], fill=pedra, outline=tinta)
+        for x, y in [(18, base - 2), (34, base - 3), (20, base - 6)]:
+            d.ellipse([x - 3, y - 2, x + 3, y + 2], fill=pedra, outline=tinta)
+        if var == 3: d.rectangle([7, base - 33, 14, base - 31], fill=dest)
+    elif tipo == 'fortaleza_abandonada':
+        d.rectangle([4, base - 22, W - 4, base], fill=pedra, outline=tinta, width=2)
+        for x in range(4, W - 4, 8):
+            d.rectangle([x, base - 28, x + 4, base - 22], fill=pedra, outline=tinta)
+        d.chord([14, base - 14, 26, base + 4], 180, 360, fill=escuro)
+        d.rectangle([14, base - 5, 26, base], fill=escuro)
+        d.line([(9, base - 18), (12, base - 8)], fill=tinta, width=1)
+        if var == 3: d.polygon([(19, base - 40), (19, base - 30), (27, base - 35)], fill=dest)
+        d.line([(19, base - 41), (19, base - 28)], fill=tinta, width=2)
+    elif tipo == 'mina':
+        d.polygon([(2, base), (20, base - 30), (38, base)], fill=pedra, outline=tinta)
+        d.chord([12, base - 16, 28, base + 6], 180, 360, fill=escuro)
+        d.rectangle([12, base - 5, 28, base], fill=escuro)
+        d.line([(11, base - 5), (11, base - 14), (29, base - 14), (29, base - 5)], fill=(120, 80, 40, 255), width=2)
+        d.line([(26, base - 34), (34, base - 26)], fill=tinta, width=2)
+        d.arc([22, base - 40, 38, base - 28], 200, 320, fill=dest, width=3)
+    elif tipo == 'torre':
+        d.polygon([(13, base), (15, base - 36), (25, base - 36), (27, base)], fill=pedra, outline=tinta)
+        for x in (12, 18, 24):
+            d.rectangle([x, base - 42, x + 4, base - 36], fill=pedra, outline=tinta)
+        d.rectangle([18, base - 26, 22, base - 20], fill=escuro)
+        d.chord([16, base - 8, 24, base + 4], 180, 360, fill=escuro)
+        if var == 3: d.ellipse([17, base - 50, 23, base - 44], fill=dest, outline=tinta)
+    elif tipo == 'acampamento':
+        for x0, w, h in [(2, 18, 20), (17, 20, 26)]:
+            d.polygon([(x0, base), (x0 + w / 2, base - h), (x0 + w, base)], fill=(150, 110, 70, 255), outline=tinta)
+            d.line([(x0 + w / 2, base - h), (x0 + w / 2, base)], fill=escuro, width=2)
+        d.line([(27, base - 26), (27, base - 40)], fill=tinta, width=2)
+        d.polygon([(27, base - 40), (37, base - 37), (27, base - 33)], fill=(170, 20, 10, 255))
+        d.ellipse([6, base - 4, 12, base + 2], fill=(230, 120, 20, 255))
+    elif tipo == 'monumento':
+        d.rectangle([10, base - 6, 30, base], fill=pedra, outline=tinta)
+        d.polygon([(15, base - 6), (17, base - 38), (20, base - 44), (23, base - 38), (25, base - 6)], fill=pedra,
+                  outline=tinta)
+        d.line([(20, base - 34), (20, base - 14)], fill=tinta, width=1)
+        if var >= 2: d.ellipse([17, base - 30, 23, base - 24], fill=dest)
+    elif tipo == 'cidade_destruida':
+        for x0, h in [(3, 18), (14, 26), (26, 14)]:
+            d.polygon([(x0, base), (x0, base - h), (x0 + 5, base - h - 4), (x0 + 10, base - h + 3), (x0 + 11, base)],
+                      fill=pedra, outline=tinta)
+            d.rectangle([x0 + 3, base - h + 6, x0 + 6, base - h + 10], fill=escuro)
+        for i, (x, y) in enumerate([(20, base - 34), (24, base - 40), (19, base - 46)]):
+            r = 4 + i
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(110, 100, 95, 150))
+    elif tipo == 'floresta_especial':
+        d.rectangle([18, base - 14, 22, base], fill=(90, 60, 30, 255))
+        cor = {1: (110, 140, 80), 2: (70, 120, 60), 3: (214, 180, 70)}[var] + (255,)
+        for cx, cy, r in [(20, base - 26, 13), (11, base - 18, 8), (29, base - 18, 8)]:
+            d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=cor, outline=tinta)
+        d.ellipse([16, base - 32, 22, base - 26], fill=(255, 245, 200, 200))
+    elif tipo == 'caverna':
+        d.polygon([(2, base), (8, base - 22), (18, base - 32), (30, base - 26), (38, base)], fill=pedra, outline=tinta)
+        d.chord([10, base - 18, 30, base + 8], 180, 360, fill=escuro)
+        d.rectangle([10, base - 5, 30, base], fill=escuro)
+        if var == 3:
+            for x, y in [(16, base - 6), (24, base - 8)]:
+                d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=(240, 60, 20, 255))
+    elif tipo == 'passagem':
+        d.polygon([(0, base), (10, base - 30), (17, base)], fill=pedra, outline=tinta)
+        d.polygon([(23, base), (30, base - 34), (40, base)], fill=pedra, outline=tinta)
+        d.line([(20, base + 2), (19, base - 8), (21, base - 16), (20, base - 24)], fill=dest, width=3)
+        d.polygon([(8, base - 26), (10, base - 30), (12, base - 26)], fill=(245, 245, 250, 255))
+        d.polygon([(28, base - 30), (30, base - 34), (32, base - 30)], fill=(245, 245, 250, 255))
+    else:  # local_historico: pedra erguida com runa
+        d.polygon([(12, base), (13, base - 34), (20, base - 40), (27, base - 34), (28, base)], fill=pedra,
+                  outline=tinta)
+        cx, cy = 20, base - 22
+        pts = []
+        for i in range(10):
+            a = -math.pi / 2 + i * math.pi / 5
+            rr = 6 if i % 2 == 0 else 2.6
+            pts.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr))
+        d.polygon(pts, fill=dest)
+    return t.resize((CEL_W, CEL_H), Image.LANCZOS)
+
+
 def gerar_marcadores():
     """Atlas de marcadores (1 célula cada, 20x32, fundo transparente). Ordem em mapa_arte.lua."""
     ordem = ['erebor', 'gondor', 'lothlorien', 'mordor', None]
@@ -812,9 +919,13 @@ def gerar_marcadores():
     d.ellipse([5, 11, 15, 21], fill=(236, 220, 180, 255), outline=(62, 38, 20, 255), width=2)
     d.ellipse([8, 14, 12, 18], fill=(62, 38, 20, 255))
     tiles.append(t); nomes.append('local')
+    # estruturas do mapa (v0.13, ART-05): um ícone por tipo e variação
+    for tipo in TIPOS_ESTRUTURA:
+        for var in (1, 2, 3):
+            tiles.append(desenhar_estrutura(tipo, var)); nomes.append(f'est_{tipo}_{var}')
     # combinações marcador + tinta (o DF só mistura uma peça sobre o fundo)
     por_nome = dict(zip(nomes, tiles))
-    marcas = [n for n in nomes if n.startswith('escudo_') or n in ('rota', 'caravana', 'local')]
+    marcas = [n for n in nomes if n.startswith('escudo_') or n.startswith('est_') or n in ('rota', 'caravana', 'local')]
     fundos = [n for n in nomes if n.startswith('tinta_')]
     for m in marcas:
         for f in fundos:

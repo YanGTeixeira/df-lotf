@@ -410,6 +410,18 @@ function EVENTO_GUERRA.tecnologia(ev)
                                          treinados = treinados}), COLOR_LIGHTGREEN)
 end
 
+-- artefato chegou (concedido por tecnologia ou herdado de um reino derrotado): a peça obra-prima aparece (v0.13)
+function EVENTO_GUERRA.artefato(ev)
+    adaptador.criar_itens(ev.itens or {})
+    anunciar(Msg('artefato.aviso.chegou', {artefato = '@artefato.' .. tostring(ev.artefato) .. '.nome'}), COLOR_LIGHTGREEN)
+end
+-- artefato perdido (saque da capital, derrota): a peça sai da fortaleza
+function EVENTO_GUERRA.perder_artefato(ev)
+    adaptador.remover_artefato(ev.artefato)
+    anunciar(Msg('artefato.aviso.perdido', {artefato = '@artefato.' .. tostring(ev.artefato) .. '.nome', reino = R(ev.de)}),
+             COLOR_LIGHTRED)
+end
+
 -- Guerra II (v0.12): batalha dentro do DF ----------------------------------------
 -- O exército inimigo chegou à nossa fortaleza: os soldados dele viram invasores no mapa (GUE-07). A cada meio dia
 -- os invasores fora de combate marcham até a fortaleza e a batalha é medida (batalha_df.avaliar). No fim, os
@@ -954,7 +966,7 @@ function formar_exercito(o)
                                kit = d.kit, hab = d.hab}
     end
     local ok = cliente_enviar('formar_exercito', {alvo = o.alvo, destino = o.destino, objetivo = o.objetivo,
-        postura = o.postura, recuo = o.recuo, tropas = tropas, suprimentos = sup})
+        postura = o.postura, recuo = o.recuo, tropas = tropas, suprimentos = sup, estrutura = o.estrutura})
     if not ok then
         -- sem conexão: desfaz na hora
         adaptador.devolver_unidades(sairam)
@@ -1019,6 +1031,13 @@ function ocupar(regiao, custo)
 end
 
 function recuar_exercito(id) return enviar('recuar_exercito', {id = id}) end
+
+-- reconstrói uma estrutura do mapa (v0.13): os materiais saem da fortaleza agora (recusa = devolução)
+function reconstruir(estrutura, custo)
+    local e = exige_partida()
+    if e then return false, e end
+    return pagar_e_enviar('reconstruir', {estrutura = estrutura}, custo)
+end
 
 -- resumo do censo desta fortaleza para a sala (IA, placar, histórico)
 function informar_censo(resumo)

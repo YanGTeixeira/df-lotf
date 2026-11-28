@@ -330,9 +330,21 @@ local function conteudo_comerciavel(it)
     return true, dentro
 end
 
+-- v0.13: itens que representam artefatos do mod ({item_id = id do artefato}); relido a cada quadro do jogo
+local cache_art, cache_quadro
+local function artefato_do_item(it)
+    local q = df.global.world.frame_counter
+    if cache_quadro ~= q then
+        cache_art, cache_quadro = {}, q
+        for id, item_id in pairs(ler_dados(CHAVE_ARTEFATOS, {}) or {}) do cache_art[tonumber(item_id) or -1] = id end
+    end
+    return cache_art[it.id]
+end
+
 local function item_comerciavel(it)
     local f = it.flags
     if f.in_inventory or f.in_building then return false end
+    if artefato_do_item(it) then return false end      -- artefato não é mercadoria (só muda de mãos pela guerra)
     if not livre(it) then return false end
     local tipo = df.item_type[it:getType()]
     if not TIPOS_COMERCIO[tipo] then return false end
@@ -373,6 +385,16 @@ local function serializar(it)
 end
 
 local function descricao(it)
+    -- v0.13 (LOC-09): itens do mod com o nome do catálogo, no idioma do jogador
+    local s = {tipo = df.item_type[it:getType()]}
+    local def = dfhack.items.getSubtypeDef(it:getType(), it:getSubtype())
+    local mi = dfhack.matinfo.decode(it)
+    s.subtipo, s.material = def and def.id or nil, mi and mi:getToken() or nil
+    s.artefato = artefato_do_item(it)
+    local msg = reqscript('internal/terra-media/itens').nome_item(s)
+    if msg then
+        return reqscript('internal/terra-media/texto').t(reqscript('internal/terra-media/idioma').ler(msg))
+    end
     -- já na fonte do DF; tira os espaços que o DF deixa no lugar do material/qualidade vazios
     local d = dfhack.items.getReadableDescription(it) or ''
     return (d:gsub('^%s+', ''):gsub('%(%s+', '('):gsub('%s%s+', ' '))
@@ -446,6 +468,11 @@ end
 local MATERIAL_RESERVA = {
     ['PLANT:OAK:WOOD'] = {'PLANT:WILLOW:WOOD', 'PLANT:PINE:WOOD', 'PLANT:BIRCH:WOOD'},
     ['INORGANIC:MITHRIL'] = {'INORGANIC:SILVER'},
+    ['INORGANIC:TM_FERRO_NEGRO'] = {'INORGANIC:STEEL', 'INORGANIC:IRON'},
+    ['INORGANIC:TM_PRATA_FINA'] = {'INORGANIC:SILVER'},
+    ['INORGANIC:TM_MITHRIL_NATIVO'] = {'INORGANIC:NATIVE_SILVER'},
+    ['INORGANIC:DIAMOND_CLEAR'] = {'INORGANIC:DIAMOND_LY', 'INORGANIC:CLEAR_GLASS'},
+    ['GLASS_CRYSTAL'] = {'GLASS_CLEAR', 'GLASS_GREEN'},
     ['INORGANIC:AMETHYST'] = {'INORGANIC:CLEAR_GLASS', 'INORGANIC:ONYX'},
 }
 
@@ -462,6 +489,12 @@ end
 local function criar_um(u, s, pos)
     local t = df.item_type[s.tipo]
     local sub = s.subtipo and dfhack.items.findSubtype(s.tipo .. ':' .. s.subtipo) or -1
+    if s.subtipo and sub < 0 then
+        -- item do mod num mundo sem os RAWs dele: o equivalente do DF
+        local e = reqscript('internal/terra-media/itens').equipamento_do_sub(s.subtipo)
+        sub = e and dfhack.items.findSubtype(s.tipo .. ':' .. e.reserva) or -1
+        if sub < 0 then return nil end
+    end
     local mi = achar_material(s.material)
     if not t or not mi then return nil end
     local novo = (dfhack.items.createItem(u, t, sub, mi.type, mi.index) or {})[1]
@@ -476,7 +509,10 @@ local function criar_um(u, s, pos)
     return novo
 end
 
--- cria na fortaleza os itens de uma caravana; retorna quantos foram criados
+CHAVE_ARTEFATOS = 'terra-media/artefatos'
+
+-- cria na fortaleza os itens de uma caravana; retorna quantos foram criados.
+-- v0.13: a peça de um artefato do mod (s.artefato) fica registrada no save para poder sair depois
 function criar_itens(itens)
     local u = dfhack.units.getCitizens(true)[1]
     if not u then return 0 end
@@ -484,10 +520,40 @@ function criar_itens(itens)
     local n = 0
     for _, s in ipairs(itens) do
         local ok, novo = pcall(criar_um, u, s, pos)
+        if ok and novo and s.artefato then
+            cache_quadro = nil
+            local reg = ler_dados(CHAVE_ARTEFATOS, {}) or {}
+            reg[tostring(s.artefato)] = novo.id
+            salvar_dados(CHAVE_ARTEFATOS, reg)
+        end
         if ok and novo then n = n + 1
         else dfhack.printerr('terra-media: falha ao criar item ' .. tostring(s.chave) .. ' ' .. tostring(novo)) end
     end
     return n
+end
+
+-- tira da fortaleza a peça de um artefato do mod (perdido no saque). Retorna true se achou
+function remover_artefato(id)
+    local reg = ler_dados(CHAVE_ARTEFATOS, {}) or {}
+    local item_id = reg[tostring(id)]
+    reg[tostring(id)] = nil
+    salvar_dados(CHAVE_ARTEFATOS, reg)
+    cache_quadro = nil
+    local it = item_id and df.item.find(item_id)
+    if not it then return false end
+    local dono = dfhack.items.getHolderUnit(it)
+    if dono then pcall(dfhack.items.moveToGround, it, xyz2pos(dfhack.units.getPosition(dono))) end
+    dfhack.items.remove(it)
+    return true
+end
+
+-- artefatos do mod presentes na fortaleza: {id_artefato = id do item}
+function artefatos_na_fortaleza()
+    local l = {}
+    for id, item_id in pairs(ler_dados(CHAVE_ARTEFATOS, {}) or {}) do
+        if df.item.find(item_id) then l[id] = item_id end
+    end
+    return l
 end
 
 -------------------------------------------------------------------------------
@@ -1394,6 +1460,7 @@ local PARTE_VESTE = {ARMOR = 'UPPERBODY', HELM = 'HEAD', PANTS = 'LOWERBODY', GL
 local function criar_peca(u, p)
     local t = df.item_type[p.tipo]
     local sub = p.sub and dfhack.items.findSubtype(p.tipo .. ':' .. p.sub) or -1
+    if p.sub and sub < 0 and p.reserva then sub = dfhack.items.findSubtype(p.tipo .. ':' .. p.reserva) or -1 end
     local mi = achar_material(p.mat) or dfhack.matinfo.find('INORGANIC:IRON')
     if not t or not mi or (p.sub and sub < 0) then return nil end
     local it = (dfhack.items.createItem(u, t, sub, mi.type, mi.index) or {})[1]

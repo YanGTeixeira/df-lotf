@@ -34,7 +34,9 @@ local ACOES_SIMPLES = {falhou = true, erro = true, ['acordo.parcela'] = true, ['
                        construir = true, ameaca = true, objetivo = true, tecnologia = true, estrutura = true,
                        pesquisar = true, ocupar = true, especializar = true, recuar_exercito = true,
                        formar_exercito = true, eliminado = true, declarar_guerra = true, romper_tratado = true,
-                       cancelar_acordo = true, enviar_caravana = true, sem_parceiro = true}
+                       cancelar_acordo = true, enviar_caravana = true, sem_parceiro = true,
+                       -- v0.13
+                       reconstruir = true, expedicao = true}
 
 function descrever_acao(acao)
     acao = tostring(acao or '')

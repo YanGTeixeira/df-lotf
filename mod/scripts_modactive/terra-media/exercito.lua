@@ -20,6 +20,7 @@ local adaptador = reqscript('internal/terra-media/df_adaptador')
 local tema = reqscript('internal/terra-media/tema')
 local idioma = reqscript('internal/terra-media/idioma')
 local tropas_mod = reqscript('internal/terra-media/tropas')
+local estruturas = reqscript('internal/terra-media/estruturas')
 
 local t, num = texto.t, texto.numero
 local L, ler = idioma.L, idioma.ler
@@ -36,6 +37,19 @@ local function nome_regiao(id)
 end
 
 local FATORES_SUPRIMENTO = {1, 1.5, 2}
+
+-- estruturas do mapa (v0.13): na expedição, o "alvo" é o id da estrutura
+local function estruturas_publicas()
+    local e = mp().estado()
+    return (e and e.sala and e.sala.partida and e.sala.partida.estruturas_mapa) or {}
+end
+local function estrutura_por_id(id)
+    for _, e in ipairs(estruturas_publicas()) do if e.id == id then return e end end
+end
+local function nome_estrutura(id)
+    local e = estrutura_por_id(id)
+    return e and L(estruturas.chave_nome(e)) or tostring(id)
+end
 
 -- quebra texto em linhas de até `largura` colunas (já convertido para a fonte do DF)
 local function quebrar(s, largura)
@@ -59,7 +73,8 @@ local COL = 52               -- coluna da lista de soldados
 -------------------------------------------------------------------------------
 
 JanelaExercito = defclass(JanelaExercito, tema.Janela)
-JanelaExercito.ATTRS{frame = {w = LARGURA, h = 44}, resizable = true}
+JanelaExercito.ATTRS{frame = {w = LARGURA, h = 44}, resizable = true, objetivo_inicial = DEFAULT_NIL,
+                     estrutura_inicial = DEFAULT_NIL}
 
 local function proximo(lista, atual)
     if #lista == 0 then return nil end
@@ -70,7 +85,7 @@ end
 function JanelaExercito:init()
     self.frame_title = t(L('exercito.titulo'))
     self.escolhidos = {}       -- uid -> true
-    self.objetivo, self.postura, self.recuo, self.fator = 'saquear', 'equilibrada', 0.5, 1
+    self.objetivo, self.postura, self.recuo, self.fator = self.objetivo_inicial or 'saquear', 'equilibrada', 0.5, 1
     self.soldados = adaptador.listar_soldados()
     for _, s in ipairs(self.soldados) do
         s.forca = guerra.forca_soldado(s)
@@ -83,19 +98,28 @@ function JanelaExercito:init()
     end
     self:addviews{
         tema.Secao{frame = {t = 0, l = 0, w = COL - 2}, texto = L('exercito.ordens')},
-        linha_escolha(1, 'CUSTOM_I', 'exercito.inimigo',
-            function() return self.alvo and nome_reino(self.alvo) or L('exercito.nenhum') end,
-            function() self.alvo = proximo(self:inimigos(), self.alvo) self.destino = nil end),
+        tema.Botao{frame = {t = 1, l = 0, w = COL - 2}, key = 'CUSTOM_I',
+                   label = function()
+                       local exp = self.objetivo == 'expedicao'
+                       local v = self.alvo and (exp and nome_estrutura(self.alvo) or nome_reino(self.alvo))
+                       return L(exp and 'exercito.estrutura' or 'exercito.inimigo', {valor = v or L('exercito.nenhum')})
+                   end,
+                   on_activate = function()
+                       self.alvo = proximo(self:inimigos(), self.alvo) self.destino = nil
+                       self.destino = self:regioes_alvo()[1]
+                       self:atualizar()
+                   end},
         linha_escolha(2, 'CUSTOM_D', 'exercito.destino',
             function() return self.destino and nome_regiao(self.destino) or L('exercito.nenhum') end,
             function() self.destino = proximo(self:regioes_alvo(), self.destino) end),
         linha_escolha(3, 'CUSTOM_O', 'exercito.objetivo',
             function() return L('guerra.objetivo.' .. self.objetivo) end,
             function()
-                local era_defesa = self.objetivo == 'defender'
+                local antes = self:modo_alvo()
                 self.objetivo = proximo(guerra.OBJETIVOS, self.objetivo)
-                -- defender (reforço, GUE-12) troca a lista de alvos: eu e os aliados em vez dos inimigos
-                if era_defesa ~= (self.objetivo == 'defender') then
+                -- defender (reforço, GUE-12) troca a lista de alvos: eu e os aliados em vez dos inimigos;
+                -- expedição (v0.13): as estruturas do mapa
+                if antes ~= self:modo_alvo() then
                     self.alvo = self:inimigos()[1]
                     self.destino = self:regioes_alvo()[1]
                 end
@@ -137,7 +161,7 @@ function JanelaExercito:init()
         tema.Botao{frame = {b = 0, r = 0}, key = 'LEAVESCREEN', label = L('geral.fechar'),
                    on_activate = function() self.parent_view:dismiss() end},
     }
-    self.alvo = self:inimigos()[1]
+    self.alvo = self.estrutura_inicial or self:inimigos()[1]
     self.destino = self:regioes_alvo()[1]
     self.contador = 0
     self:atualizar()
@@ -146,11 +170,26 @@ end
 function JanelaExercito:sala() return mp().estado().sala or {} end
 function JanelaExercito:eu() local e = mp().estado() return e.eu and e.eu.reino end
 
--- reinos em guerra comigo e ainda na partida (objetivo "defender": eu e os meus aliados)
+function JanelaExercito:modo_alvo()
+    return self.objetivo == 'defender' and 'aliados' or (self.objetivo == 'expedicao' and 'estruturas' or 'inimigos')
+end
+
+-- reinos em guerra comigo e ainda na partida (objetivo "defender": eu e os meus aliados; "expedicao": estruturas
+-- intactas em região livre, minha, de aliado ou de inimigo)
 function JanelaExercito:inimigos()
     local s, eu = self:sala(), self:eu()
     local derrotados = ((s.partida or {}).guerra or {}).derrotados or {}
     local l = {}
+    if self.objetivo == 'expedicao' then
+        for _, e in ipairs(estruturas_publicas()) do
+            local dono = (s.territorios or {})[e.regiao]
+            local rel = dono and dono ~= eu and diplo.relacao_publica(s.diplomacia, eu, dono) or {}
+            if e.estado == 'intacta' and (not dono or dono == eu or rel.estado == 'guerra' or rel.alianca) then
+                l[#l + 1] = e.id
+            end
+        end
+        return l
+    end
     if self.objetivo == 'defender' then
         if eu then l[1] = eu end
         for _, r in ipairs(reinos.ORDEM) do
@@ -189,6 +228,10 @@ end
 -- regiões do inimigo escolhido, a capital primeiro
 function JanelaExercito:regioes_alvo()
     if not self.alvo then return {} end
+    if self.objetivo == 'expedicao' then
+        local e = estrutura_por_id(self.alvo)
+        return e and {e.regiao} or {}
+    end
     local l = {}
     for regiao, dono in pairs(self:sala().territorios or {}) do
         if dono == self.alvo then l[#l + 1] = regiao end
@@ -233,7 +276,10 @@ end
 function JanelaExercito:motivo_bloqueio()
     local s = self:sala()
     if s.fase ~= 'jogo' then return L('erro.so_partida') end
-    if not self.alvo then return L(self.objetivo == 'defender' and 'exercito.sem_aliado' or 'exercito.sem_inimigo') end
+    if not self.alvo then
+        return L(self.objetivo == 'defender' and 'exercito.sem_aliado'
+                 or (self.objetivo == 'expedicao' and 'exercito.sem_estrutura' or 'exercito.sem_inimigo'))
+    end
     if not self.destino then return L('erro.guerra.destino_invalido') end
     if #self:tropas() == 0 then return L('erro.guerra.sem_tropas') end
     if #self:tropas() >= adaptador.adultos_no_mapa() then return L('erro.guerra.fortaleza_vazia') end
@@ -267,8 +313,32 @@ function JanelaExercito:atualizar()
     local tk = {}
     self.plano = nil
     if not self.alvo then
-        tk[#tk + 1] = {text = t(L(self.objetivo == 'defender' and 'exercito.sem_aliado' or 'exercito.sem_inimigo')),
+        tk[#tk + 1] = {text = t(L(self.objetivo == 'defender' and 'exercito.sem_aliado'
+                                  or (self.objetivo == 'expedicao' and 'exercito.sem_estrutura' or 'exercito.sem_inimigo'))),
                        pen = COLOR_YELLOW}
+    elseif self.destino and self.objetivo == 'expedicao' then
+        -- v0.13: os guardiões da estrutura, conhecidos pelos batedores
+        local dia = (s.partida and s.partida.dia) or 0
+        self.plano = guerra.suprimentos_necessarios(eu, math.max(1, #uids), self.destino, s.diplomacia or {},
+                                                    s.territorios, dia)
+        local e = estrutura_por_id(self.alvo) or {guardioes = 0, forca = 0}
+        local pos = guerra.POSTURAS[self.postura]
+        local meu = forca * pos.ataque
+        local dele = (e.guardioes or 0) * (e.forca or 0)
+        tk[#tk + 1] = {text = t(L('exercito.forca_nossa', {n = #uids, forca = num(math.floor(meu))})), pen = COLOR_WHITE}
+        tk[#tk + 1] = NEWLINE
+        tk[#tk + 1] = {text = t(L('exercito.guardioes', {n = e.guardioes or 0, forca = num(math.floor(dele))})),
+                       pen = COLOR_WHITE}
+        tk[#tk + 1] = NEWLINE
+        local razao = dele > 0 and meu / dele or 99
+        tk[#tk + 1] = {text = t(L(razao >= 1.6 and 'exercito.chance_boa' or (razao >= 1 and 'exercito.chance_incerta'
+            or 'exercito.chance_ruim'))), pen = razao >= 1.6 and COLOR_LIGHTGREEN or (razao >= 1 and COLOR_YELLOW or COLOR_LIGHTRED)}
+        tk[#tk + 1] = NEWLINE
+        if self.plano then
+            tk[#tk + 1] = {text = t(L('exercito.marcha', {ida = self.plano.ida, total = self.plano.dias})), pen = COLOR_GREY}
+        else
+            tk[#tk + 1] = {text = t(L('erro.guerra.sem_rota')), pen = COLOR_LIGHTRED}
+        end
     elseif self.destino and self.objetivo == 'defender' then
         local dia = (s.partida and s.partida.dia) or 0
         self.plano = guerra.suprimentos_necessarios(eu, math.max(1, #uids), self.destino, s.diplomacia or {},
@@ -341,7 +411,7 @@ function JanelaExercito:atualizar()
     end
     local n_tropas = #campo
     for _, ex in ipairs(((s.partida or {}).guerra or {}).exercitos or {}) do
-        if ex.reino == eu or ex.alvo == eu then
+        if ex.reino == eu or (ex.alvo and ex.alvo == eu) then
             campo[#campo + 1] = {text = t(nome_reino(ex.reino)), pen = tema.cor_reino(ex.reino)}
             campo[#campo + 1] = {text = t(' ' .. L('exercito.linha_campo', {regiao = nome_regiao(ex.destino),
                 n = ex.n, fase = L('exercito.fase.' .. ex.fase), dias = ex.dias_restantes,
@@ -355,10 +425,14 @@ end
 
 function JanelaExercito:marchar()
     local uids = self:tropas()
-    local txt = L('exercito.confirmar', {n = #uids, regiao = nome_regiao(self.destino), reino = nome_reino(self.alvo),
-                                         objetivo = L('guerra.objetivo.' .. self.objetivo)})
+    local exp = self.objetivo == 'expedicao'
+    local txt = exp and L('exercito.confirmar_expedicao', {n = #uids, regiao = nome_regiao(self.destino),
+                                                          estrutura = nome_estrutura(self.alvo)})
+        or L('exercito.confirmar', {n = #uids, regiao = nome_regiao(self.destino), reino = nome_reino(self.alvo),
+                                    objetivo = L('guerra.objetivo.' .. self.objetivo)})
     tema.confirmar(L('exercito.titulo'), txt, L('exercito.marchar'), function()
-        local ok, err = mp().formar_exercito({alvo = self.alvo, destino = self.destino, objetivo = self.objetivo,
+        local ok, err = mp().formar_exercito({alvo = not exp and self.alvo or nil, destino = self.destino,
+            objetivo = self.objetivo, estrutura = exp and self.alvo or nil,
             postura = self.postura, recuo = self.recuo, uids = uids, fator_suprimento = self.fator})
         if not ok then
             tema.mensagem(L('exercito.titulo'), ler(err), COLOR_LIGHTRED)
@@ -403,6 +477,8 @@ function JanelaRelatorios:atualizar()
         local rotulo
         if r.defesa then
             rotulo = L('relatorio.item_defesa', {reino = nome_reino(r.atacante), regiao = nome_regiao(r.regiao)})
+        elseif r.objetivo == 'expedicao' then
+            rotulo = L('relatorio.item_expedicao', {regiao = nome_regiao(r.destino)})
         else
             rotulo = L('relatorio.item_ataque', {reino = nome_reino(r.alvo), regiao = nome_regiao(r.destino)})
         end
@@ -425,8 +501,16 @@ function JanelaRelatorios:mostrar(r)
         linha(L('relatorio.baixas_defesa', {nossas = r.perdas, deles = r.perdas_inimigo, n = r.defensores}), COLOR_GREY)
         if r.no_df then linha(L('relatorio.no_df', {motivo = L('batalha_df.motivo.' .. tostring(r.motivo))}), COLOR_GREY) end
     else
-        linha(L('relatorio.ataque', {reino = nome_reino(r.alvo), regiao = nome_regiao(r.destino),
-                                     objetivo = L('guerra.objetivo.' .. r.objetivo)}))
+        if r.objetivo == 'expedicao' then
+            linha(L('relatorio.expedicao', {regiao = nome_regiao(r.destino)}))
+            local a = r.achados
+            if a and a.artefato then
+                linha(L('relatorio.artefato', {artefato = L('artefato.' .. a.artefato .. '.nome')}), COLOR_LIGHTCYAN)
+            end
+        else
+            linha(L('relatorio.ataque', {reino = nome_reino(r.alvo), regiao = nome_regiao(r.destino),
+                                         objetivo = L('guerra.objetivo.' .. r.objetivo)}))
+        end
         local b = r.batalha
         if b then
             linha(L(b.vitoria and 'relatorio.vencemos' or 'relatorio.recuamos', {rodadas = b.rodadas}),
@@ -463,9 +547,19 @@ function TelaRelatorios:init() self:addviews{JanelaRelatorios{}} end
 -------------------------------------------------------------------------------
 
 TelaExercito = defclass(TelaExercito, gui.ZScreen)
-TelaExercito.ATTRS{focus_path = 'terra-media/exercito'}
-function TelaExercito:init() self:addviews{JanelaExercito{}} end
+TelaExercito.ATTRS{focus_path = 'terra-media/exercito', objetivo = DEFAULT_NIL, estrutura = DEFAULT_NIL}
+function TelaExercito:init()
+    self:addviews{JanelaExercito{objetivo_inicial = self.objetivo, estrutura_inicial = self.estrutura}}
+end
 function TelaExercito:onDismiss() view = nil end
+
+-- abre a tela já com objetivo/estrutura (o mapa chama para a expedição, v0.13)
+function abrir(o)
+    o = o or {}
+    if view then view:dismiss() end
+    view = TelaExercito{objetivo = o.objetivo, estrutura = o.estrutura}:show()
+    return view
+end
 
 if dfhack_flags.module then return end
 if not dfhack.isMapLoaded() then

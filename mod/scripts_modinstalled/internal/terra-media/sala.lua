@@ -12,6 +12,8 @@ local regras = reqscript('internal/terra-media/regras')
 local partida = reqscript('internal/terra-media/partida')
 local simulacao = reqscript('internal/terra-media/simulacao')
 local guerra = reqscript('internal/terra-media/guerra')
+local itens = reqscript('internal/terra-media/itens')
+local estruturas = reqscript('internal/terra-media/estruturas')
 
 -- avisos e erros saem como MENSAGENS (chave + parâmetros): cada cliente mostra no próprio idioma
 local M = idioma.M
@@ -451,7 +453,7 @@ end
 
 ACOES_IA = {propor = true, responder_proposta = true, cancelar_proposta = true, enviar_caravana = true,
             declarar_guerra = true, romper_tratado = true, cancelar_acordo = true, formar_exercito = true,
-            pesquisar = true, especializar = true, ocupar = true, recuar_exercito = true}
+            pesquisar = true, especializar = true, ocupar = true, recuar_exercito = true, reconstruir = true}
 
 -- executa uma ação em nome de um reino da IA. As saídas endereçadas à "conexão" da IA voltam como resposta;
 -- as demais (avisos para todos, para humanos) seguem em `saidas`.
@@ -598,7 +600,9 @@ function H.formar_exercito(S, con, d, agora, saidas, j)
         S.est = S.est or partida.novo()
         local b = partida.bonus_de(S, j.reino)
         ex, err = guerra.formar(S.est.guerra, {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia,
-                                               tick = j.tick, marcha = b.marcha}, j.reino, d, not j.ia)
+                                               tick = j.tick, marcha = b.marcha,
+                                               estrutura = function(id, reino) return partida.validar_expedicao(S, id, reino) end},
+                                       j.reino, d, not j.ia)
         if not ex then e = erro(con, 'guerra', err) end
     end
     if e then
@@ -615,9 +619,14 @@ function H.formar_exercito(S, con, d, agora, saidas, j)
     partida.classificar_tropas(S, ex)          -- v0.12: tropas próprias do reino (RAC-10)
     ex.moral = partida.moral(S, j.reino)       -- v0.10: o bem-estar do reino pesa na batalha
     ex.tec = 1 + (tonumber(partida.bonus_de(S, j.reino).forca) or 0)   -- v0.11: tecnologias militares
+    if ex.alvo then ex.tec = ex.tec + itens.bonus_contra(S.est.artefatos, j.reino, ex.alvo) end   -- v0.13: Glamdring
     if j.ia and type(d.equip) == 'table' then ex.equip = {armas = tonumber(d.equip.armas) or 0,
                                                           armaduras = tonumber(d.equip.armaduras) or 0} end
-    if ex.objetivo == 'defender' then
+    if ex.objetivo == 'expedicao' then
+        local e = partida.garantir_estruturas(S)[ex.estrutura]
+        aviso(saidas, M('guerra.noticia.expedicao', {a = R(j.reino), regiao = '@regiao.' .. ex.destino, n = #ex.tropas,
+                                                     estrutura = '@' .. estruturas.chave_nome(e)}))
+    elseif ex.objetivo == 'defender' then
         aviso(saidas, M('guerra.noticia.reforco', {a = R(j.reino), b = R(d.alvo), regiao = '@regiao.' .. ex.destino,
                                                    n = #ex.tropas}))
     else
@@ -697,6 +706,23 @@ function H.ocupar(S, con, d, agora, saidas, j)
         return saidas, e
     end
     aviso(saidas, M('ocupar.partiram', {reino = R(j.reino), regiao = '@regiao.' .. d.regiao, n = dias}))
+    difusao_sala(S, saidas)
+end
+
+-- reconstrução de uma estrutura do mapa (v0.13, MUN-08). Humano: o pagamento JÁ saiu da fortaleza
+function H.reconstruir(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    local est, err
+    if not e then
+        est, err = partida.reconstruir(S, j.reino, d.estrutura, itens_validos(d))
+        if not est then e = erro(con, 'estrutura', err) end
+    end
+    if e then
+        devolver_pagamento(S, j, d, 'obra_recusada')
+        return saidas, e
+    end
+    aviso(saidas, M('estrutura.noticia.obra', {reino = R(j.reino), estrutura = '@' .. estruturas.chave_nome(est),
+                                               regiao = '@regiao.' .. est.regiao, n = est.obra.fim - est.obra.inicio}))
     difusao_sala(S, saidas)
 end
 

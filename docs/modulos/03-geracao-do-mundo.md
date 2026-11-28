@@ -6,6 +6,12 @@ montar expedição, sem escolher equipamentos. O mod escolhe sozinho um local ad
 O mundo também ganha **estruturas procedurais** (ruínas, torres, minas esquecidas…) com uso estratégico.
 
 ## Estado atual
+- ✅ v0.13 (2026-11-28): **estruturas do mapa estratégico** (`estruturas.lua`, gerado por partida com semente):
+  7 históricas fixas (Campos de Lis, Amon Sûl, Fragmentos de Narsil, covil dos trolls, Salões de Khazad-dûm,
+  Orthanc, Dol Guldur), o tesouro escondido (Silmaril, numa montanha/colina sorteada) e 9 procedurais (11 tipos ×
+  3 variações, uma por região livre, nunca numa capital). Guardiões, saque e efeitos por tipo; exploradas por
+  **expedição** (exército com objetivo "expedição"); conquistáveis (seguem o dono da região), reconstruíveis
+  (obra com custo e dias), acampamentos orcs roubam renda dos vizinhos, estruturas vazias podem ser reocupadas.
 - Mapa estratégico abstrato com 26 regiões da Terceira Era, fronteiras, terrenos e tempo de marcha (`mapa.lua`). ✅
 - Mundo compartilhado: o host escolhe uma pasta de mundo e os jogadores baixam pela sala. ✅
 - Sugestão de embarque por afinidade de terreno + botão "Ir para o local sugerido" na tela de embarque. ✅
@@ -22,8 +28,8 @@ O mundo também ganha **estruturas procedurais** (ruínas, torres, minas esqueci
 | MUN-04 | Expedição, itens e animais iniciais definidos pelo reino (sem tela de preparação) | ✅ (complemento + essenciais) | 0.8 |
 | MUN-05 | Do clique em "Jogar" até a fortaleza rodando sem nenhuma tela do DF de embarque | ✅ (offline e LAN) | 0.8 |
 | MUN-06 | Regiões do mapa estratégico ligadas a regiões reais do mundo do DF (onde cada reino está) | ✅ | 0.8 |
-| MUN-07 | Estruturas procedurais: ruínas, fortalezas abandonadas, minas, torres, acampamentos, monumentos, cidades destruídas, florestas especiais, cavernas, passagens, locais históricos | ⏳ | 0.13 |
-| MUN-08 | Estruturas com variação de aparência, local, recursos e eventos; algumas exploráveis, conquistáveis, reconstruíveis ou usáveis como ponto estratégico | ⏳ | 0.13 |
+| MUN-07 | Estruturas procedurais: ruínas, fortalezas abandonadas, minas, torres, acampamentos, monumentos, cidades destruídas, florestas especiais, cavernas, passagens, locais históricos | ✅ | 0.13 |
+| MUN-08 | Estruturas com variação de aparência, local, recursos e eventos; algumas exploráveis, conquistáveis, reconstruíveis ou usáveis como ponto estratégico | ✅ | 0.13 |
 | MUN-09 | Geografia do DF parecida com a da Terra-média (montanhas, Mordor, florestas nos lugares certos) | 🔬 | pós-1.0 |
 
 ## Fluxo-alvo

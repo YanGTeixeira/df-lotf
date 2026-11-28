@@ -1,10 +1,10 @@
 # Acompanhamento do desenvolvimento
 
-> Atualizado a cada etapa. Última atualização: 2026-11-27.
+> Atualizado a cada etapa. Última atualização: 2026-11-28.
 
 ## Onde estamos
-- **Versão estável:** v0.12 — Guerra II: batalha dentro do DF.
-- **Próxima:** v0.13 — Conteúdo e estruturas do mapa.
+- **Versão estável:** v0.13 — Conteúdo e estruturas do mapa.
+- **Próxima:** v0.14 — Interface do DF e resoluções.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -12,20 +12,20 @@
 |---|---|---|
 | 01 Visão geral | ✅ documentado | |
 | 02 Raças e reinos | 🟡 | ficha completa (RAC-01); cada reino joga com a própria raça (RAC-02, v0.8); regras e necessidades por povo (RAC-03..07, v0.10); personalidade da IA por povo (RAC-08, v0.11); tropas no DF na v0.12 |
-| 03 Geração do mundo / início | 🟡 | início direto offline e LAN (v0.8); estruturas procedurais na v0.13 |
+| 03 Geração do mundo / início | 🟡 | início direto offline e LAN (v0.8); estruturas do mapa: exploração, conquista, reconstrução e eventos (v0.13); geografia fiel pós-1.0 |
 | 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio, recipientes, renda de território; saque e abastecimento dos exércitos (v0.9); bem-estar muda produtividade e moral (ECO-07, v0.10) |
 | 05 IA | ✅ (v0.11) | economia, diplomacia, guerra (v0.9); personalidade, objetivos, obras, pesquisa, reação a ameaças, reforço, recuo, colonização e ambição de conquista (v0.11) |
 | 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) + tratados de guerra (v0.9) | ultimato, tributo, vassalagem, cessão, chamado |
 | 07 Guerras | ✅ (v0.12) | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); reforço e recuo (v0.11); batalha e cerco dentro do DF do defensor humano, oficinas destruídas (v0.12) |
 | 08 Multiplayer / offline | 🟡 | offline (sem rede) e LAN com regras e IAs (v0.7); internet real na v0.16 |
 | 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
-| 10 Localização | ✅ (v0.5) | PT/EN, 1278 chaves; falta só LOC-09 (itens do mod, v0.13) |
-| 11 Itens | ⏳ | só mithril de teste |
-| 12 Progressão e eventos | ✅ (v0.11) | 9 eventos aleatórios + 7 da Terceira Era (v0.10); árvore de 28 tecnologias, especialização, estruturas (v0.11) |
+| 10 Localização | ✅ (v0.13) | PT/EN, 1531 chaves; itens do mod com nome traduzido nas telas do mod (LOC-09) |
+| 11 Itens | ✅ (v0.13) | materiais, equipamentos por povo, 6 artefatos, receitas por tecnologia e povo, renda regional, tela Tesouros |
+| 12 Progressão e eventos | ✅ (v0.11) | 9 eventos aleatórios + 7 da Terceira Era (v0.10); árvore de 30 tecnologias (Alquimia e Culinária de viagem na v0.13), especialização, estruturas (v0.11) |
 | 13 Vitória | ✅ (v0.11) | tempo, conquista, dominação, econômica e tecnológica; 10 categorias com perfis de peso; feitos; placar com abas |
-| 14 Arte | 🟡 | mapa, brasões, moldura; sem sprites de criaturas |
+| 14 Arte | 🟡 | mapa, brasões, moldura, ícones das estruturas (v0.13); sem sprites de criaturas |
 | 15 Requisitos técnicos | ✅ documentado | 16 limitações (L-15: migrantes forçados; L-16: sem pensamento de corte de árvore) |
-| 16 Testes | 🟡 | 106 testes automáticos (fumaça das telas nos 2 idiomas, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
+| 16 Testes | 🟡 | 113 testes automáticos (fumaça das telas nos 2 idiomas, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -201,11 +201,37 @@
       mapa e o exército volta. Correção do roteiro: linha da tropa bloqueada cortada no Exército.
 - Cuidado: durante o roteiro o DF gravou o autosave no slot `autosave 1` (restaurado do backup feito antes).
 
+## v0.13 — progresso
+- [x] RAWs: mithril nativo (minério profundo), ferro negro, prata fina; 6 equipamentos por povo + lembas; athelas
+      (miruvor, bálsamo); 4 reações; entidades com os itens e reações do próprio povo
+- [x] `itens.lua`: força do kit pelo material e equipamento (entra na força do soldado), receitas, renda regional,
+      artefatos (efeitos, corrupção do Anel, visão do Palantír, Glamdring contra Mordor, fragmentos de Narsil →
+      Andúril com Metalurgia avançada), nomes traduzidos (LOC-09)
+- [x] `estruturas.lua`: 7 históricas + tesouro escondido + 9 procedurais por partida; exploração, domínio,
+      reconstrução, saqueadores, reocupação; ícones no mapa (ART-05)
+- [x] Partida/sala: expedição = exército com objetivo `expedicao` (soldados de verdade saem e voltam com o saque e
+      o artefato); ação `reconstruir`; artefato muda de dono no saque da capital e na eliminação; IA explora e
+      reconstrói (uma decisão por mês); pontuação (estruturas, artefatos) e feito "Explorador"
+- [x] Telas: Mapa (estrutura da região, Expedição, Reconstruir, recursos raros), Exército (alvo = estrutura,
+      guardiões), **Tesouros** (nova); tecnologias Alquimia e Culinária de viagem
+- [x] Testes: 113 automáticos (com fortaleza)
+- [x] Roteiro no DF (2026-11-28, `terra-media/inicio lothlorien`, mundo novo region4 apagado depois, nada salvo):
+      errorlog sem erro dos RAWs do mod; matérias, planta, 4 reações e 7 itens carregados; Lothlórien com as
+      suas 3 reações, bloqueadas pela árvore ao iniciar a partida (129 → 95 reações); artefatos criados como
+      obra-prima e fora do comércio; Frasco de Galadriel chega por evento e some quando Mordor o toma; mapa com
+      os ícones e o painel de Amon Sûl; tela Tesouros. **Correções do roteiro:** o mapa e o Exército liam a
+      partida no lugar errado (`estado().partida` em vez de `estado().sala.partida`) — exércitos em marcha também
+      não apareciam no mapa desde a v0.9; a sala não validava a estrutura da expedição humana; a notícia da vitória
+      da expedição não chegava; artefatos apareciam como mercadoria; textos longos cortados no mapa e no Tesouros.
+
 ## Problemas conhecidos
 - A onda de migrantes forçada pode trazer ninguém (o DF decide) — L-15.
 - Mordor (IA) fica pequeno e com moral baixa em partidas longas só com IAs (agricultura fraca + regras dos orcs) —
   balanceamento na v0.17.
-- Nomes de itens/materiais vêm do DF (tradução dfint): aparecem misturados na tela de carga em EN — v0.13/v0.14.
+- Nomes de itens/materiais nas telas do próprio DF vêm do RAW (EN) ou da tradução dfint; nas telas do mod os
+  itens do mod já saem traduzidos (LOC-09) — telas do DF na v0.14.
+- Reações do mod (lembas, bálsamo) foram validadas no carregamento, mas não fabricadas numa oficina no roteiro.
+- Gemas não têm qualidade no DF: Silmaril e Palantír chegam como gema lapidada sem "obra-prima".
 - O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.14.
 - Telas do DF com tradução quebrada (dfint) — v0.14.
 - As posições dos cliques do início direto foram medidas numa janela 2560x1080; outras resoluções ainda não

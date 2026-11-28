@@ -25,6 +25,8 @@ local censo = reqscript('internal/terra-media/censo')
 local reinos_mod = reqscript('internal/terra-media/reinos')
 local batalha_df = reqscript('internal/terra-media/batalha_df')
 local tropas_mod = reqscript('internal/terra-media/tropas')
+local itens = reqscript('internal/terra-media/itens')
+local estruturas = reqscript('internal/terra-media/estruturas')
 
 local function M(k, p) return {k = k, p = p} end
 local function R(id) return '@reino.' .. tostring(id) end
@@ -49,7 +51,9 @@ function novo()
             -- v0.10: bem-estar por reino, efeitos temporários, memória de guerra, eventos e históricos feitos
             bem = {}, efeitos = {}, memoria = {}, acontecimentos = {}, historicos = {}, semente_ev = 7,
             -- v0.11: pesquisa por reino, ocupações em andamento, estatísticas, feitos e contagem das vitórias
-            tec = {}, ocupacoes = {}, estat = {}, feitos = {}, vitoria = {}}
+            tec = {}, ocupacoes = {}, estat = {}, feitos = {}, vitoria = {},
+            -- v0.13: estruturas do mapa (geradas no início) e registro dos artefatos únicos
+            estruturas = nil, artefatos = itens.novo_registro(), semente_est = 11}
 end
 
 function normalizar(E)
@@ -65,6 +69,9 @@ function normalizar(E)
     E.semente_ev = tonumber(E.semente_ev) or 7
     for r, m in pairs(E.modelos) do E.modelos[r] = simulacao.normalizar(m, r) end
     for r, t in pairs(E.tec) do E.tec[r] = tecnologias.normalizar_estado(t) end
+    E.artefatos = itens.normalizar_registro(E.artefatos)
+    if E.estruturas then E.estruturas = estruturas.normalizar(E.estruturas) end
+    E.semente_est = tonumber(E.semente_est) or 11
     return E
 end
 
@@ -135,6 +142,18 @@ function iniciar(S)
         S.est.estat[r] = S.est.estat[r] or {}
         S.est.feitos[r] = S.est.feitos[r] or {}
     end
+    garantir_estruturas(S)
+end
+
+-- estruturas do mapa (v0.13): geradas uma vez por partida (também em partidas salvas antes da v0.13)
+function garantir_estruturas(S)
+    local E = S.est
+    if E.estruturas then return E.estruturas end
+    local capitais = {}
+    for r in pairs(mapa.TERRITORIOS_INICIAIS) do capitais[mapa.capital(r)] = true end
+    E.semente_est = ((tonumber(E.inicio_tick) or 0) + (tonumber(E.semente) or 1) * 7919) % 2147483648
+    E.estruturas = estruturas.gerar(E.semente_est, capitais)
+    return E.estruturas
 end
 
 -------------------------------------------------------------------------------
@@ -162,7 +181,12 @@ end
 function bonus_de(S, reino)
     if not (S.est and reino) then return {} end
     local t = tecnologias_ativas(S) and S.est.tec[reino] or nil
-    return tecnologias.bonus(t, estruturas_de(S, reino))
+    local b = tecnologias.bonus(t, estruturas_de(S, reino))
+    -- v0.13: estruturas do mapa que o reino controla e artefatos que ele tem
+    local function somar(x) for k, v in pairs(x or {}) do b[k] = (b[k] or 0) + (tonumber(v) or 0) end end
+    if S.est.estruturas then somar(estruturas.bonus(S.est.estruturas, reino, S.territorios)) end
+    if S.est.artefatos then somar(itens.bonus(S.est.artefatos, reino, S.est.dia)) end
+    return b
 end
 
 local function estat(S, reino)
@@ -213,9 +237,10 @@ function dados_placar(S, r)
     local c = S.est.censos[r] or {}
     return {resumo = resumo_reino(S, r), territorios = simulacao.regioes_do_reino(r, S.territorios),
             tecnologia = tecnologias.pontos(S.est.tec[r]),
-            estruturas = tecnologias.contar_estruturas(estruturas_de(S, r)),
+            estruturas = tecnologias.contar_estruturas(estruturas_de(S, r))
+                         + (S.est.estruturas and estruturas.contar(S.est.estruturas, r) or 0),
             conquistas = (e.regioes_conquistadas or 0) * 2 + (e.batalhas_v or 0) + (e.defesas_v or 0) + (e.ocupadas or 0),
-            artefatos = (e.artefatos or 0) + (tonumber(c.artefatos) or 0),
+            artefatos = (e.artefatos or 0) + (tonumber(c.artefatos) or 0) + itens.pontos(S.est.artefatos, r),
             estabilidade = b and ((b.felicidade or 0) + (b.moral or 0)) / 2 or 0}
 end
 
@@ -280,7 +305,7 @@ function montar_exercito_ia(S, reino, m, d)
     local tropas = {}
     for i = 1, n do tropas[i] = {forca = fs} end
     return {alvo = d.alvo, destino = d.destino, objetivo = d.objetivo, postura = d.postura, recuo = d.recuo,
-            tropas = tropas, suprimentos = sup, equip = {armas = armas, armaduras = armaduras}}
+            estrutura = d.estrutura, tropas = tropas, suprimentos = sup, equip = {armas = armas, armaduras = armaduras}}
 end
 
 -- executa uma ação de um agente. Itens que a IA manda saem do modelo ANTES (como um humano retira itens
@@ -295,15 +320,18 @@ local function agir(S, reino, acao, executar)
             return
         end
     end
-    if acao.tipo == 'pesquisar' or acao.tipo == 'ocupar' then
-        -- paga com itens de verdade, como um humano (os itens são consumidos pela pesquisa / pelos colonos)
-        local custo = acao.tipo == 'pesquisar' and tecnologias.custo(dados.tec, estado_tec(S, reino).esp) or OCUPAR_CUSTO
+    local paga = acao.tipo == 'pesquisar' or acao.tipo == 'ocupar' or acao.tipo == 'reconstruir'
+    if paga then
+        -- paga com itens de verdade, como um humano (os itens são consumidos pela pesquisa / pelos colonos / pela obra)
+        local custo = acao.tipo == 'pesquisar' and tecnologias.custo(dados.tec, estado_tec(S, reino).esp)
+            or acao.tipo == 'reconstruir' and estruturas.custo_reconstrucao(garantir_estruturas(S)[dados.estrutura])
+            or OCUPAR_CUSTO
         local itens = m and simulacao.itens_do_custo(m, custo)
         if not itens then
             registrar(S, {reino = reino, acao = 'falhou', alvo = acao.alvo, motivo = M('ia.motivo.sem_estoque')})
             return
         end
-        dados = {tec = dados.tec, regiao = dados.regiao, itens = itens}
+        dados = {tec = dados.tec, regiao = dados.regiao, estrutura = dados.estrutura, itens = itens}
     end
     if acao.tipo == 'propor' and dados.oferta_selecao then
         local itens = m and simulacao.retirar(m, dados.oferta_selecao)
@@ -319,7 +347,7 @@ local function agir(S, reino, acao, executar)
     for _, r in ipairs(respostas) do
         if r.tipo == 'erro' then
             registrar(S, {reino = reino, acao = 'erro', alvo = acao.alvo, motivo = r.dados and r.dados.mensagem})
-            if (acao.tipo == 'pesquisar' or acao.tipo == 'ocupar') and m then simulacao.receber(m, dados.itens) end
+            if paga and m then simulacao.receber(m, dados.itens) end
             if acao.tipo == 'formar_exercito' and m then
                 -- a sala recusou: soldados, equipamento e suprimentos voltam ao modelo
                 simulacao.devolver_soldados(m, #dados.tropas)
@@ -449,6 +477,7 @@ local function mensal(S, executar, avisos)
     if S.fase == 'fim' then return end
     politica_do_mes(S, avisos)
     eventos_do_mes(S, executar, avisos)
+    estruturas_do_mes(S, executar, avisos)
 end
 
 -------------------------------------------------------------------------------
@@ -473,8 +502,12 @@ local function baixas_no_censo(S, reino, n)
 end
 
 -- defesa da região: guarnição do dono (com moral e tecnologia) + exércitos aliados guarnecendo (GUE-12)
-function defesa_com_reforcos(S, reino, regiao)
+function defesa_com_reforcos(S, reino, regiao, atacante)
     local d = guerra.defesa_da_regiao(reino, resumo_reino(S, reino), regiao, moral(S, reino), bonus_de(S, reino))
+    -- v0.13: torres e fortalezas da região (MUN-08) e artefatos contra o povo do atacante (Glamdring)
+    local extra = (S.est.estruturas and estruturas.defesa_regiao(S.est.estruturas, regiao, reino) or 0)
+                  + (atacante and itens.bonus_contra(S.est.artefatos, reino, atacante) or 0)
+    d.mult = d.mult * (1 + extra)
     local rf = guerra.reforcos(S.est.guerra, regiao)
     if #rf == 0 then return d end
     local total = d.n * d.forca_media
@@ -492,7 +525,8 @@ end
 -- ataca a CAPITAL (a fortaleza). Regra da partida `batalha_df` (ligada por padrão)
 function batalha_no_df(S, ex)
     if S.regras and S.regras.batalha_df == false then return false end
-    if ex.objetivo == 'defender' or ex.destino ~= mapa.capital(ex.alvo) then return false end
+    if ex.objetivo == 'defender' or ex.objetivo == 'expedicao' or not ex.alvo then return false end
+    if ex.destino ~= mapa.capital(ex.alvo) then return false end
     if S.est.modelos[ex.alvo] then return false end
     local j = jogador_do_reino(S, ex.alvo)
     return j ~= nil and j.conectado == true
@@ -525,7 +559,14 @@ end
 
 local function contexto_guerra(S)
     return {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia,
-            defesa = function(reino, regiao) return defesa_com_reforcos(S, reino, regiao) end,
+            defesa = function(reino, regiao, atacante) return defesa_com_reforcos(S, reino, regiao, atacante) end,
+            -- v0.13: expedições às estruturas do mapa
+            estrutura = function(id, reino) return validar_expedicao(S, id, reino) end,
+            expedicao = function(ex)
+                local e = garantir_estruturas(S)[ex.estrutura]
+                if not e or e.estado ~= 'intacta' then return nil end
+                return estruturas.defesa(e)
+            end,
             batalha_df = function(ex) return batalha_no_df(S, ex) end,
             reforcos_df = function(ex) return defesa_reforcos(S, ex.destino) end}
 end
@@ -536,7 +577,9 @@ local function exercito_voltou(S, ex, avisos)
     local m = S.est.modelos[ex.reino]
     if m then
         simulacao.devolver_soldados(m, #ex.tropas)
-        simulacao.receber(m, ex.saque)
+        local saque = {}
+        for _, it in ipairs(ex.saque) do if not it.artefato then saque[#saque + 1] = it end end
+        simulacao.receber(m, saque)
         m.rec.alimentos = m.rec.alimentos + ex.suprimentos.alimentos
         m.rec.bebida = m.rec.bebida + ex.suprimentos.bebida
         local eq = ex.equip or {}
@@ -572,6 +615,205 @@ local function saquear(S, ex, defensor, capacidade)
                                         exercito = ex.id, linhas = linhas})
         end
     end
+end
+
+-------------------------------------------------------------------------------
+-- Estruturas do mapa e artefatos (v0.13: MUN-07/08, ITE-03)
+-------------------------------------------------------------------------------
+
+local function sorte_est(E)
+    E.semente_est = (E.semente_est * 1103515245 + 12345) % 2147483648
+    return E.semente_est / 2147483648
+end
+
+-- tecnologias de um reino para a renda regional e a reforja; sem tecnologias na partida, tudo vale
+local function feitas_ou_tudo(S, reino)
+    if not tecnologias_ativas(S) then return setmetatable({}, {__index = function() return true end}) end
+    return feitas_de(S, reino)
+end
+
+-- expedições a caminho do reino ({id_estrutura = true})
+local function expedicoes_de(S, reino)
+    local l = {}
+    for _, ex in pairs(S.est.guerra.exercitos) do
+        if ex.reino == reino and ex.objetivo == 'expedicao' and ex.fase ~= 'fim' and ex.estrutura then
+            l[ex.estrutura] = true
+        end
+    end
+    return l
+end
+
+-- pode mandar a expedição? Retorna a região da estrutura | nil, motivo
+function validar_expedicao(S, id, reino)
+    local e = garantir_estruturas(S)[id]
+    local ok, motivo = estruturas.pode_explorar(e, reino, {territorios = S.territorios,
+        em_guerra = function(a, b) return diplo.em_guerra(S.diplo, a, b) end,
+        aliados = function(a, b) return diplo.aliados(S.diplo, a, b) end, expedicoes = expedicoes_de(S, reino)})
+    if not ok then return nil, motivo end
+    return e.regiao
+end
+
+-- o artefato muda de dono. ex (opcional): vai no saque do exército (chega à fortaleza na volta); senão, se o
+-- novo dono é humano, chega como evento. O humano que perde recebe o evento para tirar a peça da fortaleza
+function transferir_artefato(S, id, de, para, ex)
+    local E = S.est
+    if not itens.conceder(E.artefatos, id, para, E.dia, feitas_ou_tudo(S, para)) then return false end
+    local it = itens.item_df(id)
+    if ex then guerra.adicionar_saque(ex, {it})
+    elseif para and not E.modelos[para] and jogador_do_reino(S, para) then
+        diplo.novo_evento(S.diplo, {tipo = 'artefato', de = para, para = para, chegada_tick = 0, artefato = id,
+                                    itens = {it}})
+    end
+    if de and not E.modelos[de] and jogador_do_reino(S, de) then
+        diplo.novo_evento(S.diplo, {tipo = 'perder_artefato', de = para or de, para = de, chegada_tick = 0, artefato = id})
+    end
+    registrar_acontecimento(S, para, 'artefato.acontecimento', {reino = R(para), artefato = '@artefato.' .. id .. '.nome'})
+    return true
+end
+
+local function nome_estrutura(e) return '@' .. estruturas.chave_nome(e) end
+
+-- resultado da expedição: saque de verdade, artefato, conquista da estrutura (e da região livre)
+function expedicao_resultado(S, a, avisos)
+    local E, ex = S.est, a.ex
+    local e = garantir_estruturas(S)[ex.estrutura]
+    if not e then return end
+    if a.msg then avisos[#avisos + 1] = {para = ex.reino, msg = a.msg} end
+    if not a.res.vitoria then
+        estruturas.guardioes_perdidos(e, a.res.perdas_d)
+        return
+    end
+    somar_estat(S, ex.reino, 'expedicoes')
+    local r = estruturas.explorada(e, ex.reino, function() return sorte_est(E) end)
+    local nome = nome_estrutura(e)
+    local lista = {}
+    for _, cat in ipairs(censo.RECURSOS) do
+        local q, d = r.saque[cat], simulacao.CATALOGO[cat]
+        if q and d then
+            for _ = 1, math.ceil(q / d.unidades) do lista[#lista + 1] = simulacao.item_de(cat) end
+        end
+    end
+    guerra.adicionar_saque(ex, lista)
+    ex.achados = {estrutura = e.id, saque = r.saque, artefato = r.artefato}
+    avisos[#avisos + 1] = M('estrutura.noticia.explorada', {reino = R(ex.reino), estrutura = nome,
+                                                           regiao = '@regiao.' .. e.regiao})
+    registrar_acontecimento(S, ex.reino, 'estrutura.noticia.explorada', {reino = R(ex.reino), estrutura = nome,
+                                                                        regiao = '@regiao.' .. e.regiao})
+    if r.artefato then
+        transferir_artefato(S, r.artefato, nil, ex.reino, ex)
+        local frag = E.artefatos[r.artefato].fragmentos
+        avisos[#avisos + 1] = M(frag and 'artefato.noticia.fragmentos' or 'artefato.noticia.achado',
+                                {reino = R(ex.reino), artefato = '@artefato.' .. r.artefato .. '.nome', estrutura = nome})
+    end
+    if r.conquistou and S.territorios[e.regiao] == nil then
+        S.territorios[e.regiao] = ex.reino
+        S.territorios_mudaram = true
+        somar_estat(S, ex.reino, 'ocupadas')
+        avisos[#avisos + 1] = M('estrutura.noticia.regiao', {reino = R(ex.reino), estrutura = nome,
+                                                            regiao = '@regiao.' .. e.regiao})
+    end
+    if E.modelos[ex.reino] then
+        registrar(S, {reino = ex.reino, acao = 'expedicao', motivo = M('estrutura.noticia.explorada',
+            {reino = R(ex.reino), estrutura = nome, regiao = '@regiao.' .. e.regiao})})
+    end
+end
+
+-- começa a reconstrução de uma estrutura (sala.H.reconstruir; humano ou IA). itens = pagamento já retirado
+function reconstruir(S, reino, id, itens_pg)
+    if derrotado(S, reino) then return nil, M('erro.guerra.derrotado') end
+    local e = garantir_estruturas(S)[id]
+    local ok, motivo = estruturas.pode_reconstruir(e, reino, S.territorios)
+    if not ok then return nil, motivo end
+    local k = tecnologias.falta_recurso(estruturas.custo_reconstrucao(e), simulacao.somar_itens(itens_pg))
+    if k then return nil, M('tec.motivo.recurso', {recurso = '@recurso.' .. k}) end
+    estruturas.iniciar_obra(e, S.est.dia)
+    return e
+end
+
+-- todo dia: obras terminam, estruturas acompanham o dono da região
+function estruturas_do_dia(S, avisos)
+    local E = S.est
+    local L = garantir_estruturas(S)
+    for _, e in ipairs(estruturas.obras_do_dia(L, E.dia)) do
+        local p = {reino = R(e.dono), estrutura = nome_estrutura(e), regiao = '@regiao.' .. e.regiao}
+        avisos[#avisos + 1] = M('estrutura.noticia.reconstruida', p)
+        registrar_acontecimento(S, e.dono, 'estrutura.noticia.reconstruida', p)
+        somar_estat(S, e.dono, 'reconstruidas')
+        -- MUN-08: a obra pode achar um tesouro esquecido
+        if e.dono and sorte_est(E) < estruturas.CHANCE_ACHADO_OBRA then
+            local achado = {ouro = 2, gemas = 2}
+            local m = E.modelos[e.dono]
+            if m then
+                m.rec.ouro, m.rec.gemas = (m.rec.ouro or 0) + 2, (m.rec.gemas or 0) + 2
+            elseif jogador_do_reino(S, e.dono) then
+                local l = {}
+                for cat, q in pairs(achado) do for _ = 1, q do l[#l + 1] = simulacao.item_de(cat) end end
+                diplo.novo_evento(S.diplo, {tipo = 'renda', de = e.dono, para = e.dono, chegada_tick = 0, itens = l})
+            end
+            avisos[#avisos + 1] = {para = e.dono, msg = M('estrutura.aviso.achado_obra', p)}
+        end
+    end
+    for _, m in ipairs(estruturas.sincronizar(L, S.territorios)) do
+        if m.para then
+            avisos[#avisos + 1] = M('estrutura.noticia.mudou_dono', {reino = R(m.para), estrutura = nome_estrutura(m.e),
+                                                                    regiao = '@regiao.' .. m.e.regiao})
+        end
+    end
+end
+
+-- IA (v0.13): expedições às estruturas e reconstruções, uma decisão por mês e por reino (mesma API do humano)
+IA_FOLGA_EXPEDICAO = 1.8          -- só manda quem tem esta vantagem sobre os guardiões
+function estruturas_ia(S, executar)
+    local E = S.est
+    local L = garantir_estruturas(S)
+    for _, r in ipairs(reinos_ia(S)) do
+        local m = E.modelos[r]
+        if m then
+            local b = bonus_de(S, r)
+            -- reconstruir a primeira estrutura que puder pagar
+            for _, e in ipairs(estruturas.lista(L)) do
+                if estruturas.pode_reconstruir(e, r, S.territorios)
+                        and not tecnologias.falta_recurso(estruturas.custo_reconstrucao(e), simulacao.gastavel(m)) then
+                    agir(S, r, {tipo = 'reconstruir', dados = {estrutura = e.id}, alvo = e.regiao,
+                                motivo = M('ia.motivo.reconstruir', {estrutura = nome_estrutura(e)})}, executar)
+                    break
+                end
+            end
+            -- expedição: metade das vezes, com folga sobre os guardiões, sem deixar a capital vazia
+            local disponiveis = math.floor(m.pop.soldados or 0) - 1
+            if disponiveis >= 2 and sorte_est(E) < 0.5 and next(expedicoes_de(S, r)) == nil then
+                local fs = guerra.forca_media(r, m.pop, m.rec) * (1 + (tonumber(b.forca) or 0))
+                local melhor, melhor_v
+                for _, e in ipairs(estruturas.lista(L)) do
+                    if validar_expedicao(S, e.id, r) then
+                        local precisa = math.max(2, math.ceil(e.guardioes * e.forca * IA_FOLGA_EXPEDICAO / math.max(1, fs)))
+                        local dias = mapa.rota(mapa.capital(r), e.regiao, guerra.proibidas(S.diplo, S.territorios, r))
+                        if precisa <= disponiveis and dias then
+                            local v = (e.artefato and not e.oculto and 100 or 0) + (S.territorios[e.regiao] == nil and 10 or 0)
+                                      - dias
+                            if not melhor_v or v > melhor_v then melhor, melhor_v = {e = e, n = precisa}, v end
+                        end
+                    end
+                end
+                if melhor then
+                    agir(S, r, {tipo = 'formar_exercito', alvo = melhor.e.regiao,
+                                dados = {objetivo = 'expedicao', estrutura = melhor.e.id, destino = melhor.e.regiao,
+                                         n = melhor.n, postura = 'equilibrada', recuo = 0.5},
+                                motivo = M('ia.motivo.expedicao', {estrutura = nome_estrutura(melhor.e)})}, executar)
+                end
+            end
+        end
+    end
+end
+
+-- uma vez por mês: estruturas vazias podem ser reocupadas; a IA decide expedições e obras
+function estruturas_do_mes(S, executar, avisos)
+    local E = S.est
+    for _, a in ipairs(estruturas.eventos_do_mes(garantir_estruturas(S), function() return sorte_est(E) end)) do
+        avisos[#avisos + 1] = a
+        registrar_acontecimento(S, nil, a.k, a.p)
+    end
+    estruturas_ia(S, executar)
 end
 
 local function aplicar_guerra(S, a, avisos)
@@ -628,6 +870,17 @@ local function aplicar_guerra(S, a, avisos)
                                     exercito = a.ex.id})
     elseif a.tipo == 'saquear' then
         saquear(S, a.ex, a.defensor, a.capacidade)
+        -- v0.13: saquear a capital leva o artefato mais valioso do defensor
+        if a.ex.destino == mapa.capital(a.defensor) then
+            local id = itens.mais_valioso(S.est.artefatos, a.defensor)
+            if id then
+                transferir_artefato(S, id, a.defensor, a.ex.reino, a.ex)
+                avisos[#avisos + 1] = M('artefato.noticia.roubado', {a = R(a.ex.reino), b = R(a.defensor),
+                                                                    artefato = '@artefato.' .. id .. '.nome'})
+            end
+        end
+    elseif a.tipo == 'expedicao' then
+        expedicao_resultado(S, a, avisos)
     elseif a.tipo == 'conquista' or a.tipo == 'eliminado' or a.tipo == 'devastada' then
         avisos[#avisos + 1] = a.msg
         S.territorios_mudaram = true
@@ -637,6 +890,8 @@ local function aplicar_guerra(S, a, avisos)
         end
         if a.tipo == 'eliminado' then
             registrar(S, {reino = a.reino, acao = 'eliminado', alvo = a.por, motivo = a.msg})
+            -- os artefatos do derrotado ficam com o conquistador
+            for _, id in ipairs(itens.do_reino(S.est.artefatos, a.reino)) do transferir_artefato(S, id, a.reino, a.por) end
         end
         -- GUE-10 no DF: a capital de um humano devastada perde oficinas e prédios de verdade
         if a.tipo == 'devastada' and a.regiao == mapa.capital(a.ex.alvo) and not S.est.modelos[a.ex.alvo]
@@ -819,7 +1074,24 @@ end
 
 -- renda diária de território já com a produtividade do povo e a regra dos homens (adaptáveis)
 function renda_do_reino(S, reino)
-    local r = simulacao.renda_territorio(reino, territorios_produtivos(S), bonus_de(S, reino))
+    local prod = territorios_produtivos(S)
+    local r = simulacao.renda_territorio(reino, prod, bonus_de(S, reino))
+    -- v0.13: recursos raros das regiões (ITE-07), estruturas do reino e acampamentos orcs que atrapalham
+    local minhas = {}
+    for regiao, dono in pairs(prod) do if dono == reino then minhas[#minhas + 1] = regiao end end
+    table.sort(minhas)
+    for k, v in pairs(itens.renda_regional(minhas, feitas_ou_tudo(S, reino))) do r[k] = (r[k] or 0) + v end
+    local L = S.est.estruturas
+    if L then
+        for k, v in pairs(estruturas.renda(L, reino, prod)) do r[k] = (r[k] or 0) + v end
+        for _, regiao in ipairs(minhas) do
+            local f = estruturas.saqueadores(L, regiao)
+            if f > 0 and regiao ~= mapa.capital(reino) then
+                for k, v in pairs(simulacao.RENDA_TERRENO[mapa.regiao(regiao).terreno] or {}) do r[k] = (r[k] or 0) - v * f end
+            end
+        end
+    end
+    for k, v in pairs(r) do if v < 0 then r[k] = 0 end end
     local b = S.est.bem[reino]
     local f = (b and b.produtividade or 1) * racas.multiplicador_renda(reino)
     for k, v in pairs(r) do r[k] = v * f end
@@ -873,7 +1145,7 @@ local function sorte_ev(E)
     return E.semente_ev / 2147483648
 end
 
-local function registrar_acontecimento(S, reino, chave, p)
+function registrar_acontecimento(S, reino, chave, p)
     local E = S.est
     table.insert(E.acontecimentos, {dia = E.dia, reino = reino, k = chave, p = p})
     while #E.acontecimentos > eventos.MAX_REGISTRO do table.remove(E.acontecimentos, 1) end
@@ -1022,6 +1294,16 @@ function pesquisas_do_dia(S, avisos)
                 local t = tecnologias.obter(feita)
                 somar_estat(S, r, 'tecnologias')
                 if t.legado then estat(S, r).legado = E.dia end
+                -- v0.13: artefato concedido pela tecnologia (Frasco de Galadriel) e fragmentos reforjados (Andúril)
+                local art = itens.artefato_da_tecnologia(feita, r)
+                if art and not E.artefatos[art.id].dono then
+                    transferir_artefato(S, art.id, nil, r)
+                    avisos[#avisos + 1] = M('artefato.noticia.concedido', {reino = R(r), artefato = '@artefato.' .. art.id .. '.nome'})
+                end
+                for _, id in ipairs(itens.reforjar(E.artefatos, r, e.feitas)) do
+                    avisos[#avisos + 1] = M('artefato.noticia.reforjado', {reino = R(r), artefato = '@artefato.' .. id .. '.nome'})
+                    registrar_acontecimento(S, r, 'artefato.noticia.reforjado', {reino = R(r), artefato = '@artefato.' .. id .. '.nome'})
+                end
                 avisos[#avisos + 1] = M('tec.noticia.concluiu', {reino = R(r), tec = '@tec.' .. feita .. '.nome'})
                 registrar_acontecimento(S, r, 'tec.noticia.concluiu', {reino = R(r), tec = '@tec.' .. feita .. '.nome'})
                 if E.modelos[r] then
@@ -1206,6 +1488,7 @@ local function dia(S, executar, avisos)
     if S.fase == 'fim' then return end
     ocupacoes_do_dia(S, avisos)
     guerra_dia(S, avisos)
+    estruturas_do_dia(S, avisos)
     if S.fase == 'fim' then return end
     dominacao_do_dia(S, avisos)
     if S.fase == 'fim' then return end
@@ -1320,7 +1603,19 @@ function publico(S)
     for regiao, o in pairs(E.ocupacoes or {}) do ocup[regiao] = {reino = o.reino, dias = math.max(0, o.chega - E.dia)} end
     local estr = {}
     for _, r in ipairs(participantes(S)) do estr[r] = estruturas_de(S, r) end
+    -- v0.13: estruturas e artefatos; o dono do Palantír vê o tesouro escondido (a tela só mostra para ele)
+    local est_pub
+    if E.estruturas then
+        est_pub = estruturas.publico(E.estruturas, false)
+        local pal = E.artefatos.palantir
+        if pal and pal.dono and not pal.fragmentos then
+            for _, e in ipairs(est_pub) do
+                if e.oculto then e.revelado_para, e.artefato_revelado = pal.dono, E.estruturas[e.id].artefato end
+            end
+        end
+    end
     return {inicio_tick = E.inicio_tick, tick = E.tick, fim_tick = fim_tick, dia = E.dia, placar = E.placar,
+            estruturas_mapa = est_pub, artefatos = itens.publico(E.artefatos),
             resultado = E.resultado, guerra = guerra.publico(E.guerra), batedores = batedores(S),
             bem = bem, efeitos = efeitos, acontecimentos = ac,
             -- v0.11

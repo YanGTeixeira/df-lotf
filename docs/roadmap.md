@@ -22,7 +22,7 @@
 ## Versões concluídas
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
-e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II
+e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II · v0.13 conteúdo e estruturas
 (batalha no DF) — detalhes em
 `historico.md`.
 
@@ -88,8 +88,10 @@ todas as condições de vitória e a tela de encerramento completa.
 **Escopo:** GUE-07, GUE-08, GUE-10 (no DF), RAC-10. **Depende de:** P-02.
 **Critérios:** exército de um humano aparece como cerco no DF do outro; resultado volta ao atacante.
 
-## v0.13 — Conteúdo e estruturas do mapa
+## v0.13 — Conteúdo e estruturas do mapa ✅ (2026-11-28)
 **Escopo:** ITE-01..07, MUN-07, MUN-08, ART-05, LOC-09.
+**Critérios:** materiais, equipamentos e receitas do mod jogáveis por povo e tecnologia; artefatos com efeito;
+estruturas do mapa exploráveis, conquistáveis e reconstruíveis por humano e IA.
 
 ## v0.14 — Interface do DF e resoluções
 **Escopo:** INT-02, INT-06..08.

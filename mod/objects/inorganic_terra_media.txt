@@ -2,11 +2,16 @@ inorganic_terra_media
 
 [OBJECT:INORGANIC]
 
-Mithril: metal leve e resistente das Montanhas Sombrias. Teste de carregamento da Fase 0.
+Materiais da Terra-média (ITE-01, v0.13). Nomes em inglês (padrão do DF; o dfint traduz o que estiver no
+dicionário dele); os nomes em PT/EN das telas do mod vêm dos catálogos (LOC-09, chaves item.material.*).
+
+Mithril: o metal mais raro, leve e resistente. A barra é o metal; o minério (mithril nativo) só aparece nas
+camadas profundas de rocha ígnea (ITE-07: "mithril só nas minas profundas"), em veios pequenos.
 [INORGANIC:MITHRIL]
 	[USE_MATERIAL_TEMPLATE:METAL_TEMPLATE]
 	[STATE_NAME_ADJ:ALL_SOLID:mithril]
-	[STATE_NAME_ADJ:LIQUID:mithril derretido]
+	[STATE_NAME_ADJ:LIQUID:molten mithril]
+	[STATE_NAME_ADJ:GAS:boiling mithril]
 	[DISPLAY_COLOR:7:0:1]
 	[BUILD_COLOR:7:7:1]
 	[MATERIAL_VALUE:300]
@@ -18,7 +23,57 @@ Mithril: metal leve e resistente das Montanhas Sombrias. Teste de carregamento d
 	[SHEAR_YIELD:600000][SHEAR_FRACTURE:1200000][SHEAR_STRAIN_AT_YIELD:100]
 	[IMPACT_YIELD:1400000][IMPACT_FRACTURE:2800000][IMPACT_STRAIN_AT_YIELD:100]
 	[MAX_EDGE:20000]
-	[ENVIRONMENT_SPEC:MINERAL:VEIN:5]
+
+[INORGANIC:TM_MITHRIL_NATIVO]
+	[USE_MATERIAL_TEMPLATE:STONE_TEMPLATE]
+	[STONE_NAME:mithril nuggets]
+	[STATE_NAME_ADJ:ALL_SOLID:native mithril]
+	[DISPLAY_COLOR:7:0:1]
+	[TILE:156]
+	[ITEM_SYMBOL:'*']
+	[MATERIAL_VALUE:40]
+	[ENVIRONMENT_SPEC:GABBRO:VEIN:4]
+	[ENVIRONMENT_SPEC:DIORITE:CLUSTER_SMALL:3]
+	[ENVIRONMENT_SPEC:GRANITE:CLUSTER_SMALL:2]
+	[METAL_ORE:MITHRIL:100]
+	[SOLID_DENSITY:3200]
+	[IS_STONE]
+
+Ferro negro: liga de Mordor (ferro + carvão + fundente na fornalha). Mais duro que o ferro, mais pesado que o aço.
+[INORGANIC:TM_FERRO_NEGRO]
+	[USE_MATERIAL_TEMPLATE:METAL_TEMPLATE]
+	[STATE_NAME_ADJ:ALL_SOLID:black iron]
+	[STATE_NAME_ADJ:LIQUID:molten black iron]
+	[STATE_NAME_ADJ:GAS:boiling black iron]
+	[DISPLAY_COLOR:0:0:1]
+	[BUILD_COLOR:0:0:1]
+	[MATERIAL_VALUE:15]
+	[SPEC_HEAT:450]
+	[MELTING_POINT:12718]
+	[BOILING_POINT:14968]
+	[SOLID_DENSITY:8100]
+	[ITEMS_WEAPON][ITEMS_WEAPON_RANGED][ITEMS_AMMO][ITEMS_DIGGER][ITEMS_ARMOR][ITEMS_ANVIL][ITEMS_HARD][ITEMS_METAL][ITEMS_BARRED][ITEMS_SCALED]
+	[SHEAR_YIELD:480000][SHEAR_FRACTURE:780000][SHEAR_STRAIN_AT_YIELD:350]
+	[IMPACT_YIELD:1300000][IMPACT_FRACTURE:2100000][IMPACT_STRAIN_AT_YIELD:900]
+	[MAX_EDGE:12000]
+
+Prata fina: prata de alta qualidade dos elfos e de Gondor (prata + ouro). Valiosa, boa para joias e enfeites.
+[INORGANIC:TM_PRATA_FINA]
+	[USE_MATERIAL_TEMPLATE:METAL_TEMPLATE]
+	[STATE_NAME_ADJ:ALL_SOLID:fine silver]
+	[STATE_NAME_ADJ:LIQUID:molten fine silver]
+	[STATE_NAME_ADJ:GAS:boiling fine silver]
+	[DISPLAY_COLOR:7:0:1]
+	[BUILD_COLOR:7:7:1]
+	[MATERIAL_VALUE:40]
+	[SPEC_HEAT:240]
+	[MELTING_POINT:11761]
+	[BOILING_POINT:13915]
+	[SOLID_DENSITY:10490]
+	[ITEMS_HARD][ITEMS_METAL][ITEMS_BARRED][ITEMS_SCALED]
+	[SHEAR_YIELD:100000][SHEAR_FRACTURE:170000][SHEAR_STRAIN_AT_YIELD:500]
+	[IMPACT_YIELD:350000][IMPACT_FRACTURE:595000][IMPACT_STRAIN_AT_YIELD:1000]
+	[MAX_EDGE:10000]
 
 Peste do mod (v0.10): não existe no mundo; só carrega a síndrome usada pelo evento "epidemia"
 (df_adaptador.adoecer procura a classe TM_DOENCA). Dura cerca de 16 dias.

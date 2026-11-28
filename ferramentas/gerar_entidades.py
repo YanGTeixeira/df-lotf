@@ -48,6 +48,16 @@ DO_POVO = {
 # fichas retiradas de todas as entidades do mod
 RETIRAR = {'SIEGER', 'SIEGE_SKILLED_MINERS', 'BABYSNATCHER', 'ITEM_THIEF', 'AMBUSHER', 'MAX_STARTING_CIV_NUMBER',
            'EXCLUSIVE_START_BIOME'}
+# v0.13 (ITE-02, ITE-05): equipamentos e receitas do mod de cada povo (item_/reaction_terra_media.txt)
+EXTRAS = {
+    'TM_EREBOR': ['[WEAPON:ITEM_WEAPON_TM_MACHADO_ANAO]', '[PERMITTED_REACTION:TM_BALSAMO_ATHELAS]'],
+    'TM_GONDOR': ['[ARMOR:ITEM_ARMOR_TM_COURACA_GONDOR:COMMON]', '[HELM:ITEM_HELM_TM_ELMO_ROHAN:COMMON]',
+                  '[PERMITTED_REACTION:TM_PRATA_FINA]', '[PERMITTED_REACTION:TM_BALSAMO_ATHELAS]'],
+    'TM_LOTHLORIEN': ['[WEAPON:ITEM_WEAPON_TM_ESPADA_ELFICA]', '[WEAPON:ITEM_WEAPON_TM_ARCO_ELFICO]',
+                      '\t[AMMO:ITEM_AMMO_ARROWS]', '[PERMITTED_REACTION:TM_PRATA_FINA]',
+                      '[PERMITTED_REACTION:TM_LEMBAS]', '[PERMITTED_REACTION:TM_BALSAMO_ATHELAS]'],
+    'TM_MORDOR': ['[WEAPON:ITEM_WEAPON_TM_CIMITARRA_ORC]', '[PERMITTED_REACTION:TM_FERRO_NEGRO]'],
+}
 # fichas que só existem uma vez (as outras repetem: WEAPON, ETHIC...)
 UNICAS = {'CREATURE', 'TRANSLATION', 'DEFAULT_SITE_TYPE', 'FRIENDLY_COLOR', 'RELIGION'}
 
@@ -128,6 +138,7 @@ def compor(base, povo, id_mod):
     if 'ALL_MAIN_POPS_CONTROLLABLE' not in nomes:
         extra.append('\t[ALL_MAIN_POPS_CONTROLLABLE]')
     extra.append('\t[MAX_STARTING_CIV_NUMBER:1]')
+    extra.extend('\t' + l for l in EXTRAS.get(id_mod, []))
     # Sem reserva "qualquer terra": o bioma de cada povo é garantido pelos mínimos de terreno do gerador
     # (condutor: parâmetros do mundo da Terra-média), senão o DF reclama de civilização agrícola sem colheitas.
     return linhas[:1] + extra + linhas[1:]

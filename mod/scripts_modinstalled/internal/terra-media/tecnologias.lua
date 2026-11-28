@@ -51,7 +51,8 @@ TECNOLOGIAS = {
     {id = 'mineracao_aprimorada', ramo = 'economica', custo = {madeira = 15, ferro = 3}, dias = 28,
      especialistas = {mineiros = 2}, efeitos = {mineracao = 0.10}, habilidade = {grupo = 'mineiros', niveis = 1}},
     {id = 'ligas', ramo = 'economica', custo = {ferro = 4, pedra = 20}, dias = 28, estruturas = {'fundicao'},
-     especialistas = {metalurgicos = 1}, efeitos = {metalurgia = 0.05, equipamento = 0.05}, receitas = RECEITAS_LIGAS},
+     especialistas = {metalurgicos = 1}, efeitos = {metalurgia = 0.05, equipamento = 0.05},
+     receitas = RECEITAS_LIGAS, receitas_mod = {'TM_PRATA_FINA'}},
     {id = 'metalurgia_avancada', ramo = 'economica', requer = {'mineracao_aprimorada'}, custo = {ferro = 10, madeira = 30},
      dias = 42, estruturas = {'fundicao'}, especialistas = {metalurgicos = 2}, efeitos = {metalurgia = 0.15},
      receitas = {'PIG_IRON_MAKING', 'STEEL_MAKING', 'BITUMINOUS_COAL_TO_COKE', 'LIGNITE_TO_COKE'}},
@@ -70,6 +71,11 @@ TECNOLOGIAS = {
                  'MAKE_SLURRY_FROM_PLANT', 'PRESS_PLANT_PAPER'}},
     {id = 'medicina', ramo = 'cientifica', requer = {'escrita'}, custo = {tecido = 10, alimentos = 20}, dias = 42,
      efeitos = {saude = 15}, receitas = {'MAKE_SOAP_FROM_TALLOW', 'MAKE_SOAP_FROM_OIL'}},
+    -- v0.13 (ITE-04/05): alquimia (bálsamo de athelas) e culinária de viagem (lembas, só os elfos têm a receita)
+    {id = 'alquimia', ramo = 'cientifica', requer = {'medicina'}, custo = {tecido = 10, alimentos = 20, gemas = 1},
+     dias = 42, efeitos = {saude = 10, pesquisa = 0.05}, receitas_mod = {'TM_BALSAMO_ATHELAS'}},
+    {id = 'culinaria_de_viagem', ramo = 'economica', custo = {alimentos = 40, bebida = 20}, dias = 28,
+     efeitos = {marcha = 0.05, agricultura = 0.05}, receitas_mod = {'TM_LEMBAS'}},
     {id = 'festivais', ramo = 'cultural', custo = {bebida = 40, alimentos = 30}, dias = 28, efeitos = {felicidade = 5}},
     {id = 'arquitetura', ramo = 'cultural', requer = {'fortificacoes'}, custo = {pedra = 60, madeira = 20}, dias = 42,
      estruturas = {'templo'}, efeitos = {felicidade = 4, moral = 4}},
@@ -113,7 +119,8 @@ TECNOLOGIAS = {
     -- Mordor -----------------------------------------------------------------------------------------------
     {id = 'forja_negra', raca = 'mordor', ramo = 'militar', requer = {'metalurgia_avancada'},
      custo = {ferro = 20, madeira = 40}, dias = 56, estruturas = {'forja'}, especialistas = {metalurgicos = 2},
-     efeitos = {equipamento = 0.20, forca = 0.10}, habilidade = {grupo = 'metalurgicos', niveis = 1}},
+     efeitos = {equipamento = 0.20, forca = 0.10}, habilidade = {grupo = 'metalurgicos', niveis = 1},
+     receitas_mod = {'TM_FERRO_NEGRO'}},
     {id = 'tuneis', raca = 'mordor', ramo = 'economica', requer = {'mineracao_aprimorada'}, custo = {madeira = 30},
      dias = 42, especialistas = {mineiros = 3}, efeitos = {mineracao = 0.15, marcha = 0.10}},
     {id = 'disciplina_de_ferro', raca = 'mordor', ramo = 'cultural', requer = {'treinamento_militar'},
@@ -159,6 +166,7 @@ end
 RECEITA_TEC = {}
 for _, t in ipairs(TECNOLOGIAS) do
     for _, r in ipairs(t.receitas or {}) do RECEITA_TEC[r] = t.id end
+    for _, r in ipairs(t.receitas_mod or {}) do RECEITA_TEC[r] = t.id end      -- reações do mod (v0.13)
 end
 
 -- receitas ainda bloqueadas para quem pesquisou `feitas`

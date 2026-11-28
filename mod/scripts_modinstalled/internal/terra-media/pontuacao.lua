@@ -69,7 +69,7 @@ end
 
 -- Feitos (VIT-06): marcos de cada reino, guardados com o dia em que foram alcançados. e = estatísticas do reino
 -- (partida.estat): tecnologias, legado, regioes_conquistadas, batalhas_v, batalhas_d, defesas_v, ocupadas,
--- estruturas, riqueza_max, pico_pop, artefatos
+-- estruturas, riqueza_max, pico_pop, artefatos, expedicoes
 FEITOS = {
     {id = 'primeira_tecnologia', ok = function(e) return (e.tecnologias or 0) >= 1 end},
     {id = 'sabios', ok = function(e) return (e.tecnologias or 0) >= 8 end},
@@ -82,6 +82,7 @@ FEITOS = {
     {id = 'prospero', ok = function(e) return (e.riqueza_max or 0) >= 100000 end},
     {id = 'populoso', ok = function(e) return (e.pico_pop or 0) >= 80 end},
     {id = 'lendario', ok = function(e) return (e.artefatos or 0) >= 1 end},
+    {id = 'explorador', ok = function(e) return (e.expedicoes or 0) >= 3 end},   -- v0.13
 }
 
 -- feitos alcançados agora (que ainda não estão em `ja`)

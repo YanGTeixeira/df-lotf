@@ -49,6 +49,8 @@ scripts_modinstalled/                      disponível sempre (tela de título e
                                            controladas (puro)
     tropas.lua                             tropas de cada reino (linha + elite por tecnologia), kit e habilidade
                                            no DF (puro, RAC-10)
+    itens.lua                              materiais, equipamentos, receitas, renda regional, artefatos, nomes (v0.13)
+    estruturas.lua                         estruturas do mapa: geração, expedição, domínio, reconstrução (v0.13)
     batalha_df.lua                         batalha dentro do DF: monta a invasão, avalia o andamento, valida o
                                            resultado (puro, GUE-07)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
@@ -61,6 +63,7 @@ scripts_modactive/                         só em mundos com o mod ativo
   terra-media/diplomacia.lua               tela de diplomacia/comércio + composição de carga (caravana/troca)
   terra-media/povo.lua                     povo e eventos: necessidades, regras da raça, efeitos, acontecimentos
   terra-media/tecnologias.lua              árvore do reino, detalhes, pesquisar, especializar, estruturas
+  terra-media/tesouros.lua                 artefatos e o que o povo sabe fazer (v0.13)
 ```
 
 Regras:
@@ -168,6 +171,19 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
   (`diplo.declarar_guerra(S.diplo, 'mordor', 'gondor')`) e mandar um exército com
   `sala.acao_ia(S, 'mordor', 'formar_exercito', {alvo = 'gondor', destino = mapa.capital('gondor'), ...}, 0, {})`.
   Os pop-ups do DF (chegada, caravana) seguram o tempo: apague `df.global.world.status.popups` e despause.
+
+## Conteúdo e estruturas do mapa (v0.13)
+- RAWs novos só valem em **mundo novo** (`terra-media/inicio <reino>`); confira o `errorlog.txt` do DF depois de
+  gerar. Itens e reações por povo: `EXTRAS` em `ferramentas/gerar_entidades.py` (regenere a entidade).
+- Reação do mod ligada a tecnologia: `receitas_mod` na tecnologia **e** a receita em `itens.RECEITAS` (o teste
+  confere as duas listas). A sincronização é a mesma das receitas vanilla (v0.11).
+- Estruturas: `partida.garantir_estruturas(S)` (gera uma vez, também em partidas salvas antes da v0.13); estado do
+  servidor em `package.loaded['terra-media/multiplayer-rt'].M.S.est.estruturas`. Visão do cliente:
+  `multiplayer.estado().sala.partida.estruturas_mapa` (**não** `estado().partida`).
+- Artefato no DF: `df_adaptador.criar_itens{itens.item_df(id)}` grava o item em `terra-media/artefatos`;
+  `remover_artefato(id)` tira. Para testar a troca de dono: `partida.transferir_artefato(S, id, de, para)` no host.
+- Selecionar uma região no mapa pelo WSL: a tela é módulo (`reqscript('terra-media/mapa').view`); procure a
+  subview com `selecionar` e chame `selecionar('<regiao>')`.
 
 ## Testar o multiplayer sem um segundo DF
 1. No DF: botão **Sala** → criar sala (porta 27016). Ou via WSL:

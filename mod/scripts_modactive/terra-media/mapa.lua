@@ -18,6 +18,8 @@ local tema = reqscript('internal/terra-media/tema')
 local adaptador = reqscript('internal/terra-media/df_adaptador')
 local idioma = reqscript('internal/terra-media/idioma')
 local partida = reqscript('internal/terra-media/partida')
+local estruturas = reqscript('internal/terra-media/estruturas')
+local itens_mod = reqscript('internal/terra-media/itens')
 
 local t, num = texto.t, texto.numero
 local L = idioma.L
@@ -60,7 +62,7 @@ end
 -- exércitos em campo (v0.9), da visão pública da partida
 local function exercitos_atuais()
     local e = estado_sala()
-    local p = e and e.partida
+    local p = e and e.sala and e.sala.partida
     return p and p.guerra and p.guerra.exercitos or {}
 end
 
@@ -68,6 +70,15 @@ local function nome_reino(id)
     local r = id and reinos.obter(id)
     return r and r.nome or L('mapa.neutra')
 end
+
+-- estruturas do mapa (v0.13), da visão pública da partida
+local function estruturas_atuais()
+    local e = estado_sala()
+    local p = e and e.sala and e.sala.partida
+    return p and p.estruturas_mapa or {}
+end
+
+local function nome_estrutura(e) return L(estruturas.chave_nome(e)) end
 
 local CAPITAIS = {}
 for _, id in ipairs(reinos.ORDEM) do CAPITAIS[mapa.capital(id) or ''] = id end
@@ -242,6 +253,13 @@ function Desenho:onRenderBody(dc)
         local x, y = self:posicao_caravana(cv)
         if x then topo[y * self.w + x] = 'caravana' end
     end
+    -- estruturas (v0.13, ART-05): o ícone do tipo/variação à esquerda do marcador da região
+    for _, e in ipairs(estruturas_atuais()) do
+        if mapa.regiao(e.regiao) then
+            local x, y = self:celula_regiao(e.regiao)
+            topo[y * self.w + math.max(0, x - 1)] = ('est_%s_%d'):format(e.tipo, e.var or 2)
+        end
+    end
     -- exército: o escudo do dono ao lado da região onde ele está
     for _, ex in ipairs(exercitos_atuais()) do
         if mapa.regiao(ex.posicao) then
@@ -344,14 +362,17 @@ function JanelaMapa:init()
                       auto_height = false, text = self:texto_cabecalho()},
         lateral(tema.Secao{frame = {t = 5}, texto = L('mapa.regiao')}),
         lateral(widgets.Label{view_id = 'detalhe', frame = {t = 6, h = 11}, auto_height = false, text = ''}),
-        lateral(tema.Secao{frame = {t = 18}, texto = L('mapa.caravanas_exercitos')}),
-        lateral(widgets.Label{view_id = 'caravanas', frame = {t = 19, h = 6}, auto_height = false, text = ''}),
-        lateral(tema.Secao{frame = {t = 26}, texto = L('mapa.legenda')}),
-        lateral(widgets.Label{frame = {t = 27, h = 3}, auto_height = false, text = self:texto_legenda()}),
-        lateral(tema.Secao{frame = {t = 31}, texto = L('mapa.regioes_busca')}),
+        -- v0.13: estruturas da região (MUN-07/08)
+        lateral(tema.Secao{frame = {t = 18}, texto = L('mapa.estruturas')}),
+        lateral(widgets.Label{view_id = 'estrutura', frame = {t = 19, h = 6}, auto_height = false, text = ''}),
+        lateral(tema.Secao{frame = {t = 26}, texto = L('mapa.caravanas_exercitos')}),
+        lateral(widgets.Label{view_id = 'caravanas', frame = {t = 27, h = 4}, auto_height = false, text = ''}),
+        lateral(tema.Secao{frame = {t = 32}, texto = L('mapa.legenda')}),
+        lateral(widgets.Label{frame = {t = 33, h = 3}, auto_height = false, text = self:texto_legenda()}),
+        lateral(tema.Secao{frame = {t = 37}, texto = L('mapa.regioes_busca')}),
         lateral(widgets.FilteredList{
             view_id = 'lista',
-            frame = {t = 32, b = 3},
+            frame = {t = 38, b = 4},
             choices = itens,
             on_select = function(_, c) if c then self:selecionar(c.id, true) end end,
         }),
@@ -364,6 +385,15 @@ function JanelaMapa:init()
             enabled = function() return self:motivo_ocupar() == nil end,
             motivo = function() return self:motivo_ocupar() end,
             on_activate = function() self:ocupar() end},
+        -- v0.13: expedição e reconstrução da estrutura da região
+        tema.Botao{frame = {b = 2, l = X0, h = 1}, key = 'CUSTOM_E', label = L('mapa.expedicao'), cor = COLOR_YELLOW,
+            enabled = function() return self:motivo_expedicao() == nil end,
+            motivo = function() return self:motivo_expedicao() end,
+            on_activate = function() self:expedicao() end},
+        tema.Botao{frame = {b = 3, l = X0, h = 1}, key = 'CUSTOM_R', label = L('mapa.reconstruir'), cor = COLOR_YELLOW,
+            enabled = function() return self:motivo_reconstruir() == nil end,
+            motivo = function() return self:motivo_reconstruir() end,
+            on_activate = function() self:reconstruir() end},
     }
     self:selecionar(inicial)
     self.contador = 0
@@ -397,6 +427,110 @@ function JanelaMapa:ocupar()
         local ok, err = reqscript('internal/terra-media/multiplayer').ocupar(id, partida.OCUPAR_CUSTO)
         if not ok then tema.mensagem(L('mapa.ocupar'), idioma.ler(err), COLOR_LIGHTRED) end
     end, COLOR_YELLOW)
+end
+
+-- estrutura da região selecionada (a primeira; o mapa tem no máximo uma por região)
+function JanelaMapa:estrutura()
+    for _, e in ipairs(estruturas_atuais()) do if e.regiao == self.atual then return e end end
+end
+
+function JanelaMapa:motivo_expedicao()
+    local e = estado_sala()
+    local sala = e and e.sala
+    if not (sala and sala.fase == 'jogo') then return L('erro.so_partida') end
+    local est = self:estrutura()
+    if not est then return L('mapa.sem_estrutura') end
+    if est.estado ~= 'intacta' then return L('estrutura.motivo.nada_a_explorar') end
+    local dono = (sala.territorios or {})[est.regiao]
+    if dono and dono ~= self.reino then
+        local rel = reqscript('internal/terra-media/diplomacia').relacao_publica(sala.diplomacia, self.reino, dono)
+        if rel.estado ~= 'guerra' and not rel.alianca then
+            return L('estrutura.motivo.territorio_alheio', {reino = nome_reino(dono)})
+        end
+    end
+end
+
+function JanelaMapa:expedicao()
+    local est = self:estrutura()
+    if not est then return end
+    reqscript('terra-media/exercito').abrir({objetivo = 'expedicao', estrutura = est.id})
+end
+
+function JanelaMapa:motivo_reconstruir()
+    local e = estado_sala()
+    local sala = e and e.sala
+    if not (sala and sala.fase == 'jogo') then return L('erro.so_partida') end
+    local est = self:estrutura()
+    if not est then return L('mapa.sem_estrutura') end
+    local ok, motivo = estruturas.pode_reconstruir(est, self.reino, sala.territorios)
+    if not ok then return idioma.ler(motivo) end
+end
+
+function JanelaMapa:reconstruir()
+    local est = self:estrutura()
+    if not est then return end
+    local custo = estruturas.custo_reconstrucao(est)
+    local partes = {}
+    for _, k in ipairs({'pedra', 'madeira', 'ferro', 'ouro', 'tecido'}) do
+        if custo[k] then partes[#partes + 1] = L('mapa.custo_item', {n = custo[k], recurso = L('recurso.' .. k)}) end
+    end
+    local dias = estruturas.TIPO[est.tipo].reconstruir.dias
+    tema.confirmar(L('mapa.reconstruir'), L('mapa.confirmar_reconstruir', {estrutura = nome_estrutura(est),
+        custo = table.concat(partes, ', '), dias = dias}), L('mapa.reconstruir'), function()
+        local ok, err = reqscript('internal/terra-media/multiplayer').reconstruir(est.id, custo)
+        if not ok then tema.mensagem(L('mapa.reconstruir'), idioma.ler(err), COLOR_LIGHTRED) end
+    end, COLOR_YELLOW)
+end
+
+-- texto do painel da estrutura da região
+function JanelaMapa:texto_estrutura()
+    local est = self:estrutura()
+    local tk = {}
+    -- quebra em linhas da largura do painel lateral
+    local function linha(s, cor)
+        local atual = ''
+        for palavra in tostring(s):gmatch('%S+') do
+            if #atual > 0 and #t(atual) + 1 + #t(palavra) > 38 then
+                tk[#tk + 1] = {text = t(atual), pen = cor or COLOR_WHITE} tk[#tk + 1] = NEWLINE
+                atual = '  ' .. palavra
+            else
+                atual = (#atual > 0 and (atual .. ' ') or '') .. palavra
+            end
+        end
+        tk[#tk + 1] = {text = t(atual), pen = cor or COLOR_WHITE} tk[#tk + 1] = NEWLINE
+    end
+    if not est then
+        local rec = itens_mod.recursos_da_regiao(self.atual)
+        if #rec == 0 then linha(L('mapa.sem_estrutura'), COLOR_DARKGREY) end
+    else
+        linha(nome_estrutura(est), COLOR_YELLOW)
+        local estado = L('estrutura.estado.' .. est.estado)
+        if est.estado == 'intacta' then
+            estado = estado .. ' - ' .. L('estrutura.guardioes', {n = est.guardioes})
+        elseif est.dono then
+            estado = estado .. ' - ' .. nome_reino(est.dono)
+        end
+        linha(L('estrutura.tipo_estado', {tipo = L('estrutura_mapa.tipo.' .. est.tipo), estado = estado}), COLOR_GREY)
+        local art = est.artefato or (est.revelado_para == self.reino and est.artefato_revelado)
+        if art then linha(L('estrutura.guarda', {artefato = L('artefato.' .. art .. '.nome')}), COLOR_LIGHTCYAN)
+        elseif est.oculto then linha(L('estrutura.rumor'), COLOR_DARKGREY) end
+        if est.obra then
+            local p = (estado_sala() or {}).partida or {}
+            linha(L('estrutura.em_obra', {dias = math.max(0, est.obra.fim - (p.dia or 0))}), COLOR_YELLOW)
+        end
+        linha(L('estrutura.uso.' .. est.tipo), COLOR_DARKGREY)
+    end
+    local rec = itens_mod.recursos_da_regiao(self.atual)
+    if #rec > 0 then
+        local nomes, nota = {}, false
+        for _, r in ipairs(rec) do
+            nomes[#nomes + 1] = L('recurso.' .. r.cat) .. (r.requer and '*' or '')
+            nota = nota or r.requer ~= nil
+        end
+        linha(L('mapa.recursos_raros', {lista = table.concat(nomes, ', ')}), COLOR_LIGHTGREEN)
+        if nota then linha(L('mapa.recursos_nota'), COLOR_DARKGREY) end
+    end
+    return tk
 end
 
 function JanelaMapa:texto_cabecalho()
@@ -492,6 +626,7 @@ function JanelaMapa:selecionar(id, da_lista)
         tk[#tk + 1] = {text = t(L('mapa.escolha_reino_marchas')), pen = COLOR_GREY}
     end
     self.subviews.detalhe:setText(tk)
+    self.subviews.estrutura:setText(self:texto_estrutura())
     self:atualizar_caravanas()
 end
 
@@ -520,7 +655,10 @@ end
 
 function JanelaMapa:onRenderBody(dc)
     self.contador = self.contador + 1
-    if self.contador % 60 == 0 then self:atualizar_caravanas() end
+    if self.contador % 60 == 0 then
+        self:atualizar_caravanas()
+        if self.atual then self.subviews.estrutura:setText(self:texto_estrutura()) end
+    end
     JanelaMapa.super.onRenderBody(self, dc)
 end
 

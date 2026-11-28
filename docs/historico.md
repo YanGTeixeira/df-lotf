@@ -271,6 +271,21 @@ linha + elite por tecnologia (Guarda de Ferro, Guarda da Cidadela, Arqueiros de 
 "Ataque à fortaleza de um jogador" na Nova partida; linha da batalha no painel; tropas e relatório "no DF" no
 Exército. **Testado:** 111 testes; partida offline no DF (Mordor contra Gondor, abaixo).
 
+### v0.13 — Conteúdo e estruturas do mapa ✅
+**Itens** (ITE-01..07, `itens.lua`): mithril nativo nas rochas profundas, ferro negro, prata fina; equipamentos
+por povo (espada e arco élficos, machado anão, couraça de Gondor, elmo de Rohan, cimitarra orc) que, como o
+material das armas, mudam a força do soldado na batalha; lembas e athelas (miruvor, bálsamo); 4 reações ligadas
+a tecnologias (Forja Negra, Ligas e as novas Alquimia e Culinária de viagem) e ao povo; renda regional (mithril
+de Moria/Erebor com Mineração profunda ou Túneis). **Artefatos** (ITE-03, D-38): Um Anel (força e moral, com
+corrupção), Palantír (pesquisa e revela o tesouro escondido), Silmaril, Frasco de Galadriel (tecnologia de
+Lórien), Andúril (fragmentos de Narsil + Metalurgia avançada) e Glamdring (contra Mordor); ficam num registro da
+partida e viram peça obra-prima na fortaleza do humano; mudam de mãos no saque da capital e na eliminação.
+**Estruturas do mapa** (MUN-07/08, D-39): históricas, tesouro escondido e procedurais (11 tipos × 3 variações),
+com guardiões, saque, domínio, reconstrução, acampamentos que roubam renda e reocupação; **expedição** = exército
+com objetivo próprio (D-40); a IA explora e reconstrói. Ícones no mapa (ART-05); tela **Tesouros**; nomes dos
+itens do mod traduzidos (LOC-09). **Testado:** 113 testes; mundo novo no DF (`acompanhamento.md`).
+**Correção antiga achada no roteiro:** o mapa não mostrava os exércitos em marcha (lia a partida no lugar errado).
+
 ### Próximas versões
 Ver `roadmap.md`.
 

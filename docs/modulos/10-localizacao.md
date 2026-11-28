@@ -15,7 +15,7 @@ sistema que permita adicionar outros idiomas sem mexer no código.
 | LOC-06 | Dados traduzidos: reinos, regiões/terrenos, índices, recursos, tratados, eventos | ✅ | 0.5 |
 | LOC-07 | Teste automático: mesmas chaves e mesmos parâmetros em todos os idiomas | ✅ | 0.5 |
 | LOC-08 | Ferramenta que aponta textos literais em telas (lint) | ✅ | 0.5 |
-| LOC-09 | Nomes de itens/materiais do mod (RAW) em PT e EN | 🔬 | 0.13 |
+| LOC-09 | Nomes de itens/materiais do mod (RAW) em PT e EN | ✅ nas telas do mod (`itens.nome_item`); no DF, o nome do RAW (EN) | 0.13 |
 | LOC-10 | Telas conferidas em EN sem cortes | ✅ | 0.5 |
 
 ## Regras

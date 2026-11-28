@@ -15,14 +15,16 @@ BONUS_ELITE = 0.15                 -- força +15% (soma com o bônus de tecnolog
 
 local FERRO, BRONZE, COURO = 'INORGANIC:IRON', 'INORGANIC:BRONZE', 'CREATURE:COW:LEATHER'
 
-local function arma(sub, mat) return {tipo = 'WEAPON', sub = sub, mat = mat or FERRO, modo = 'arma'} end
-local function veste(tipo, sub, mat) return {tipo = tipo, sub = sub, mat = mat or FERRO, modo = 'veste'} end
+-- v0.13: as tropas usam os equipamentos do mod (ITE-02); `reserva` = item do DF em mundos sem os RAWs do mod
+local FERRO_NEGRO = 'INORGANIC:TM_FERRO_NEGRO'
+local function arma(sub, mat, reserva) return {tipo = 'WEAPON', sub = sub, mat = mat or FERRO, modo = 'arma', reserva = reserva} end
+local function veste(tipo, sub, mat, reserva) return {tipo = tipo, sub = sub, mat = mat or FERRO, modo = 'veste', reserva = reserva} end
 local function escudo(mat) return {tipo = 'SHIELD', sub = 'ITEM_SHIELD_SHIELD', mat = mat or FERRO, modo = 'arma'} end
 
 TIPOS = {
     erebor = {
         {id = 'guerreiro', habilidade = 'AXE', nivel = 6, kit = {
-            arma('ITEM_WEAPON_AXE_BATTLE'), veste('ARMOR', 'ITEM_ARMOR_MAIL_SHIRT'), veste('HELM', 'ITEM_HELM_HELM'),
+            arma('ITEM_WEAPON_TM_MACHADO_ANAO', nil, 'ITEM_WEAPON_AXE_BATTLE'), veste('ARMOR', 'ITEM_ARMOR_MAIL_SHIRT'), veste('HELM', 'ITEM_HELM_HELM'),
             escudo()}},
         {id = 'guarda_de_ferro', tecnologia = 'forja_ana', elite = true, habilidade = 'HAMMER', nivel = 10, kit = {
             arma('ITEM_WEAPON_HAMMER_WAR'), veste('ARMOR', 'ITEM_ARMOR_BREASTPLATE'), veste('HELM', 'ITEM_HELM_HELM'),
@@ -33,7 +35,8 @@ TIPOS = {
             arma('ITEM_WEAPON_SPEAR'), veste('ARMOR', 'ITEM_ARMOR_MAIL_SHIRT'), veste('HELM', 'ITEM_HELM_HELM'),
             escudo()}},
         {id = 'guarda_da_cidadela', tecnologia = 'guarda_da_cidadela', elite = true, habilidade = 'SWORD', nivel = 10,
-         kit = {arma('ITEM_WEAPON_SWORD_LONG'), veste('ARMOR', 'ITEM_ARMOR_BREASTPLATE'), veste('HELM', 'ITEM_HELM_HELM'),
+         kit = {arma('ITEM_WEAPON_SWORD_LONG'), veste('ARMOR', 'ITEM_ARMOR_TM_COURACA_GONDOR', nil, 'ITEM_ARMOR_BREASTPLATE'),
+                veste('HELM', 'ITEM_HELM_TM_ELMO_ROHAN', nil, 'ITEM_HELM_HELM'),
                 veste('PANTS', 'ITEM_PANTS_GREAVES'), escudo()}},
     },
     lothlorien = {
@@ -41,16 +44,16 @@ TIPOS = {
             arma('ITEM_WEAPON_SPEAR', BRONZE), veste('ARMOR', 'ITEM_ARMOR_LEATHER', COURO),
             veste('HELM', 'ITEM_HELM_CAP', COURO)}},
         {id = 'arqueiro_de_lorien', tecnologia = 'arcos_elficos', elite = true, habilidade = 'BOW', nivel = 10, kit = {
-            arma('ITEM_WEAPON_BOW', BRONZE), {tipo = 'AMMO', sub = 'ITEM_AMMO_ARROWS', mat = BRONZE, modo = 'municao',
+            arma('ITEM_WEAPON_TM_ARCO_ELFICO', BRONZE, 'ITEM_WEAPON_BOW'), {tipo = 'AMMO', sub = 'ITEM_AMMO_ARROWS', mat = BRONZE, modo = 'municao',
                                                pilha = 25},
             veste('ARMOR', 'ITEM_ARMOR_MAIL_SHIRT', BRONZE), veste('HELM', 'ITEM_HELM_HELM', BRONZE)}},
     },
     mordor = {
         {id = 'orc', habilidade = 'SWORD', nivel = 5, kit = {
-            arma('ITEM_WEAPON_SCIMITAR'), veste('ARMOR', 'ITEM_ARMOR_LEATHER', COURO), veste('HELM', 'ITEM_HELM_CAP', COURO),
+            arma('ITEM_WEAPON_TM_CIMITARRA_ORC', nil, 'ITEM_WEAPON_SCIMITAR'), veste('ARMOR', 'ITEM_ARMOR_LEATHER', COURO), veste('HELM', 'ITEM_HELM_CAP', COURO),
             {tipo = 'SHIELD', sub = 'ITEM_SHIELD_BUCKLER', mat = FERRO, modo = 'arma'}}},
         {id = 'uruk_hai', tecnologia = 'forja_negra', elite = true, habilidade = 'SWORD', nivel = 10, kit = {
-            arma('ITEM_WEAPON_SCIMITAR'), veste('ARMOR', 'ITEM_ARMOR_MAIL_SHIRT'), veste('HELM', 'ITEM_HELM_HELM'),
+            arma('ITEM_WEAPON_TM_CIMITARRA_ORC', FERRO_NEGRO, 'ITEM_WEAPON_SCIMITAR'), veste('ARMOR', 'ITEM_ARMOR_MAIL_SHIRT'), veste('HELM', 'ITEM_HELM_HELM'),
             veste('PANTS', 'ITEM_PANTS_GREAVES'), escudo()}},
     },
 }

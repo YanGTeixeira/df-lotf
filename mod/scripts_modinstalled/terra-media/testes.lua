@@ -2149,7 +2149,7 @@ end
 
 teste('tecnologias: árvore por povo, requisitos, custo e especialização (PRO-01..03)', function()
     for _, id in ipairs(reinos.ORDEM) do
-        igual(#tecnologias.do_reino(id), 16, id .. ': 12 comuns + 4 do povo')
+        igual(#tecnologias.do_reino(id), 18, id .. ': 14 comuns + 4 do povo')
         local leg = tecnologias.legado_de(id)
         assert(leg and leg.raca == id, id .. ': tem legado')
     end
@@ -2801,13 +2801,265 @@ teste('entidades RAW dos reinos (P-03)', function()
     end
 end)
 
+-------------------------------------------------------------------------------
+-- v0.13: conteúdo e estruturas do mapa
+-------------------------------------------------------------------------------
+local itens_mod = reqscript('internal/terra-media/itens')
+local estruturas_mod = reqscript('internal/terra-media/estruturas')
+local partida_mod = reqscript('internal/terra-media/partida')
+
+teste('itens: força do kit pelo material e equipamentos do povo (ITE-01, ITE-02, ITE-06)', function()
+    igual(itens_mod.fator_kit({}), 1, 'sem kit')
+    igual(itens_mod.fator_kit({{tipo = 'WEAPON', sub = 'ITEM_WEAPON_SPEAR', mat = 'INORGANIC:IRON', modo = 'arma'}}), 1)
+    local mit = itens_mod.fator_kit({{tipo = 'WEAPON', sub = 'ITEM_WEAPON_SWORD_SHORT', mat = 'INORGANIC:MITHRIL', modo = 'arma'}})
+    local cob = itens_mod.fator_kit({{tipo = 'WEAPON', sub = 'ITEM_WEAPON_SWORD_SHORT', mat = 'INORGANIC:COPPER', modo = 'arma'}})
+    assert(mit > 1.25 and cob < 1, 'mithril bem acima, cobre abaixo')
+    local elf = itens_mod.fator_kit({{tipo = 'WEAPON', sub = 'ITEM_WEAPON_TM_ESPADA_ELFICA', mat = 'INORGANIC:IRON', modo = 'arma'}})
+    igual(elf, 1.1, 'espada élfica: +10%')
+    igual(itens_mod.fator_kit({{modo = 'municao', mat = 'INORGANIC:MITHRIL'}}), 1, 'munição não conta')
+    for _, r in ipairs(REINOS_IDS) do
+        assert(#itens_mod.equipamentos_de(r) >= 1, r .. ': tem equipamento próprio')
+        assert(#itens_mod.receitas_de(r) >= 5, r .. ': receitas')
+    end
+    -- toda reação do mod com tecnologia está na RECEITA_TEC da árvore
+    for tec, reacoes in pairs(itens_mod.reacoes_por_tecnologia()) do
+        assert(tecnologias.obter(tec), 'tecnologia ' .. tec)
+        for _, rc in ipairs(reacoes) do
+            igual(tecnologias.RECEITA_TEC[rc], tec, rc)
+            assert(tecnologias.receitas_bloqueadas({})[rc], rc .. ' bloqueada sem a tecnologia')
+            igual(tecnologias.receitas_bloqueadas({[tec] = 1})[rc], nil, rc .. ' liberada')
+        end
+    end
+    -- nomes dos itens do mod (LOC-09)
+    igual(itens_mod.nome_item({tipo = 'WEAPON', subtipo = 'ITEM_WEAPON_TM_MACHADO_ANAO', material = 'INORGANIC:MITHRIL'}).k,
+          'item.nome_equip_mat')
+    igual(itens_mod.nome_item({tipo = 'BAR', material = 'INORGANIC:TM_FERRO_NEGRO'}).k, 'item.forma.barra')
+    igual(itens_mod.nome_item({tipo = 'BAR', material = 'INORGANIC:IRON'}), nil, 'vanilla: nome do DF')
+    igual(itens_mod.nome_item({tipo = 'FOOD', subtipo = 'ITEM_FOOD_TM_LEMBAS'}).k, 'item.comida.lembas')
+end)
+
+teste('itens: renda regional e artefatos (ITE-03, ITE-07)', function()
+    local r = itens_mod.renda_regional({moria = true}, {})
+    igual(r.mithril, nil, 'sem mineração profunda não há mithril'); assert(r.ferro > 0)
+    assert(itens_mod.renda_regional({'moria', 'erebor'}, {tuneis = 1}).mithril > 0.035, 'com túneis vem mithril')
+    local reg = itens_mod.novo_registro()
+    igual(reg.um_anel.onde, 'campos_de_lis')
+    assert(itens_mod.conceder(reg, 'um_anel', 'gondor', 0, {}))
+    igual(itens_mod.conceder(reg, 'um_anel', 'gondor', 0, {}), false, 'já é dele')
+    local b = itens_mod.bonus(reg, 'gondor', 28 * 5)
+    assert(math.abs(b.forca - 0.10) < 1e-9); igual(b.felicidade, -5, 'corrupção: 5 meses')
+    igual(itens_mod.bonus(reg, 'gondor', 28 * 100).felicidade, -15, 'corrupção tem teto')
+    -- Andúril: fragmentos até a metalurgia avançada
+    itens_mod.conceder(reg, 'anduril', 'gondor', 0, {})
+    igual(reg.anduril.fragmentos, true)
+    igual(itens_mod.bonus(itens_mod.novo_registro(), 'gondor', 0).forca, nil)
+    igual(itens_mod.pontos(reg, 'gondor'), 3 + 1)
+    igual(#itens_mod.reforjar(reg, 'gondor', {metalurgia_avancada = 1}), 1)
+    igual(reg.anduril.fragmentos, nil); igual(itens_mod.pontos(reg, 'gondor'), 6)
+    igual(itens_mod.mais_valioso(reg, 'gondor'), 'um_anel')
+    itens_mod.conceder(reg, 'glamdring', 'rohan_x', 0, {})
+    igual(itens_mod.bonus_contra(reg, 'rohan_x', 'mordor'), 0.10); igual(itens_mod.bonus_contra(reg, 'rohan_x', 'erebor'), 0)
+    igual(itens_mod.artefato_da_tecnologia('cancoes_de_lorien', 'lothlorien').id, 'frasco_galadriel')
+    igual(itens_mod.artefato_da_tecnologia('cancoes_de_lorien', 'gondor'), nil)
+    local it = itens_mod.item_df('palantir')
+    igual(it.qualidade, 5); igual(it.artefato, 'palantir')
+    for _, a in ipairs(itens_mod.ARTEFATOS) do
+        if a.origem.estrutura and a.origem.estrutura ~= 'tesouro_oculto' then
+            local h
+            for _, x in ipairs(estruturas_mod.HISTORICAS) do if x.id == a.origem.estrutura then h = x end end
+            assert(h and h.artefato == a.id, a.id .. ': guardado na estrutura histórica')
+        end
+    end
+end)
+
+teste('estruturas: geração determinística, exploração, domínio e reconstrução (MUN-07, MUN-08)', function()
+    local cap = {[mapa.capital('gondor')] = true}
+    local A, B = estruturas_mod.gerar(42, cap), estruturas_mod.gerar(42, cap)
+    local na, nb, ids = 0, 0, {}
+    for id, e in pairs(A) do
+        na = na + 1
+        igual(B[id].tipo, e.tipo, id); igual(B[id].regiao, e.regiao, id)
+        assert(not cap[e.regiao], 'nada na capital')
+        assert(not ids[e.regiao], 'uma estrutura por região: ' .. e.regiao) ids[e.regiao] = true
+        assert(mapa.regiao(e.regiao), 'região válida')
+    end
+    for _ in pairs(B) do nb = nb + 1 end
+    igual(na, nb); igual(na, #estruturas_mod.HISTORICAS + 1 + estruturas_mod.N_PROCEDURAIS)
+    assert(A.tesouro_oculto and A.tesouro_oculto.oculto, 'tesouro escondido')
+    igual(A.fragmentos_narsil.estado, 'intacta', 'os fragmentos esperam quem os busque')
+    local dif = false
+    for id, e in pairs(estruturas_mod.gerar(43, cap)) do if A[id] and A[id].regiao ~= e.regiao then dif = true end end
+    assert(dif, 'outra semente, outro mapa')
+    -- explorar
+    local e = A.amon_sul
+    local ctx = {territorios = {bri = 'erebor'}}
+    igual(select(2, estruturas_mod.pode_explorar(e, 'gondor', ctx)).k, 'estrutura.motivo.territorio_alheio')
+    ctx.em_guerra = function() return true end
+    assert(estruturas_mod.pode_explorar(e, 'gondor', ctx))
+    ctx.expedicoes = {amon_sul = true}
+    igual(select(2, estruturas_mod.pode_explorar(e, 'gondor', ctx)).k, 'estrutura.motivo.expedicao_a_caminho')
+    igual(estruturas_mod.defesa(e).n, 5)
+    local s = 1
+    local rnd = function() s = (s * 1103515245 + 12345) % 2147483648 return s / 2147483648 end
+    estruturas_mod.guardioes_perdidos(e, 2)
+    igual(e.guardioes, 3); igual(e.estado, 'intacta')
+    local res = estruturas_mod.explorada(e, 'gondor', rnd)
+    igual(res.artefato, 'palantir'); assert(res.conquistou); igual(e.estado, 'dominada'); igual(e.dono, 'gondor')
+    igual(select(2, estruturas_mod.pode_explorar(e, 'gondor', {})).k, 'estrutura.motivo.nada_a_explorar')
+    -- a estrutura segue o dono da região
+    local T = {bri = 'gondor'}
+    igual(#estruturas_mod.sincronizar(A, T), 0)
+    assert(math.abs(estruturas_mod.defesa_regiao(A, 'bri', 'gondor') - 0.10) < 1e-9, 'torre defende a região')
+    igual(estruturas_mod.contar(A, 'gondor'), 1)
+    -- reconstruir
+    igual(select(2, estruturas_mod.pode_reconstruir(e, 'gondor', {})).k, 'estrutura.motivo.nao_e_sua')
+    assert(estruturas_mod.pode_reconstruir(e, 'gondor', T))
+    estruturas_mod.iniciar_obra(e, 10)
+    igual(select(2, estruturas_mod.pode_reconstruir(e, 'gondor', T)).k, 'estrutura.motivo.obra_em_andamento')
+    igual(#estruturas_mod.obras_do_dia(A, 11), 0)
+    igual(#estruturas_mod.obras_do_dia(A, 10 + estruturas_mod.TIPO.torre.reconstruir.dias), 1)
+    igual(e.estado, 'reconstruida'); igual(estruturas_mod.contar(A, 'gondor'), 2)
+    assert(math.abs(estruturas_mod.bonus(A, 'gondor', T).pesquisa - 0.05) < 1e-9, 'torre reconstruída ajuda a pesquisa')
+    T.bri = 'mordor'
+    local mud = estruturas_mod.sincronizar(A, T)
+    igual(#mud, 1); igual(e.dono, 'mordor')
+    -- acampamentos roubam renda dos vizinhos; estruturas sem dono podem ser reocupadas
+    local acamp = {x = {id = 'x', tipo = 'acampamento', regiao = 'bri', estado = 'intacta', guardioes = 8, forca = 10, var = 2}}
+    igual(estruturas_mod.saqueadores(acamp, 'bri'), 0.2)
+    igual(estruturas_mod.saqueadores(acamp, 'mordor_x'), 0)
+    local vazia = {y = {id = 'y', tipo = 'ruina', regiao = 'bri', estado = 'vazia', guardioes = 0, forca = 0, var = 2}}
+    local av = estruturas_mod.eventos_do_mes(vazia, function() return 0 end)
+    igual(#av, 1); igual(vazia.y.estado, 'intacta'); assert(vazia.y.guardioes > 0 and vazia.y.forca > 0)
+    -- visão pública esconde o tesouro (até o Palantír)
+    local pub = estruturas_mod.publico(A, false)
+    for _, x in ipairs(pub) do
+        if x.id == 'tesouro_oculto' then igual(x.artefato, nil); igual(x.oculto, true) end
+    end
+    igual(estruturas_mod.chave_nome(A.tesouro_oculto), 'estrutura_mapa.var.caverna.3', 'nome escondido')
+    igual(estruturas_mod.chave_nome(A.amon_sul), 'estrutura_mapa.amon_sul')
+    local n = estruturas_mod.normalizar({z = {tipo = 'nada', regiao = 'bri'}, w = {tipo = 'ruina', regiao = 'bri', estado = '?'}})
+    igual(n.z, nil); igual(n.w.estado, 'intacta')
+end)
+
+teste('sala: expedição humana a Amon Sûl traz o Palantír (MUN-07, ITE-03)', function()
+    local S, tick = partida_iniciada({reinos = {'gondor', 'mordor'}})
+    sala.processar(S, 1, msg('censo', {populacao = {total = 20, soldados = 12}, recursos = {}, indices = {}}), 0)
+    local L = partida_mod.garantir_estruturas(S)
+    igual(L.amon_sul.estado, 'intacta')
+    local snap = sala.snapshot(S).partida
+    assert(#snap.estruturas_mapa > 10 and snap.artefatos.palantir, 'estruturas e artefatos no snapshot')
+    -- estrutura inexistente: recusada
+    local r = sala.processar(S, 1, msg('formar_exercito', {objetivo = 'expedicao', estrutura = 'nada',
+        tropas = {{uid = 1, forca = 20}}, suprimentos = {alimentos = 10, bebida = 10}}), 0)
+    assert(tem(r, 'erro'), 'estrutura desconhecida')
+    for id, ev in pairs(S.diplo.eventos) do if ev.tipo == 'retorno' then S.diplo.eventos[id] = nil end end
+    local t = {}
+    for i = 1, 12 do t[i] = {uid = 200 + i, forca = 25} end
+    r = sala.processar(S, 1, msg('formar_exercito', {objetivo = 'expedicao', estrutura = 'amon_sul', tropas = t,
+        suprimentos = {alimentos = 600, bebida = 600}, recuo = 0.2}), 0)
+    assert(tem(r, 'exercito_formado'), 'expedição formada')
+    r = sala.processar(S, 1, msg('formar_exercito', {objetivo = 'expedicao', estrutura = 'amon_sul',
+        tropas = {{uid = 300, forca = 20}}, suprimentos = {alimentos = 10, bebida = 10}}), 0)
+    assert(tem(r, 'erro'), 'uma expedição por estrutura')
+    local retorno, venceu
+    for _ = 1, 200 do
+        tick = tick + P.TICKS_POR_DIA
+        for _, x in ipairs(sala.processar(S, 1, msg('relogio', {tick = tick}), 0)) do
+            if x.tipo == 'eventos' then
+                for _, ev in ipairs(x.dados.lista) do
+                    if ev.tipo == 'retorno' and ev.exercito then retorno = ev end
+                    sala.processar(S, 1, msg('evento_ok', {id = ev.id}), 0)
+                end
+            end
+            if x.tipo == 'aviso' and x.dados.msg.k == 'guerra.noticia.expedicao_venceu' then venceu = true end
+        end
+        if retorno then break end
+    end
+    assert(venceu, 'venceu os guardiões'); assert(retorno, 'a expedição voltou')
+    igual(S.est.artefatos.palantir.dono, 'gondor')
+    igual(L.amon_sul.estado, 'dominada'); igual(L.amon_sul.dono, 'gondor'); igual(S.territorios.bri, 'gondor')
+    local tem_art = false
+    for _, it in ipairs(retorno.itens) do if it.artefato == 'palantir' then tem_art = true end end
+    assert(tem_art, 'o Palantír chega à fortaleza com o saque')
+    igual(S.est.estat.gondor.expedicoes, 1)
+    -- com o Palantír, o tesouro escondido aparece para Gondor
+    local pub = sala.snapshot(S).partida.estruturas_mapa
+    local oculto
+    for _, x in ipairs(pub) do if x.id == 'tesouro_oculto' then oculto = x end end
+    if oculto then
+        igual(oculto.artefato, nil, 'os outros não veem')
+        igual(oculto.revelado_para, 'gondor'); igual(oculto.artefato_revelado, 'silmaril', 'o Palantír revela')
+    end
+    -- reconstruir Amon Sûl: sem pagamento, recusado; pagando, obra e torre reconstruída
+    r = sala.processar(S, 1, msg('reconstruir', {estrutura = 'amon_sul', itens = {}}), 0)
+    assert(tem(r, 'erro'), 'sem pagamento')
+    r = sala.processar(S, 1, msg('reconstruir', {estrutura = 'amon_sul', itens = pagamento({pedra = 80})}), 0)
+    assert(not tem(r, 'erro'), 'obra começou')
+    assert(L.amon_sul.obra, 'em obra')
+    tick = avancar_dias(S, tick, estruturas_mod.TIPO.torre.reconstruir.dias + 2)
+    igual(L.amon_sul.estado, 'reconstruida')
+end)
+
+teste('partida: saque da capital leva o artefato; IA explora e reconstrói em 10 anos (MUN-07, ITE-03)', function()
+    local S, tick = partida_iniciada({reinos = {'gondor', 'mordor', 'erebor', 'lothlorien'}})
+    itens_mod.conceder(S.est.artefatos, 'silmaril', 'erebor', 0, {})
+    itens_mod.conceder(S.est.artefatos, 'glamdring', 'erebor', 0, {})
+    -- o reino que perde a capital perde o artefato mais valioso
+    local melhor = itens_mod.mais_valioso(S.est.artefatos, 'erebor')
+    igual(melhor, 'silmaril')
+    partida_mod.transferir_artefato(S, melhor, 'erebor', 'mordor')
+    igual(S.est.artefatos.silmaril.dono, 'mordor')
+    -- o humano que ganha um artefato sem exército recebe o evento
+    partida_mod.transferir_artefato(S, 'glamdring', 'erebor', 'gondor')
+    local chegou
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'artefato' and ev.para == 'gondor' then chegou = ev end end
+    assert(chegou and chegou.itens[1].artefato == 'glamdring', 'evento com a peça')
+    -- 10 anos de IA: valores sempre válidos, algumas expedições
+    local function valido(x) return type(x) == 'number' and x == x and x > -1e12 and x < 1e12 end
+    tick = avancar_dias(S, tick, 28 * 12 * 10)
+    local exps = 0
+    for _, r in ipairs({'mordor', 'erebor', 'lothlorien'}) do
+        exps = exps + ((S.est.estat[r] or {}).expedicoes or 0)
+        local m = S.est.modelos[r]
+        if m then for k, v in pairs(m.rec) do assert(valido(v), r .. ' rec.' .. k) end end
+    end
+    for id, e in pairs(S.est.estruturas) do
+        assert(valido(e.guardioes) and e.guardioes >= 0, id .. ' guardiões')
+        assert(valido(e.forca), id .. ' força')
+    end
+    assert(exps >= 1, 'a IA explorou alguma estrutura (' .. exps .. ')')
+    local pub = sala.snapshot(S).partida
+    assert(pub.artefatos and pub.estruturas_mapa, 'snapshot com tudo')
+end)
+
+teste('catálogo: chaves da v0.13', function()
+    local function existe(k) assert(idioma.existe(k, 'pt') and idioma.existe(k, 'en'), 'chave ausente: ' .. k) end
+    for _, a in ipairs(itens_mod.ARTEFATOS) do
+        existe('artefato.' .. a.id .. '.nome') existe('artefato.' .. a.id .. '.historia') existe('artefato.' .. a.id .. '.obter')
+        if a.especial then existe('artefato.' .. a.id .. '.especial') end
+    end
+    for _, m in pairs(itens_mod.MATERIAIS) do existe('item.material.' .. m.id) end
+    for _, e in ipairs(itens_mod.EQUIPAMENTOS) do existe('item.equip.' .. e.id) end
+    for _, c in ipairs(itens_mod.CATEGORIAS) do existe('item.categoria.' .. c) end
+    for _, r in ipairs(itens_mod.RECEITAS) do existe('item.receita.' .. r.id) end
+    for _, t in ipairs(estruturas_mod.TIPOS) do
+        existe('estrutura_mapa.tipo.' .. t.id) existe('estrutura.uso.' .. t.id)
+        for v = 1, #estruturas_mod.VARIACOES do existe('estrutura_mapa.var.' .. t.id .. '.' .. v) end
+    end
+    for _, h in ipairs(estruturas_mod.HISTORICAS) do existe('estrutura_mapa.' .. h.id) end
+    existe('estrutura_mapa.tesouro_oculto')
+    for _, s in ipairs(estruturas_mod.ESTADOS) do existe('estrutura.estado.' .. s) end
+    for _, t in ipairs(tecnologias.TECNOLOGIAS) do existe('tec.' .. t.id .. '.nome') existe('tec.' .. t.id .. '.texto') end
+    existe('ia.acao.reconstruir') existe('ia.acao.expedicao') existe('feito.explorador.nome')
+end)
+
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
 teste('telas abrem em todos os idiomas', function()
     local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}
     if dfhack.isMapLoaded() then telas[#telas + 1] = 'terra-media/tecnologias' end
     if dfhack.isMapLoaded() then
         for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia', 'terra-media/exercito',
-                            {'terra-media/tratados', 'mordor'}, 'terra-media/povo'}) do
+                            {'terra-media/tratados', 'mordor'}, 'terra-media/povo', 'terra-media/tesouros'}) do
             telas[#telas + 1] = s
         end
     end

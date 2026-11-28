@@ -16,7 +16,7 @@ cores, animações, ambientação), respeitando a direção de arte do DF.
 | ART-02 | Sprites de criaturas por raça (corpo, roupa, armadura, armas) — anões de Khazad-dûm, elfos de Lórien/Valfenda, homens de Gondor/Rohan, orcs | ⏳ | 0.15 |
 | ART-03 | Construções/móveis com estilo por raça (pedra anã, madeira élfica, alvenaria de Gondor, estruturas orc improvisadas) | ⏳ | 0.15 |
 | ART-04 | Itens novos (mithril, armas lendárias) com sprites próprios | ⏳ | 0.15 |
-| ART-05 | Estruturas procedurais do mapa com ícones/variações (ver MUN-07) | ⏳ | 0.13 |
+| ART-05 | Estruturas procedurais do mapa com ícones/variações (ver MUN-07) | ✅ 33 ícones (11 tipos × 3 variações) no atlas de marcadores | 0.13 |
 | ART-06 | Animações onde o DF permite | ⏳ | 0.15 |
 
 ## Reusar / adaptar / criar
