@@ -6,7 +6,7 @@
 | Unitário (puro) | `terra-media/testes` dentro do DF (`dfhack-run.exe terra-media/testes`) | módulos puros: sala, mapa, diplomacia, mundo, idioma, simulação, IA, guerra, pontuação |
 | Integração com o DF | testes que usam o adaptador numa fortaleza de teste (nunca salvar) | censo, caravanas, criação/retirada de itens, unidades |
 | Rede | `ferramentas/jogador_falso.py` contra a sala real | protocolo, reconexão, sincronia, eventos, download do mundo |
-| Interface | `dfhack-config/reabrir.sh <tela>` + prints em PT e EN | cortes, sobreposição, navegação |
+| Interface | `terra-media/verificar-telas` (automático, nos testes) + prints no DF em 3 resoluções, com e sem gráficos | cortes, sobreposição, fora da tela, navegação |
 | Simulação longa | partida offline acelerada com só IAs (0.7+) | estabilidade, balanceamento, vitória |
 | Partida real | 2 PCs pela internet (0.8+) | experiência completa |
 
@@ -23,6 +23,12 @@
 - IA: mundos sintéticos (estado de entrada → ação esperada); simulação de anos sem recursos negativos.
 - Guerra: marcha (tempo por terreno), eventos com semente fixa, resolução determinística com semente.
 - Vitória: pontuação com casos de empate, conquista total.
+
+## Situação (v0.14)
+- **121 testes automáticos** com a fortaleza carregada (117 na tela de título). A v0.14 acrescentou: CSV do dfint
+  (aspas, quebra de linha), regras automáticas do dicionário, instalar/remover com chaves repetidas e mudanças do
+  jogador preservadas, e o **layout de todas as telas** (180 combinações: 13 telas + 3 abertas de dentro de outras,
+  listas, abas e overlays × 5 grades × PT/EN; também com o modo gráfico desligado).
 
 ## Situação (v0.12)
 - **111 testes automáticos** com a fortaleza carregada. A v0.12 acrescentou: tropas por reino e elite pela

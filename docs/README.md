@@ -9,6 +9,7 @@
 | Ver o que cada versão entregou | [historico.md](historico.md) |
 | Entender a API do DF/DFHack que usamos e o que é possível | [pesquisa.md](pesquisa.md) |
 | Rodar, testar e mexer no código | [desenvolvimento.md](desenvolvimento.md) |
+| Ver as telas do DF que a tradução quebra e o que o mod corrige | [inventario/README.md](inventario/README.md) |
 
 ## Módulos (requisitos, estado, limitações)
 | # | Módulo | Prefixo dos requisitos |

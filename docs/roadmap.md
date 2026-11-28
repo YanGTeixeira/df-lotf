@@ -22,9 +22,8 @@
 ## Versões concluídas
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
-e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II · v0.13 conteúdo e estruturas
-(batalha no DF) — detalhes em
-`historico.md`.
+e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II
+(batalha no DF) · v0.13 conteúdo e estruturas · v0.14 interface do DF e resoluções — detalhes em `historico.md`.
 
 ---
 
@@ -93,8 +92,12 @@ todas as condições de vitória e a tela de encerramento completa.
 **Critérios:** materiais, equipamentos e receitas do mod jogáveis por povo e tecnologia; artefatos com efeito;
 estruturas do mapa exploráveis, conquistáveis e reconstruíveis por humano e IA.
 
-## v0.14 — Interface do DF e resoluções
+## v0.14 — Interface do DF e resoluções ✅ (2026-11-28)
 **Escopo:** INT-02, INT-06..08.
+**Critérios:** inventário das telas do DF quebradas em PT com prints (`docs/inventario/`); dicionário complementar
+do dfint instalável e removível pelo mod, sem perder o dicionário do jogador; nenhuma tela do mod com texto
+cortado ou fora do lugar em PT e EN nas grades de 1366×768, 1920×1080 e 2560×1080 (teste automático) e conferidas
+no DF com e sem gráficos.
 
 ## v0.15 — Arte das raças
 **Escopo:** ART-02..04, ART-06. Arte procedural no estilo atual (D-21).
@@ -108,3 +111,7 @@ duplicadas/inválidas são rejeitadas no servidor (testes).
 ## v0.17 — Balanceamento e testes completos → v1.0
 Partidas completas offline e online, equilíbrio entre raças, estabilidade, traduções, vitória. v1.0 = release
 pública.
+
+## v1.0 - Montagem do Readme do mod e tutoriais
+Criar um readme de baixar e instalar
+Criar um "Como jogar" com explicações do que o mod adicionou e alterou

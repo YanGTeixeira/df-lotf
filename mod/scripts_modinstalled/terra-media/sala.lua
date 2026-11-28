@@ -183,6 +183,8 @@ function JanelaSala:init()
                    motivo = function() return L('sala.ja_conectado') end,
                    on_activate = function() mp().reconectar_agora() end},
         tema.BotaoIdioma{key = 'CUSTOM_SHIFT_L', depois = reabrir},
+        tema.Botao{key = 'CUSTOM_SHIFT_T', label = L('botao.traducao_df'), cor = COLOR_GREY,
+                   on_activate = function() dfhack.run_script('terra-media/traducao-df') end},
     }
     local xr = 0
     for _, bt in ipairs(botoes_rodape) do
@@ -241,11 +243,18 @@ function JanelaSala:init()
                            visible = function() return not offline() end},
                 widgets.Label{view_id = 'mundo', frame = {t = 13, l = 0, w = meio - 2, h = 2}, text = '',
                               auto_height = false, visible = function() return not offline() end},
-                tema.Secao{frame = {t = 12, l = meio, r = 0}, texto = L('sala.regras')},
-                widgets.Label{view_id = 'regras', frame = {t = 13, l = meio, r = 0, h = 4}, text = '', auto_height = false},
-                widgets.Panel{frame = {t = 17, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
+                -- regras: meia largura ao lado do mundo compartilhado; largura toda sozinho (quebra a linha)
+                tema.Secao{frame = {t = 12, l = meio, r = 0}, texto = L('sala.regras'),
+                           visible = function() return not offline() end},
+                widgets.WrappedLabel{view_id = 'regras', frame = {t = 13, l = meio, r = 0, h = 7}, text_pen = COLOR_GREY,
+                                     text_to_wrap = function() return self.linhas_regras or '' end,
+                                     visible = function() return not offline() end},
+                tema.Secao{frame = {t = 12, l = 0, r = 0}, texto = L('sala.regras'), visible = offline},
+                widgets.WrappedLabel{view_id = 'regras_largas', frame = {t = 13, l = 0, r = 0, h = 7}, text_pen = COLOR_GREY,
+                                     text_to_wrap = function() return self.linhas_regras or '' end, visible = offline},
+                widgets.Panel{frame = {t = 20, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
                 widgets.Panel{
-                    frame = {t = 17, l = 0, r = 0, h = 9},
+                    frame = {t = 20, l = 0, r = 0, h = 9},
                     visible = function() return not no_lobby() end,
                     subviews = {
                         tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = L('sala.partida_andamento')},
@@ -254,9 +263,9 @@ function JanelaSala:init()
                         widgets.Panel{frame = {t = 5, l = 0, r = 0, h = 1}, subviews = botoes_partida},
                     },
                 },
-                widgets.Panel{frame = {t = 26, l = 0, r = 0, h = 1}, subviews = botoes_lobby},
-                tema.Secao{frame = {t = 28, l = 0, r = 0}, texto = L('sala.mensagens')},
-                widgets.Label{view_id = 'log', frame = {t = 29, l = 0, r = 0, b = 3}, text = '', auto_height = false},
+                widgets.Panel{frame = {t = 29, l = 0, r = 0, h = 1}, subviews = botoes_lobby},
+                tema.Secao{frame = {t = 31, l = 0, r = 0}, texto = L('sala.mensagens')},
+                widgets.Label{view_id = 'log', frame = {t = 32, l = 0, r = 0, b = 3}, text = '', auto_height = false},
                 widgets.EditField{view_id = 'conversa', frame = {b = 2, l = 0, r = 0}, key = 'CUSTOM_ALT_M',
                                   label_text = t(L('sala.campo_mensagem')), text = '',
                                   on_submit = function(txt) self:conversar(txt) end},
@@ -439,11 +448,11 @@ function JanelaSala:atualizar()
     self.subviews.mundo:setText(mu)
 
     local rg = {}
-    for _, linha in ipairs(regras_mod().descricao(e.sala and e.sala.regras)) do
-        rg[#rg + 1] = {text = t(ler(linha)), pen = COLOR_GREY}
-        rg[#rg + 1] = NEWLINE
+    for _, linha in ipairs(regras_mod().descricao(e.sala and e.sala.regras)) do rg[#rg + 1] = t(ler(linha)) end
+    if table.concat(rg, '\n') ~= table.concat(self.linhas_regras or {}, '\n') then
+        self.linhas_regras = rg
+        if self.frame_parent_rect then self:updateLayout() end   -- a quebra de linha é refeita no layout
     end
-    self.subviews.regras:setText(rg)
 
     local lg = {}
     local inicio = math.max(1, #e.log - 14)
@@ -542,7 +551,7 @@ BotaoTitulo.ATTRS{
     default_pos = {x = 2, y = -4},
     default_enabled = true,
     viewscreens = 'title/Default',
-    frame = {w = 44, h = 8},
+    frame = {w = 44, h = 9},
     frame_style = tema.MOLDURA,
     frame_background = gui.CLEAR_PEN,
 }
@@ -556,6 +565,8 @@ function BotaoTitulo:init()
         widgets.Label{view_id = 'estado', frame = {t = 4, l = sala.frame.w + 2, r = 0, h = 1}, auto_height = false,
                       text = ''},
         tema.BotaoIdioma{frame = {t = 5, l = 1}},
+        tema.Botao{frame = {t = 6, l = 1}, label = L('botao.traducao_df'), cor = COLOR_GREY,
+                   on_activate = function() dfhack.run_script('terra-media/traducao-df') end},
     }
 end
 

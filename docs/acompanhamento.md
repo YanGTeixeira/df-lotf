@@ -3,8 +3,8 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-28.
 
 ## Onde estamos
-- **Versão estável:** v0.13 — Conteúdo e estruturas do mapa.
-- **Próxima:** v0.14 — Interface do DF e resoluções.
+- **Versão estável:** v0.14 — Interface do DF e resoluções.
+- **Próxima:** v0.15 — Arte das raças.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -18,14 +18,14 @@
 | 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) + tratados de guerra (v0.9) | ultimato, tributo, vassalagem, cessão, chamado |
 | 07 Guerras | ✅ (v0.12) | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); reforço e recuo (v0.11); batalha e cerco dentro do DF do defensor humano, oficinas destruídas (v0.12) |
 | 08 Multiplayer / offline | 🟡 | offline (sem rede) e LAN com regras e IAs (v0.7); internet real na v0.16 |
-| 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
+| 09 Interface | ✅ (v0.14) | tema completo no mod, seletor de idioma; verificador de layout nas resoluções-alvo (automático); inventário das telas do DF e dicionário complementar do dfint (tela Tradução do DF); abas do DF em inglês (L-17) |
 | 10 Localização | ✅ (v0.13) | PT/EN, 1531 chaves; itens do mod com nome traduzido nas telas do mod (LOC-09) |
 | 11 Itens | ✅ (v0.13) | materiais, equipamentos por povo, 6 artefatos, receitas por tecnologia e povo, renda regional, tela Tesouros |
 | 12 Progressão e eventos | ✅ (v0.11) | 9 eventos aleatórios + 7 da Terceira Era (v0.10); árvore de 30 tecnologias (Alquimia e Culinária de viagem na v0.13), especialização, estruturas (v0.11) |
 | 13 Vitória | ✅ (v0.11) | tempo, conquista, dominação, econômica e tecnológica; 10 categorias com perfis de peso; feitos; placar com abas |
 | 14 Arte | 🟡 | mapa, brasões, moldura, ícones das estruturas (v0.13); sem sprites de criaturas |
-| 15 Requisitos técnicos | ✅ documentado | 16 limitações (L-15: migrantes forçados; L-16: sem pensamento de corte de árvore) |
-| 16 Testes | 🟡 | 113 testes automáticos (fumaça das telas nos 2 idiomas, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
+| 15 Requisitos técnicos | ✅ documentado | 18 limitações (L-17: partes do DF fora do dfint; L-18: nomes do RAW guardados no mundo) |
+| 16 Testes | 🟡 | 121 testes automáticos (layout de todas as telas em 5 grades × PT/EN, fumaça, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` + `auditar_dfint.py` |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -224,26 +224,53 @@
       não apareciam no mapa desde a v0.9; a sala não validava a estrutura da expedição humana; a notícia da vitória
       da expedição não chegava; artefatos apareciam como mercadoria; textos longos cortados no mapa e no Tesouros.
 
+## v0.14 — progresso
+- [x] INT-06 inventário: `docs/inventario/` (21 problemas, prints antes/depois) e auditoria automática do dicionário
+      (`ferramentas/auditar_dfint.py`: sem tradução, espaços, pontuação, marcas de cor, maiúsculas, largura)
+- [x] INT-07 dicionário complementar: `mod/dfint/complemento_pt.csv` (data, barra do topo, cabeçalhos, nobres,
+      mundo, diálogos, 31 nomes de itens do mod) + regras automáticas (espaços, marcas de cor, dois-pontos);
+      `dfint.lua` (puro) + tela/comando **Tradução do DF** (título e sala): instalar/remover com cópia e registro
+      por entrada, ligar/desligar a tradução do dfint (D-42, D-44)
+- [x] INT-02/INT-08: `layout.lua` + `terra-media/verificar-telas`: 180 combinações (telas, itens de lista, abas,
+      objetivos do exército, relatórios, carga, overlays × 5 grades × PT/EN), também sem modo gráfico; vira teste
+- [x] Correções das telas do mod achadas pelo verificador: regras da Sala cortadas (quebram a linha), rótulo
+      "Ataque à fortaleza de um jogador" cortado (Nova partida), resumo e lista de soldados cortados (Exército),
+      botão de idioma empurrado por cima de Exército/Placar (Painel: 72 colunas para 89; janela 94), área
+      clicável do "Ramo" (80 colunas) por cima de Especializar/Fechar (Tecnologias); barra de atalhos com o buraco
+      da Diplomacia no meio; legenda das letras do mapa sem gráficos; RAW da peste com nome em PT
+- [x] Testes: 121 automáticos (117 sem fortaleza)
+- [x] Roteiro no DF (2026-11-28; mundos de teste apagados; nada salvo; prefs e dicionário do jogador restaurados —
+      o dicionário volta idêntico byte a byte depois de instalar/remover):
+  1. 2560×1080 tela cheia, gráficos (grade 256×67): inventário das telas do DF em PT; telas do mod conferidas.
+  2. 1366×768 janela, **ASCII** (grade 170×64): início direto completo (o condutor funcionou nessa resolução),
+     "Início de Primavera" e "Arena de objetos" com o dicionário; painel, mapa, exército, tecnologias sem cortes.
+  3. 1920×1080 janela, gráficos (grade 192×67): fortaleza aberta no mundo da partida depois de reiniciar o DF;
+     nobres "VAGO/NOVO/Xerife", mundo "Centralizar/Notícias/Desaparecidos", estoques "Armas/Bebidas".
+  4. 2560×1080 de novo, mundo gerado com o dicionário instalado: barra do topo "Alim. Bebida Grãos Carne" em
+     colunas, cargos do RAW traduzidos ("Comandante militar", "Martelador", "Gerente", "Corretor").
+- [x] Correções do roteiro: depois de reiniciar o DF, "Ir para a fortaleza" offline esquecia o mundo da partida,
+      gerava outro e a sala o recusava ("desconectado") — a pasta agora fica na config salva; o dfint tem chaves
+      repetidas ("fat", "cat"...) e remover trocava os valores entre elas — registro com a ocorrência; espaço do
+      fim/começo nas colunas do topo não separa nada (largura = rótulo em inglês + 2) — rótulos curtos.
+
 ## Problemas conhecidos
 - A onda de migrantes forçada pode trazer ninguém (o DF decide) — L-15.
 - Mordor (IA) fica pequeno e com moral baixa em partidas longas só com IAs (agricultura fraca + regras dos orcs) —
   balanceamento na v0.17.
-- Nomes de itens/materiais nas telas do próprio DF vêm do RAW (EN) ou da tradução dfint; nas telas do mod os
-  itens do mod já saem traduzidos (LOC-09) — telas do DF na v0.14.
 - Reações do mod (lembas, bálsamo) foram validadas no carregamento, mas não fabricadas numa oficina no roteiro.
 - Gemas não têm qualidade no DF: Silmaril e Palantír chegam como gema lapidada sem "obra-prima".
-- O menu do próprio DF segue a tradução dfint, não o seletor do mod — v0.14.
-- Telas do DF com tradução quebrada (dfint) — v0.14.
-- As posições dos cliques do início direto foram medidas numa janela 2560x1080; outras resoluções ainda não
-  foram testadas (o condutor desiste com plano B) — v0.14.
 - O local de cada reino segue o terreno, não a geografia da Terra-média (Mordor pode cair no "Harad" do mapa
   estratégico) — MUN-09, pós-1.0.
 - O host de rede local precisa descobrir o próprio IP com `ipconfig` (L-13).
 - Pesos da pontuação: na tela só os perfis prontos; o perfil "personalizado" vem só de regras salvas — v0.17.
 - A IA só começa guerras depois que cresce (reinos começam com ~7 anões e passam o 1º ano crescendo); numa
   simulação de 10 anos com IA agressiva as primeiras batalhas vêm no 2º ano — balanceamento na v0.17.
-- A barra de atalhos do mod (Reino, Sala, Mapa...) só troca de idioma ao recarregar a fortaleza — v0.14.
 - `terra-media/inicio <reino> <pasta>` num mundo sem a civilização do reino usa outra civ (avisa na tela).
+
+- Telas do DF: abas das telas de informações em inglês e plurais por sufixo ("Armadilha para Animaiss") não
+  passam pelo dfint (L-17); nomes do RAW só saem traduzidos em mundos gerados com o dicionário instalado (L-18).
+- O dicionário complementar só tem PT; textos do DFHack (overlays dele) ficam em inglês.
+- Início direto conferido em 2560×1080, 1920×1080 e 1366×768; outras resoluções/escalas não.
 
 ## Decisões pendentes do autor
 Nenhuma. Respondidas em 2026-11-27: online no PC do host ou serviço gratuito (D-20), arte procedural (D-21), 4 reinos na 1.0 (D-22).

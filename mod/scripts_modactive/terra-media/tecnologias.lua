@@ -66,6 +66,34 @@ function JanelaTec:init()
     self.frame_title = t(L('tec.titulo'))
     self.contador = 0
     self.ramo = tecnologias.RAMOS[1]
+    -- botões do rodapé, lado a lado (a largura depende do idioma; o do ramo, do ramo mais longo)
+    local rotulos_ramo = {}
+    for _, r in ipairs(tecnologias.RAMOS) do
+        rotulos_ramo[#rotulos_ramo + 1] = L('tec.ramo_botao', {ramo = L('tec.ramo.' .. r)})
+    end
+    local botoes = {
+        tema.Botao{frame = {t = 0}, key = 'CUSTOM_CTRL_P', label = L('tec.pesquisar'), cor = COLOR_YELLOW,
+                   enabled = function() return self:motivo() == nil end,
+                   motivo = function() return self:motivo() end,
+                   on_activate = function() self:pesquisar() end},
+        tema.Botao{frame = {t = 0}, key = 'CUSTOM_R', label = function()
+                       return L('tec.ramo_botao', {ramo = L('tec.ramo.' .. self.ramo)}) end,
+                   rotulos = rotulos_ramo,
+                   enabled = function() return self:estado().esp == nil end,
+                   motivo = function() return L('tec.motivo.ja_especializado') end,
+                   on_activate = function()
+                       local rs = tecnologias.RAMOS
+                       for i, r in ipairs(rs) do if r == self.ramo then self.ramo = rs[i % #rs + 1] break end end
+                   end},
+        tema.Botao{frame = {t = 0}, key = 'CUSTOM_CTRL_S', label = L('tec.especializar'),
+                   enabled = function() return self:estado().esp == nil and self:em_partida() end,
+                   motivo = function() return self:em_partida() and L('tec.motivo.ja_especializado') or L('erro.so_partida') end,
+                   on_activate = function() self:especializar() end},
+        tema.Botao{frame = {t = 0}, key = 'LEAVESCREEN', label = L('geral.fechar'),
+                   on_activate = function() self.parent_view:dismiss() end},
+    }
+    tema.enfileirar(botoes)
+    local botoes_rodape = widgets.Panel{frame = {b = 0, l = 0, r = 0, h = 1}, subviews = botoes}
     self:addviews{
         tema.Brasao{frame = {t = 0, l = 0}, reino = function() return self:eu() end},
         widgets.Label{view_id = 'cabecalho', frame = {t = 0, l = 8, r = 0, h = 4}, auto_height = false, text = ''},
@@ -76,24 +104,8 @@ function JanelaTec:init()
         widgets.Label{view_id = 'detalhe', frame = {t = 6, l = COL + 2, r = 0, b = 9}, auto_height = false, text = ''},
         tema.Secao{frame = {b = 8, l = 0, r = 0, h = 1}, texto = L('tec.estruturas')},
         widgets.Label{view_id = 'estruturas', frame = {b = 3, l = 0, r = 0, h = 5}, auto_height = false, text = ''},
-        tema.Botao{frame = {b = 0, l = 0}, key = 'CUSTOM_CTRL_P', label = L('tec.pesquisar'), cor = COLOR_YELLOW,
-                   enabled = function() return self:motivo() == nil end,
-                   motivo = function() return self:motivo() end,
-                   on_activate = function() self:pesquisar() end},
-        tema.Botao{frame = {b = 0, l = 24}, key = 'CUSTOM_R', label = function()
-                       return L('tec.ramo_botao', {ramo = L('tec.ramo.' .. self.ramo)}) end,
-                   enabled = function() return self:estado().esp == nil end,
-                   motivo = function() return L('tec.motivo.ja_especializado') end,
-                   on_activate = function()
-                       local rs = tecnologias.RAMOS
-                       for i, r in ipairs(rs) do if r == self.ramo then self.ramo = rs[i % #rs + 1] break end end
-                   end},
-        tema.Botao{frame = {b = 0, l = 54}, key = 'CUSTOM_CTRL_S', label = L('tec.especializar'),
-                   enabled = function() return self:estado().esp == nil and self:em_partida() end,
-                   motivo = function() return self:em_partida() and L('tec.motivo.ja_especializado') or L('erro.so_partida') end,
-                   on_activate = function() self:especializar() end},
-        tema.Botao{frame = {b = 0, l = 80}, key = 'LEAVESCREEN', label = L('geral.fechar'),
-                   on_activate = function() self.parent_view:dismiss() end},
+        botoes_rodape,
+
     }
     self:atualizar()
 end

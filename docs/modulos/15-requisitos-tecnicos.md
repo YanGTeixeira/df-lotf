@@ -50,7 +50,7 @@ Lista consolidada (detalhes no módulo indicado):
 | L-04 | Geografia da Terra-média no gerador | world painter (pós-1.0); hoje mapa estratégico abstrato | 03 |
 | L-05 | `create-unit` quebrado no DF 53 (confirmado de novo na P-02) | ✅ v0.12: criador próprio sobre `dfhack.units.create` (DFHack 53.10-r2); plano B estratégico quando a criação falha | 07 |
 | L-06 | Sem UDP/TLS; NAT bloqueia conexão direta | sala no PC do host + UPnP / túnel TCP gratuito / porta manual; migração de host (D-20) | 08 |
-| L-07 | Telas do DF são traduzidas pelo dfint, não pelo mod | dicionário complementar opcional + overlays | 09 |
+| L-07 | Telas do DF são traduzidas pelo dfint, não pelo mod | dicionário complementar opcional, instalado pela tela Tradução do DF (v0.14) | 09 |
 | L-08 | RAW tem um idioma só | RAW em EN + dicionário dfint + descrições do mod | 10 |
 | L-09 | Receitas em tempo de jogo | ✅ P-04: a lista de reações da entidade muda o menu das oficinas na hora; entidade é compartilhada por tipo (um RAW por reino) e a mudança precisa ser reaplicada ao carregar | 12 |
 | L-10 | Sprites de qualidade exigem artista | arte procedural no estilo atual (D-21) | 14 |
@@ -60,6 +60,8 @@ Lista consolidada (detalhes no módulo indicado):
 | L-17 | Unidades criadas só atacam com a flag de criatura agitada (nome "agitado(a)") e não seguem plano de cerco nativo | o mod guia os invasores até a fortaleza a cada meio dia; o combate é o do DF | 07 |
 | L-14 | Sem nenhum cidadão no mapa o DF para o tempo e encerra a fortaleza | guarnição mínima: pelo menos um adulto fica (D-27) | 07 |
 | L-15 | Onda de migrantes forçada (`timed_events` Migrants, igual ao `force Migrants` do DFHack) é aceita, mas o DF decide quantos vêm e pode mandar **ninguém** (testado numa fortaleza nova de elfos, 2026-11-27) | evento "migração" no humano avisa e tenta; o número real fica com o DF. Criar unidades depende do criador próprio (P-02, v0.12) | 12 |
+| L-17 | Partes do DF não passam pelo dfint: abas das telas de informações ("Creatures", "Tasks"...) e plurais feitos por sufixo ("Armadilha para Animaiss", "Banco de Traçãoes"); o dfint só lê o dicionário ao abrir o DF | dicionário complementar corrige o que passa pelo dfint; o resto fica registrado em `docs/inventario/` | 09 |
+| L-18 | Nomes que vêm do RAW (cargos, itens) são guardados no mundo já traduzidos quando ele é gerado | o dicionário complementar vale para mundos gerados depois da instalação | 09, 10 |
 | L-16 | O DF 53 não tem pensamento de "árvore derrubada" | desmatamento élfico usa o pensamento `ArtDefacement` (tristeza) + estresse; tokens conferidos pelo adaptador (o que não existir vira só estresse) | 02 |
 
 ## Pesquisas técnicas (Fase 2, versão 0.6) — respondidas em 2026-11-27, ver `pesquisa.md`

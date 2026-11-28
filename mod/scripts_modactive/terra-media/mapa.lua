@@ -337,9 +337,12 @@ function JanelaMapa:init()
     local inicial = mapa.capital(self.reino) or mapa.REGIOES[1].id
 
     local itens = {}
-    for _, r in ipairs(mapa.REGIOES) do
+    -- sem modo gráfico o mapa marca cada região com uma letra: a lista mostra a mesma letra (a legenda)
+    local texto_puro = not tema.graficos()
+    for i, r in ipairs(mapa.REGIOES) do
         local dono = self.territorios[r.id]
-        itens[#itens + 1] = {text = {{text = '# ', pen = tema.cor_reino(dono)}, {text = t(r.nome), pen = COLOR_WHITE}},
+        local marca = texto_puro and (string.char(64 + i) .. ' ') or '# '
+        itens[#itens + 1] = {text = {{text = marca, pen = tema.cor_reino(dono)}, {text = t(r.nome), pen = COLOR_WHITE}},
                              search_key = r.nome:lower(), id = r.id}
     end
     table.sort(itens, function(a, b) return a.search_key < b.search_key end)

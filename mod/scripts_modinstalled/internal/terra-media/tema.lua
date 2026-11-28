@@ -177,6 +177,7 @@ Botao.ATTRS{
     enabled = DEFAULT_NIL,       -- função ou booleano
     motivo = DEFAULT_NIL,        -- função: texto exibido quando desabilitado e clicado
     cor = COLOR_WHITE,           -- cor ou função
+    rotulos = DEFAULT_NIL,       -- rótulo variável (função): lista dos rótulos possíveis, para a largura
     frame = {h = 1},
 }
 
@@ -190,8 +191,15 @@ function Botao:init()
         local ok, s = pcall(dfhack.screen.getKeyDisplay, df.interface_key[self.key])
         self.largura_tecla = ok and s and (#s + 1) or 2
     end
-    if not self.frame.w and not (self.frame.l and self.frame.r) and type(self.label) == 'string' then
-        self.frame.w = #t(self.label) + self.largura_tecla + 2
+    if not self.frame.w and not (self.frame.l and self.frame.r) then
+        if type(self.label) == 'string' then
+            self.frame.w = #t(self.label) + self.largura_tecla + 2
+        elseif self.rotulos then
+            -- rótulo variável: largura do mais longo dos rótulos possíveis (a área clicável não passa do botão)
+            local w = 0
+            for _, r in ipairs(self.rotulos) do w = math.max(w, #t(r)) end
+            self.frame.w = w + self.largura_tecla + 2
+        end
     end
     self:addviews{
         widgets.HotkeyLabel{
@@ -237,6 +245,16 @@ function Botao:onRenderBody(dc)
     end
     dc:seek(0, 0):char('[', cor)
     dc:seek(w - 1, 0):char(']', cor)
+end
+
+-- põe os botões lado a lado a partir da coluna x (1 coluna entre eles); devolve a coluna seguinte
+function enfileirar(botoes, x)
+    x = x or 0
+    for _, bt in ipairs(botoes) do
+        bt.frame.l = x
+        x = x + (bt.frame.w or 0) + 1
+    end
+    return x
 end
 
 -- Bloco de imagem (atlas de células 20x32). Sem gráficos, não desenha nada.

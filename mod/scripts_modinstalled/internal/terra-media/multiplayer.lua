@@ -1120,13 +1120,22 @@ function ir_para_fortaleza()
     if not (eu and eu.reino) then return false, Msg('erro.escolha_reino_antes') end
     if adaptador.jogo_carregado() then return false, Msg('erro.so_fora_fortaleza') end
     local pasta = M.mundo_local
-    if offline() then pasta = pasta or M.pasta_offline end
+    -- a pasta do mundo offline fica na config salva: sobrevive a reiniciar o DF (senão um mundo novo seria
+    -- gerado e a sala o recusaria por ser outro mundo)
+    if offline() then pasta = pasta or M.pasta_offline or M.config.pasta_offline end
     if not offline() and not pasta then return false, Msg('erro.mundo_baixando') end
     local inicio = reqscript('terra-media/inicio')
     if inicio.ativo() then return true end
     fechar_telas_do_mod()
     return inicio.comecar{reino = eu.reino, pasta = pasta,
-                          ao_concluir = function(p) if offline() and p then RT.M.pasta_offline = p end end}
+                          ao_concluir = function(p)
+                              if offline() and p then
+                                  RT.M.pasta_offline = p
+                                  RT.M.config.pasta_offline = p
+                                  M = RT.M
+                                  salvar_config()
+                              end
+                          end}
 end
 
 -- host da rede local: gera um mundo com o mod e o define como mundo da sala

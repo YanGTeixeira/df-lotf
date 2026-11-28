@@ -286,6 +286,20 @@ com objetivo próprio (D-40); a IA explora e reconstrói. Ícones no mapa (ART-0
 itens do mod traduzidos (LOC-09). **Testado:** 113 testes; mundo novo no DF (`acompanhamento.md`).
 **Correção antiga achada no roteiro:** o mapa não mostrava os exércitos em marcha (lia a partida no lugar errado).
 
+### v0.14 — Interface do DF e resoluções ✅
+**Inventário** (INT-06, `docs/inventario/`): 21 problemas das telas do DF em PT com prints antes/depois —
+"Early Primavera", "Pop" virando "Estouro" sob os ícones, colunas grudadas na barra do topo, botões cortados,
+cargos e "VACANT" sem tradução, plurais por sufixo, abas fora do dfint — e auditoria automática do dicionário
+(`auditar_dfint.py`). **Dicionário complementar** (INT-07, D-42): entradas do mod (inclusive os nomes dos itens do
+mod, RAW em inglês) + regras automáticas sobre o dicionário do jogador (espaços, marcas de cor, dois-pontos),
+instalado e removido pela nova tela **Tradução do DF** (título e sala), com cópia de segurança e registro por
+entrada; a mesma tela liga/desliga o dfint para jogar o mod em inglês (D-44). **Resoluções** (INT-02, INT-08,
+D-43): verificador de layout que monta cada tela, item de lista, aba e overlay do mod nas grades de 1366×768,
+1920×1080 e 2560×1080 em PT e EN — achou e a versão corrigiu cortes na Sala, Nova partida e Exército, o botão de
+idioma empurrado no Painel e a área clicável gigante do "Ramo" em Tecnologias. Roteiro no DF nas 3 resoluções,
+com e sem gráficos. **Correção antiga:** a partida offline esquecia o mundo ao reiniciar o DF. **Testado:** 121
+testes.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

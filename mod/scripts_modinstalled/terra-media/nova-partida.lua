@@ -49,8 +49,8 @@ function JanelaRegras:init()
     local function linha(y, rotulo, chave, valor, ao_mudar, visivel)
         return widgets.Panel{frame = {t = y, l = 0, r = 0, h = 1}, visible = visivel,
             subviews = {
-                widgets.Label{frame = {t = 0, l = 0, w = 30}, text = {{text = t(L(rotulo)), pen = COLOR_GREY}}},
-                tema.Botao{frame = {t = 0, l = 30, w = 34}, key = chave, label = valor, cor = COLOR_WHITE,
+                widgets.Label{frame = {t = 0, l = 0, w = 36}, text = {{text = t(L(rotulo)), pen = COLOR_GREY}}},
+                tema.Botao{frame = {t = 0, l = 36, w = 36}, key = chave, label = valor, cor = COLOR_WHITE,
                            on_activate = function() ao_mudar() self:atualizar() end},
             }}
     end
@@ -106,8 +106,8 @@ function JanelaRegras:init()
         linha(18, 'regras.rotulo_batalha', 'CUSTOM_B',
               function() return L(self.r.batalha_df == false and 'regras.batalha_estrategica' or 'regras.batalha_no_df') end,
               function() self.r.batalha_df = self.r.batalha_df == false end),
-        widgets.Label{frame = {t = 19, l = 0, w = 30}, text = {{text = t(L('regras.rotulo_condicoes')), pen = COLOR_GREY}}},
-        widgets.Panel{frame = {t = 19, l = 30, r = 0, h = 2}, subviews = self:botoes_condicoes()},
+        widgets.Label{frame = {t = 19, l = 0, w = 36}, text = {{text = t(L('regras.rotulo_condicoes')), pen = COLOR_GREY}}},
+        widgets.Panel{frame = {t = 19, l = 36, r = 0, h = 2}, subviews = self:botoes_condicoes()},
         widgets.Label{view_id = 'vitoria', frame = {t = 21, l = 0, r = 0, h = 3}, auto_height = false, text = ''},
         tema.Secao{frame = {t = 25, l = 0, r = 0}, texto = L('regras.secao_reinos')},
         widgets.Panel{frame = {t = 26, l = 6, r = 0, h = 8}, subviews = cartoes},
@@ -132,7 +132,7 @@ function JanelaRegras:botoes_condicoes()
     for _, c in ipairs(regras.CONDICOES) do
         local rot = L('regras.cond.' .. c)
         local w = #t(rot) + 6
-        if x + w > LARGURA - 36 then x, y = 0, y + 1 end
+        if x + w > LARGURA - 40 then x, y = 0, y + 1 end
         l[#l + 1] = tema.Botao{frame = {t = y, l = x, w = w},
             label = function() return (self.r.condicoes[c] and '[x] ' or '[ ] ') .. rot end,
             cor = function() return self.r.condicoes[c] and COLOR_WHITE or COLOR_DARKGREY end,

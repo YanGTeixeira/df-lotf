@@ -3053,6 +3053,73 @@ teste('catálogo: chaves da v0.13', function()
     existe('ia.acao.reconstruir') existe('ia.acao.expedicao') existe('feito.explorador.nome')
 end)
 
+-- v0.14: dicionário complementar do dfint e layout das telas ---------------------
+local dfint_mod = reqscript('internal/terra-media/dfint')
+
+teste('dfint: lê e escreve o CSV (aspas, vírgulas, quebra de linha)', function()
+    local dados = '"major","Principal"\r\n"""Yes.  I need ","""Sim.  Eu preciso "\r\n"a, b","x\ny"\r\n'
+    local e = dfint_mod.ler_csv(dados)
+    igual(#e, 3)
+    igual(e[2][1], '"Yes.  I need '); igual(e[2][2], '"Sim.  Eu preciso ')
+    igual(e[3][1], 'a, b'); igual(e[3][2], 'x\ny')
+    igual(dfint_mod.escrever_csv(e), dados, 'ida e volta igual')
+end)
+
+teste('dfint: regras automáticas', function()
+    local c = dfint_mod.corrigir
+    igual((c('[C:7:0:1]Shelter[C:7:0:0]', '[C:7:0:1]Abrigo[C::7:0:0]')), '[C:7:0:1]Abrigo[C:7:0:0]')
+    igual((c('a [C:6:0:0]b[C:7:0:0]', 'x [C:6;0:0]y[C:7:0:0]')), 'x [C:6:0:0]y[C:7:0:0]')
+    igual((c('%.  [C:4:0:1]This', '% [C\\:4\\:0\\:1]Este')), '% [C:4:0:1]Este')
+    igual((c('Owner: ', 'Proprietário ')), 'Proprietário: ', 'dois-pontos de volta')
+    igual((c('Fidelity', 'Fidelidade ')), 'Fidelidade', 'espaço sobrando no fim')
+    igual((c(' log', 'registro')), ' registro', 'espaço que faltava no começo')
+    igual((c("'s ", ' de ')), ' de ', 'espaço a mais no começo fica (ordem trocada)')
+    igual((c('wheelbarrow', ' carrinho de mão')), 'carrinho de mão', 'espaço a mais antes de palavra sai')
+    igual((c(' has been conquered and now', ', foi conquistado e agora ')), ', foi conquistado e agora',
+          'não põe espaço antes de pontuação')
+    local _, regras = c('Spring', 'Primavera')
+    igual(#regras, 0, 'entrada boa fica igual')
+end)
+
+teste('dfint: instalar e remover devolvem o dicionário', function()
+    local dic = {{'Early ', 'Early '}, {'Owner: ', 'Dono '}, {'Spring', 'Primavera'}, {'Mid-', 'MID'}}
+    local comp = {{'Early ', 'Início de '}, {'Mid-', 'Meados de '}, {'mithril', 'mithril'}}
+    local novo, desfazer, resumo = dfint_mod.instalar(dic, comp)
+    local m = {}
+    for _, e in ipairs(novo) do m[e[1]] = e[2] end
+    igual(m['Early '], 'Início de '); igual(m['Mid-'], 'Meados de '); igual(m['Owner: '], 'Dono: ')
+    igual(m['Spring'], 'Primavera'); igual(m['mithril'], 'mithril')
+    igual(resumo.complemento, 2); igual(resumo.novas, 1); igual(resumo.dois_pontos, 1)
+    -- o registro sobrevive a ir para o arquivo e voltar
+    local reg = dfint_mod.ler_registro(dfint_mod.escrever_registro(desfazer, 'teste'))
+    igual(#reg, #desfazer)
+    -- o jogador mudou "Spring" depois de instalar: a mudança dele fica
+    novo[3] = {'Spring', 'Primavera!'}
+    local volta = dfint_mod.remover(novo, reg, dfint_mod.instalar(dic, comp))
+    igual(#volta, 4, 'a entrada acrescentada saiu')
+    local v = {}
+    for _, e in ipairs(volta) do v[e[1]] = e[2] end
+    igual(v['Early '], 'Early '); igual(v['Owner: '], 'Dono '); igual(v['Mid-'], 'MID')
+    igual(v['Spring'], 'Primavera!', 'mudança do jogador mantida')
+    -- chave repetida no dicionário (o do dfint tem "fat", "cat"...): cada ocorrência volta ao seu valor
+    local dup = {{'fat', 'gordo '}, {'x', 'y'}, {'fat', 'gordura'}}
+    local n2, d2 = dfint_mod.instalar(dup, {})
+    local reg2 = dfint_mod.ler_registro(dfint_mod.escrever_registro(d2, ''))
+    local inst2 = dfint_mod.ler_csv(dfint_mod.escrever_csv(n2, true))
+    igual(dfint_mod.escrever_csv(dfint_mod.remover(n2, reg2, inst2)), dfint_mod.escrever_csv(dup), 'duplicadas')
+end)
+
+teste('layout: telas sem texto cortado nem fora do lugar nas resoluções-alvo (INT-02, INT-08)', function()
+    local achados = reqscript('terra-media/verificar-telas').verificar_todas()
+    local layout_mod = reqscript('internal/terra-media/layout')
+    local msgs = {}
+    for i, a in ipairs(achados) do
+        if i > 5 then break end
+        msgs[#msgs + 1] = ('%s [%s] %s: %s'):format(a.tela, a.idioma, a.grade, layout_mod.resumo(a.problemas))
+    end
+    assert(#achados == 0, table.concat(msgs, ' | '))
+end)
+
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
 teste('telas abrem em todos os idiomas', function()
     local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}

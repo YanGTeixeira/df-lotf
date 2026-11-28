@@ -60,7 +60,7 @@ end
 
 PainelReino = defclass(PainelReino, tema.Janela)
 PainelReino.ATTRS{
-    frame = {w = 76, h = 34},
+    frame = {w = 94, h = 34},
     resizable = true,
 }
 
@@ -90,10 +90,8 @@ function PainelReino:init()
             on_activate = function() dfhack.run_script('terra-media/placar') end},
         tema.BotaoIdioma{key = 'CUSTOM_SHIFT_L', depois = reabrir},
     }, 0
-    for _, bt in ipairs(botoes) do
-        bt.frame.t, bt.frame.l = 0, x
-        x = x + bt.frame.w + 1
-    end
+    for _, bt in ipairs(botoes) do bt.frame.t = 0 end
+    x = tema.enfileirar(botoes)
 
     local escolha = {
         tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = L('painel.escolha')},
@@ -321,14 +319,14 @@ function BotaoReino:init()
         bts[#bts + 1] = bt
         x = x + bt.frame.w + 1
     end
-    -- o rótulo da diplomacia muda ("(2 novas)"): espaço para o mais longo
+    bts[#bts + 1] = tema.Botao{frame = {t = 0, l = x}, label = L('barra.exercito'),
+                               on_activate = function() dfhack.run_script('terra-media/exercito') end}
+    x = x + bts[#bts].frame.w + 1
+    -- por último: o rótulo da diplomacia muda ("(2 novas)") e o espaço do mais longo fica no fim da barra
     bts[#bts + 1] = tema.Botao{frame = {t = 0, l = x, w = #t(L('barra.diplomacia_novas', {n = 9})) + 2},
                                label = diplomacia,
                                cor = function() return propostas_pendentes() > 0 and COLOR_YELLOW or COLOR_WHITE end,
                                on_activate = function() dfhack.run_script('terra-media/diplomacia') end}
-    x = x + bts[#bts].frame.w + 1
-    bts[#bts + 1] = tema.Botao{frame = {t = 0, l = x}, label = L('barra.exercito'),
-                               on_activate = function() dfhack.run_script('terra-media/exercito') end}
     self:addviews(bts)
 end
 

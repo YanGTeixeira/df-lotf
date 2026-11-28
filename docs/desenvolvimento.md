@@ -3,6 +3,7 @@
 ## Estrutura do mod (`mod/`)
 ```
 info.txt                                   metadados do mod (ID terra_media)
+dfint/complemento_pt.csv                   dicionário complementar do dfint (UTF-8; ver docs/inventario)
 arte/                                      PNGs gerados por ferramentas/gerar_arte.py (não edite à mão)
 objects/                                   RAWs (entity_terra_media.txt é GERADO por ferramentas/gerar_entidades.py)
 scripts_modinstalled/                      disponível sempre (tela de título e dentro do mundo)
@@ -15,6 +16,8 @@ scripts_modinstalled/                      disponível sempre (tela de título e
   terra-media/inicio.lua                   início direto: tela de progresso + laço que executa o condutor
                                            (`terra-media/inicio <reino> [pasta]`, `gerar`, `parar`)
   terra-media/testes.lua                   testes automáticos (rodam dentro do DF)
+  terra-media/verificar-telas.lua          layout das telas do mod nas grades das resoluções-alvo, PT/EN (v0.14)
+  terra-media/traducao-df.lua              tela/comando "Tradução do DF": dicionário complementar do dfint (v0.14)
   internal/terra-media/
     df_adaptador.lua                       ÚNICO arquivo que lê df.* (e arquivos) — tudo sai como tabela Lua simples
     censo.lua                              resumo da fortaleza (puro: população, recursos, índices)
@@ -53,6 +56,9 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     estruturas.lua                         estruturas do mapa: geração, expedição, domínio, reconstrução (v0.13)
     batalha_df.lua                         batalha dentro do DF: monta a invasão, avalia o andamento, valida o
                                            resultado (puro, GUE-07)
+    layout.lua                             verificador de layout: texto cortado, fora da tela/do pai, deslocado,
+                                           botões sobrepostos (v0.14)
+    dfint.lua                              CSV do dfint, regras automáticas, instalar/remover com registro (puro)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
     tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
                                            diálogos (mensagem/confirmar/escolher)
@@ -78,6 +84,8 @@ Regras:
 - Antes de cada commit: `python3 ferramentas/verificar_idiomas.py` (catálogos iguais, chaves existentes, textos fixos).
 - Só `df_adaptador.lua` toca em `df.*`. Lógica nova vai em módulos puros e ganha teste em `testes.lua`.
 - Nunca comparar textos exibidos (o dfint traduz em memória) — use ids/tokens.
+- RAW sempre em inglês (L-08); o nome em português vai para `mod/dfint/complemento_pt.csv`.
+- Antes de fechar uma versão: `terra-media/verificar-telas` sem problemas (também roda em `terra-media/testes`).
 
 ## Ciclo de trabalho
 1. Editar em `mod/`.

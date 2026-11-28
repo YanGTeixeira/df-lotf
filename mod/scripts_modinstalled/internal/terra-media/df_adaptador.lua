@@ -234,6 +234,58 @@ function tamanho_arquivo(caminho)
 end
 
 function existe(caminho) return dfhack.filesystem.exists(caminho) end
+
+-- arquivo inteiro (binário); nil se não existe
+function ler_arquivo(caminho)
+    local f = io.open(caminho, 'rb')
+    if not f then return nil end
+    local d = f:read('a')
+    f:close()
+    return d
+end
+
+function gravar_arquivo(caminho, dados)
+    local tmp = caminho .. '.tmp'
+    local f = io.open(tmp, 'wb')
+    if not f then return false end
+    f:write(dados)
+    f:close()
+    os.remove(caminho)
+    return os.rename(tmp, caminho) and true or false
+end
+
+-------------------------------------------------------------------------------
+-- dfint (tradução das telas do DF, INT-07): arquivos na pasta do DF
+-------------------------------------------------------------------------------
+DFINT = {
+    dll = 'dfhooks_dfint.dll',
+    dicionario = 'dfint-data/dictionary.csv',
+    config = 'dfint-data/config.toml',
+    copia = 'dfint-data/dictionary.csv.antes-terra-media',
+    registro = 'dfint-data/terra-media-desfazer.csv',
+    instalado = 'dfint-data/terra-media-instalado.csv',
+}
+
+function dfint_presente()
+    return existe(DFINT.dll) and existe(DFINT.dicionario)
+end
+
+-- tradução ligada no config.toml do dfint (enable_translation); nil se não achar
+function dfint_traducao_ligada()
+    local c = ler_arquivo(DFINT.config)
+    if not c then return nil end
+    local v = c:match('enable_translation%s*=%s*(%a+)')
+    if v == nil then return nil end
+    return v == 'true'
+end
+
+-- liga/desliga a tradução do dfint (vale quando o DF reiniciar)
+function definir_traducao_dfint(ligada)
+    local c = ler_arquivo(DFINT.config)
+    if not c or not c:find('enable_translation%s*=') then return false end
+    c = c:gsub('(enable_translation%s*=%s*)%a+', '%1' .. (ligada and 'true' or 'false'), 1)
+    return gravar_arquivo(DFINT.config, c)
+end
 function criar_pasta(caminho) return dfhack.filesystem.mkdir_recursive(caminho) end
 function renomear(de, para) return os.rename(de, para) end
 

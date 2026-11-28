@@ -52,9 +52,9 @@ local function nome_estrutura(id)
 end
 
 -- quebra texto em linhas de até `largura` colunas (já convertido para a fonte do DF)
-local function quebrar(s, largura)
+local function quebrar(s, largura, convertido)
     local linhas, atual = {}, ''
-    for palavra in t(s):gmatch('%S+') do
+    for palavra in (convertido and s or t(s)):gmatch('%S+') do
         if #atual > 0 and #atual + #palavra + 1 > largura then
             linhas[#linhas + 1] = atual
             atual = palavra
@@ -294,11 +294,14 @@ function JanelaExercito:atualizar()
         local sim = self.escolhidos[sd.id]
         local detalhes = L('exercito.soldado_detalhe', {forca = math.floor(sd.forca), hab = sd.habilidade,
             arma = sd.arma and L('exercito.com_arma') or L('exercito.sem_arma'), armadura = sd.armadura})
+        -- o nome encurta para os detalhes caberem na largura da lista (4 do "[x] ", 1 da barra de rolagem)
+        local det = ' ' .. t(detalhes)
+        local cabe = math.max(10, LARGURA - 4 - COL - 1 - 4 - #det)
         escolhas[#escolhas + 1] = {
             id = sd.id,
             text = {{text = sim and '[x] ' or '[ ] ', pen = sim and COLOR_LIGHTGREEN or COLOR_DARKGREY},
-                    {text = sd.nome:sub(1, 26), pen = sd.esquadrao and COLOR_WHITE or COLOR_GREY},
-                    {text = ' ' .. t(detalhes), pen = COLOR_DARKGREY}},
+                    {text = sd.nome:sub(1, cabe), pen = sd.esquadrao and COLOR_WHITE or COLOR_GREY},
+                    {text = det, pen = COLOR_DARKGREY}},
         }
     end
     if #escolhas == 0 then escolhas[1] = {text = {{text = t(L('exercito.sem_soldados')), pen = COLOR_DARKGREY}}} end
@@ -313,9 +316,12 @@ function JanelaExercito:atualizar()
     local tk = {}
     self.plano = nil
     if not self.alvo then
-        tk[#tk + 1] = {text = t(L(self.objetivo == 'defender' and 'exercito.sem_aliado'
-                                  or (self.objetivo == 'expedicao' and 'exercito.sem_estrutura' or 'exercito.sem_inimigo'))),
-                       pen = COLOR_YELLOW}
+        for _, l in ipairs(quebrar(L(self.objetivo == 'defender' and 'exercito.sem_aliado'
+                                     or (self.objetivo == 'expedicao' and 'exercito.sem_estrutura' or 'exercito.sem_inimigo')),
+                                   COL - 3)) do
+            tk[#tk + 1] = {text = l, pen = COLOR_YELLOW}
+            tk[#tk + 1] = NEWLINE
+        end
     elseif self.destino and self.objetivo == 'expedicao' then
         -- v0.13: os guardiões da estrutura, conhecidos pelos batedores
         local dia = (s.partida and s.partida.dia) or 0
@@ -391,7 +397,19 @@ function JanelaExercito:atualizar()
             tk[#tk + 1] = {text = t(L('erro.guerra.sem_rota')), pen = COLOR_LIGHTRED}
         end
     end
-    self.subviews.resumo:setText(tk)
+    -- linha que não cabe na coluna quebra (nomes de regiões e textos em EN/PT têm larguras diferentes)
+    local quebrado = {}
+    for _, tok in ipairs(tk) do
+        if type(tok) == 'table' and type(tok.text) == 'string' and #tok.text > COL - 3 then
+            for j, l in ipairs(quebrar(tok.text, COL - 3, true)) do
+                if j > 1 then quebrado[#quebrado + 1] = NEWLINE end
+                quebrado[#quebrado + 1] = {text = l, pen = tok.pen}
+            end
+        else
+            quebrado[#quebrado + 1] = tok
+        end
+    end
+    self.subviews.resumo:setText(quebrado)
 
     -- exércitos em campo (e, no topo, as tropas do reino: RAC-10)
     local campo = {}
