@@ -3,8 +3,8 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-28.
 
 ## Onde estamos
-- **Versão estável:** v0.15 — Arte das raças.
-- **Próxima:** v0.16 — Multiplayer online real (internet).
+- **Versão estável:** v0.16 — Multiplayer online real (internet).
+- **Próxima:** v0.17 — Balanceamento e testes completos.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -17,7 +17,7 @@
 | 05 IA | ✅ (v0.11) | economia, diplomacia, guerra (v0.9); personalidade, objetivos, obras, pesquisa, reação a ameaças, reforço, recuo, colonização e ambição de conquista (v0.11) |
 | 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) + tratados de guerra (v0.9) | ultimato, tributo, vassalagem, cessão, chamado |
 | 07 Guerras | ✅ (v0.12) | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); reforço e recuo (v0.11); batalha e cerco dentro do DF do defensor humano, oficinas destruídas (v0.12) |
-| 08 Multiplayer / offline | 🟡 | offline (sem rede) e LAN com regras e IAs (v0.7); internet real na v0.16 |
+| 08 Multiplayer / offline | ✅ (v0.16) | offline e LAN (v0.7); internet com código de convite, UPnP/túnel/porta à mão, validação estrita e migração de host (v0.16); falta jogar entre 2 PCs em redes diferentes |
 | 09 Interface | ✅ (v0.14) | tema completo no mod, seletor de idioma; verificador de layout nas resoluções-alvo (automático); inventário das telas do DF e dicionário complementar do dfint (tela Tradução do DF); abas do DF em inglês (L-17) |
 | 10 Localização | ✅ (v0.13) | PT/EN, 1531 chaves; itens do mod com nome traduzido nas telas do mod (LOC-09) |
 | 11 Itens | ✅ (v0.13) | materiais, equipamentos por povo, 6 artefatos, receitas por tecnologia e povo, renda regional, tela Tesouros |
@@ -281,7 +281,41 @@
       e o teste procura isso); emblema escondido pela barba dos anões (cinto); Árvore branca sumia na couraça clara
       (sobreveste negra); brilho do brasão fraco no escudo negro (mais forte).
 
+## v0.16 — progresso
+- [x] MP-04 código de convite (`convite.lua`, D-51): base 31 + conferência; campo único "Código ou endereço" na sala
+      (aceita `TM-...`, `IP[:porta]`, `bore.pub:NNNNN`) e botão "Colar"
+- [x] MP-05/06 alcance sem servidor pago (D-50): tela **Conexão** (Shift+C) com UPnP (`rede/abrir_porta.ps1`), túnel
+      bore (`rede/tunel.ps1`) e porta à mão + "descobrir meu IP público"; o mod lê o resultado dos scripts e monta o
+      convite; o IP local da LAN aparece na sala quando o script do roteador roda (L-13)
+- [x] MP-09 / ECO-06 validação no servidor (`validacao.lua`, D-49): modo `internet` estrito (estoque declarado antes de
+      cada ação com itens, pagamentos contra o censo, tropas contra população e equipamento, artefatos fora, ações
+      numeradas), limite de mensagens por conexão; carga recusada volta à fortaleza
+- [x] MP-07 migração de host (D-52): cópia da sala a cada 20 s (tokens em MD5, sem log da IA), "Assumir a sala"
+      depois de 60 s sem host, geração da sala, sala antiga recusa quem já está na nova, antigo host entra no código
+      novo como jogador
+- [x] Correção achada no roteiro: o resumo de mercadorias não somava o tamanho das pilhas (carga honesta com pilha
+      seria recusada no modo estrito) — agora leva `pilhas`
+- [x] Verificador de layout: novo problema `texto_sobreposto` (texto quebrado que cresce por cima do vizinho) — achou
+      e a versão corrigiu as regras da sala (cobriam o painel de baixo, desde a v0.11) e duas caixas da Conexão
+- [x] Testes: 4 novos (convite; validação; sala pela internet com ações repetidas, carga, pagamento, exército e
+      mensagens demais; migração de host) — 129 com fortaleza carregada; `verificar-telas` 190 combinações sem problema
+- [x] Roteiro de rede (2026-11-28; WSL ↔ Windows, conexões TCP de verdade pelo endereço do host):
+  1. Sala pela internet no DF, convite `TM-RK3D-MQAP-HCQ` (porta à mão); jogador falso entra **pelo código**,
+     escolhe Gondor, partida começa; cópia da sala chega (6,3 KB, sem tokens); caravana sem estoque declarado é
+     recusada (`sem_estoque`).
+  2. Host "cai" (servidor fechado); o DF assume a sala a partir da cópia na porta 27017 (geração 1, código novo
+     `TM-RK3D-MQAP-HEC`); o jogador falso entra no código novo com o próprio token e volta a Gondor, com a numeração
+     das ações preservada (ação 1 repetida recusada, ação 2 aceita); alguém de fora é recusado.
+  3. "Descobrir meu IP público" responde em ~1 s pelo luasocket (nome resolvido, HTTP simples).
+  4. Fortaleza de Erebor (mundo de teste, nada salvo; saves automáticos conferidos): sala pela internet aberta de
+     dentro da fortaleza; caravana real para o jogador falso com uma pilha de 10 (coque) e 2 picaretas — estoque
+     declarado e carga aceitos e descontados; pesquisa "culinária de viagem" paga com itens e conferida com o censo.
+- [ ] Partida entre 2 PCs em redes diferentes (precisa de um segundo PC/jogador); UPnP de verdade no roteador e túnel
+      bore de verdade (abrem a porta do PC para a internet — só com autorização do autor)
+
 ## Problemas conhecidos
+- Internet: a sala confere por coerência com o que cada cliente declara (L-21); o código novo depois de uma migração
+  vai pelos jogadores (L-22); tráfego sem criptografia (L-23).
 - Insígnia é por povo: anões de outras civilizações do mundo também usam a de Erebor (L-19). Escudos grandes e
   barbas cobrem parte do emblema no peito; o cinto continua visível.
 - Retratos (tela da unidade) seguem os do DF, sem insígnia.

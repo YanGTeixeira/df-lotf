@@ -3235,9 +3235,240 @@ if dfhack.isMapLoaded() then
     end)
 end
 
+
+-- v0.16: online pela internet -----------------------------------------------------------------------------
+local convite = reqscript('internal/terra-media/convite')
+local validacao = reqscript('internal/terra-media/validacao')
+
+teste('convite: código ida e volta, conferência e entrada livre (MP-04)', function()
+    for _, caso in ipairs({{'203.0.113.7', 27016}, {'255.255.255.255', 65535}, {'1.2.3.4', 1}, {'0.0.0.0', 80}}) do
+        local c = convite.codificar(caso[1], caso[2])
+        assert(c and c:match('^TM%-'), 'código: ' .. tostring(c))
+        local e, p = convite.decodificar(c)
+        igual(e, caso[1], c); igual(p, caso[2], c)
+        assert(#c <= 17, 'curto: ' .. c)
+        -- minúsculas, sem hífens, com espaços
+        e, p = convite.decodificar(' ' .. c:lower():gsub('%-', ' ') .. ' ')
+        igual(e, caso[1]); igual(p, caso[2])
+    end
+    local c = convite.codificar('bore.pub', 41234)
+    igual(#c, #'TM-XXXX-X'); igual(select(1, convite.decodificar(c)), 'bore.pub')
+    igual(select(2, convite.decodificar(c)), 41234)
+    -- um símbolo trocado não vira outro endereço: a conferência recusa
+    local base = convite.codificar('203.0.113.7', 27016)
+    local i = #base - 2
+    local trocado = base:sub(1, i - 1) .. (base:sub(i, i) == 'A' and 'B' or 'A') .. base:sub(i + 1)
+    igual(select(2, convite.decodificar(trocado)), 'conferencia')
+    igual(select(2, convite.decodificar('TM-I0L1')), 'codigo', 'letras ambíguas fora do alfabeto')
+    igual(select(2, convite.codificar('meu.host.com', 1)), 'endereco', 'host desconhecido não vira código')
+    igual(select(2, convite.codificar('1.2.3.4', 70000)), 'porta')
+    -- campo "código ou endereço"
+    local e, p, cod = convite.ler_entrada(base)
+    igual(e, '203.0.113.7'); igual(p, 27016); igual(cod, true)
+    e, p, cod = convite.ler_entrada('Bore.pub:41234')
+    igual(e, 'bore.pub'); igual(p, 41234); igual(cod, false)
+    e, p = convite.ler_entrada('192.168.0.10', 27016)
+    igual(e, '192.168.0.10'); igual(p, 27016)
+    igual(select(2, convite.ler_entrada('')), 'vazio')
+    igual(select(2, convite.ler_entrada('1.2.3.400')), 'endereco')
+    igual(select(2, convite.ler_entrada('host:99999')), 'porta')
+    igual(select(2, convite.ler_entrada('a b')), 'endereco')
+    -- endereço que o túnel mostra
+    local h, pt = convite.ler_endereco_tunel('2026-11-28T10:00:00Z INFO bore_cli::client: listening at bore.pub:41234')
+    igual(h, 'bore.pub'); igual(pt, 41234)
+    igual(convite.ler_endereco_tunel('nada aqui'), nil)
+    assert(convite.endereco_privado('192.168.1.5') and convite.endereco_privado('100.70.1.1'), 'privado/CGNAT')
+    assert(not convite.endereco_privado('203.0.113.7') and not convite.endereco_privado('bore.pub'))
+end)
+
+teste('validação: itens, estoque declarado, pagamento, tropas, ações e limite de mensagens (MP-09, ECO-06)', function()
+    local ok_item = {chave = 'BAR::INORGANIC:IRON', tipo = 'BAR', material = 'INORGANIC:IRON', pilha = 1, valor = 10}
+    assert(validacao.limpar_item(ok_item))
+    local function sem(campo, valor)
+        local x = copyall(ok_item); x[campo] = valor
+        return select(2, validacao.limpar_item(x))
+    end
+    igual(sem('artefato', 'glamdring'), 'artefato'); igual(sem('pilha', 100000), 'pilha'); igual(sem('tipo', 'bar'), 'tipo')
+    igual(sem('valor', -5), 'valor'); igual(sem('qualidade', 9), 'qualidade'); igual(sem('material', ''), 'material')
+    local barril = copyall(ok_item); barril.conteudo = {copyall(ok_item)}
+    assert(validacao.limpar_item(barril), 'recipiente com conteúdo')
+    barril.conteudo[1].conteudo = {copyall(ok_item)}
+    igual(select(2, validacao.limpar_item(barril)), 'conteudo', 'conteúdo dentro de conteúdo')
+    igual(select(2, validacao.limpar_itens({}, 10)), 'vazia')
+    -- estoque declarado: desconta e recusa o excesso sem descontar nada
+    local j = {}
+    igual(select(2, validacao.conferir_estoque(j, {ok_item})), 'sem_estoque')
+    validacao.declarar_estoque(j, {{chave = 'BAR::INORGANIC:IRON', quantidade = 3, valor = 30, pilhas = 3}}, true)
+    assert(validacao.conferir_estoque(j, {ok_item, ok_item}))
+    igual(j.estoque['BAR::INORGANIC:IRON'].q, 1)
+    igual(select(2, validacao.conferir_estoque(j, {ok_item, ok_item})), 'quantidade')
+    igual(j.estoque['BAR::INORGANIC:IRON'].q, 1, 'nada descontado na recusa')
+    local caro = copyall(ok_item); caro.valor = 500
+    igual(select(2, validacao.conferir_estoque(j, {caro})), 'valor')
+    local outro = copyall(ok_item); outro.chave = 'BAR::INORGANIC:GOLD'
+    igual(select(2, validacao.conferir_estoque(j, {outro})), 'nao_declarado')
+    local pilha = copyall(ok_item); pilha.pilha = 50
+    igual(select(2, validacao.conferir_estoque(j, {pilha})), 'pilha')
+    -- pagamento em categorias contra o censo
+    validacao.declarar_saldo(j, {metais = 10})
+    local pg = copyall(ok_item); pg.cat_pagamento, pg.pilha = 'metais', 6
+    assert(validacao.conferir_pagamento(j, {pg}))
+    igual(select(2, validacao.conferir_pagamento(j, {pg})), 'saldo')
+    pg.cat_pagamento = nil
+    igual(select(2, validacao.conferir_pagamento(j, {pg})), 'categoria')
+    -- tropas: população, uid repetido e força acima do equipamento
+    local fm = function() return 30 end
+    local censo = {populacao = {total = 5, criancas = 0}, recursos = {alimentos = 50, bebida = 50}}
+    assert(validacao.conferir_tropas({{uid = 1, forca = 20}, {uid = 2, forca = 30}}, censo, fm))
+    igual(select(2, validacao.conferir_tropas({{uid = 1, forca = 20}, {uid = 1, forca = 20}}, censo, fm)), 'uid')
+    igual(select(2, validacao.conferir_tropas({{uid = 1, forca = 31}}, censo, fm)), 'forca')
+    local muitos = {}
+    for i = 1, 5 do muitos[i] = {uid = i, forca = 10} end
+    igual(select(2, validacao.conferir_tropas(muitos, censo, fm)), 'tropas', 'um adulto fica')
+    igual(select(2, validacao.conferir_suprimentos({alimentos = 80}, censo)), 'suprimentos')
+    assert(validacao.conferir_suprimentos({alimentos = 50, bebida = 10}, censo))
+    -- força máxima real com o kit (guerra.forca_soldado) cobre a força de um soldado comum
+    local kit = {{tipo = 'WEAPON', sub = 'ITEM_WEAPON_AXE_BATTLE', mat = 'INORGANIC:IRON', modo = 'arma'}}
+    local f = guerra.forca_soldado({habilidade = 5, arma = true, armadura = 2, kit = kit})
+    assert(f <= guerra.forca_soldado({habilidade = 20, arma = true, armadura = 6, kit = guerra.limpar_kit(kit)}))
+    -- ações: número crescente; repetida ou menor = recusada; sem número só passa fora do modo estrito
+    local jj = {}
+    assert(validacao.registrar_acao(jj, 1)); assert(validacao.registrar_acao(jj, 5))
+    igual(select(2, validacao.registrar_acao(jj, 5)), 'repetida'); igual(select(2, validacao.registrar_acao(jj, 3)), 'repetida')
+    assert(validacao.registrar_acao(jj, nil, false)); igual(select(2, validacao.registrar_acao(jj, nil, true)), 'sem_numero')
+    -- limite de mensagens: o balde esvazia e enche com o tempo
+    local ctl, aceitas = {}, 0
+    for _ = 1, validacao.TAXA_CAPACIDADE + 50 do if validacao.dentro_da_taxa(ctl, 0) then aceitas = aceitas + 1 end end
+    igual(aceitas, validacao.TAXA_CAPACIDADE)
+    assert(validacao.dentro_da_taxa(ctl, 1), 'enche com o tempo')
+end)
+
+-- sala pela internet (modo estrito) com 2 humanos em jogo
+local function sala_internet()
+    local n = 0
+    local S = sala.nova{mundo_id = 'M1', versao_mod = 'v', segredo_host = 'S', reinos_validos = REINOS_IDS,
+                        gerar_token = function() n = n + 1 return 'tok' .. n end, hash = dfhack.internal.md5,
+                        sala_id = 'SALA1', regras = regras.padrao('internet'), limitar_taxa = true}
+    ola(S, 1, 'A', {segredo = 'S'}); ola(S, 2, 'B')
+    for i, r in ipairs({'erebor', 'gondor'}) do
+        sala.processar(S, i, msg('escolher_reino', {reino = r}), 0)
+        sala.processar(S, i, msg('pronto', {valor = true}), 0)
+    end
+    sala.processar(S, 1, msg('iniciar'), 0)
+    for i = 1, 2 do sala.processar(S, i, msg('relogio', {tick = 1000 * P.TICKS_POR_DIA}), 0) end
+    return S
+end
+local function devolucoes(S, reino)
+    local n = 0
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'devolucao' and ev.para == reino then n = n + #ev.itens end end
+    return n
+end
+
+teste('sala pela internet: ações repetidas, carga conferida com o estoque e mensagens demais (MP-09, ECO-06)', function()
+    igual(regras.normalizar({modo = 'internet', max_jogadores = 3}).modo, 'internet')
+    igual(regras.min_jogadores(regras.padrao('internet')), 2)
+    local S = sala_internet()
+    igual(S.fase, 'jogo')
+    local barra = {chave = 'BAR::INORGANIC:IRON', tipo = 'BAR', material = 'INORGANIC:IRON', pilha = 1, valor = 10}
+    -- sem número da ação: recusada no modo estrito
+    assert(tem(sala.processar(S, 1, msg('declarar_guerra', {reino = 'mordor'}), 0), 'erro', 'acao_sem_numero'))
+    -- caravana de itens não declarados: recusada e os itens (com formato válido) voltam
+    local r = sala.processar(S, 1, msg('enviar_caravana', {para = 'gondor', itens = {barra, barra}, acao = 1}), 0)
+    assert(tem(r, 'erro', 'itens_invalidos'), 'sem estoque declarado')
+    igual(devolucoes(S, 'erebor'), 2, 'voltam')
+    -- declarado: passa; a mesma ação de novo não tem efeito
+    sala.processar(S, 1, msg('estoque', {grupos = {{chave = barra.chave, quantidade = 3, valor = 30, pilhas = 3}}}), 0)
+    local antes = 0
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'caravana' then antes = antes + 1 end end
+    r = sala.processar(S, 1, msg('enviar_caravana', {para = 'gondor', itens = {barra, barra}, acao = 2}), 0)
+    assert(not tem(r, 'erro'), 'aceita')
+    r = sala.processar(S, 1, msg('enviar_caravana', {para = 'gondor', itens = {barra, barra}, acao = 2}), 0)
+    assert(tem(r, 'erro', 'acao_repetida'), 'repetida')
+    local depois = 0
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'caravana' then depois = depois + 1 end end
+    igual(depois, antes + 1, 'uma caravana só')
+    -- só sobrou 1 barra declarada
+    r = sala.processar(S, 1, msg('enviar_caravana', {para = 'gondor', itens = {barra, barra}, acao = 3}), 0)
+    assert(tem(r, 'erro', 'itens_invalidos'), 'mais do que tem')
+    -- artefato nunca passa (formato): não volta como devolução
+    local art = copyall(barra); art.artefato = 'silmaril'
+    local dev = devolucoes(S, 'erebor')
+    assert(tem(sala.processar(S, 1, msg('enviar_caravana', {para = 'gondor', itens = {art}, acao = 4}), 0), 'erro', 'itens_invalidos'))
+    igual(devolucoes(S, 'erebor'), dev, 'carga malformada não volta')
+    -- pagamento de pesquisa acima do censo: recusado e devolvido
+    sala.processar(S, 2, msg('censo', {populacao = {total = 10}, recursos = {metais = 2}}), 0)
+    local pg = copyall(barra); pg.cat_pagamento, pg.pilha = 'metais', 5
+    r = sala.processar(S, 2, msg('pesquisar', {tec = 'x', itens = {pg}, acao = 1}), 0)
+    assert(tem(r, 'erro', 'itens_invalidos'), 'pagamento acima do censo')
+    igual(devolucoes(S, 'gondor'), 1)
+    -- exército com mais soldados que a população: recusado e as tropas voltam (evento retorno)
+    sala.processar(S, 1, msg('censo', {populacao = {total = 2}, recursos = {alimentos = 10, bebida = 10}}), 0)
+    sala.processar(S, 1, msg('declarar_guerra', {reino = 'mordor', acao = 5}), 0)
+    r = sala.processar(S, 1, msg('formar_exercito', {alvo = 'mordor', destino = mapa.capital('mordor'), objetivo = 'conquistar',
+        tropas = {{uid = 1, forca = 10}, {uid = 2, forca = 10}}, suprimentos = {alimentos = 1, bebida = 1}, acao = 6}), 0)
+    assert(tem(r, 'erro', 'guerra'), 'tropas demais')
+    local retorno = false
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'retorno' and ev.para == 'erebor' then retorno = true end end
+    assert(retorno, 'soldados voltam')
+    -- rede local: sem número e sem estoque continua valendo (D-49)
+    local L2 = sala_em_jogo()
+    assert(not tem(sala.processar(L2, 1, msg('enviar_caravana', {para = 'gondor', itens = {barra}}), 0), 'erro'))
+    -- mensagens demais: o excesso é ignorado com UM aviso
+    local erros, saidas = 0, 0
+    for _ = 1, validacao.TAXA_CAPACIDADE + 40 do
+        local x = sala.processar(S, 2, msg('relogio', {tick = 1000 * P.TICKS_POR_DIA}), 5)
+        if tem(x, 'erro', 'taxa') then erros = erros + 1 end
+        if #x == 0 then saidas = saidas + 1 end
+    end
+    igual(erros, 1, 'um aviso'); assert(saidas > 30, 'excesso ignorado')
+end)
+
+teste('migração de host: cópia sem tokens, assumir, voltar pelo token e sala antiga recusada (MP-07)', function()
+    local S = sala_internet()
+    -- C entrou e saiu? não: só A (host, erebor) e B (gondor). B guarda a cópia
+    sala.processar(S, 2, msg('declarar_guerra', {reino = 'mordor', acao = 1}), 0)
+    S.est.log = {{texto = 'decisão secreta da IA'}}
+    local copia = P.decodificar(P.codificar('copia_sala', sala.copia_para_clientes(S))).dados
+    local txt = P.codificar('x', copia)
+    assert(not txt:find('tok1', 1, true) and not txt:find('tok2', 1, true), 'tokens não circulam')
+    assert(not txt:find('decisão secreta', 1, true), 'log da IA fica no host')
+    igual(#(S.est.log or {}), 1, 'o host não perde o log')
+    igual(sala.sucessor(copia).nome, 'B')
+    -- quem não está na cópia não assume
+    igual(select(2, sala.assumir(copia, {reinos_validos = REINOS_IDS}, dfhack.internal.md5('chute'))), 'erro.copia_sem_voce')
+    -- B assume: geração 1, B é o host, A não
+    local n = 0
+    local cfg = {mundo_id = 'M1', versao_mod = 'v', segredo_host = 'S2', reinos_validos = REINOS_IDS, hash = dfhack.internal.md5,
+                 gerar_token = function() n = n + 1 return 'novo' .. n end}
+    local S2 = assert(sala.assumir(copia, cfg, dfhack.internal.md5('tok2'), 'pasta_local_de_B'))
+    igual(S2.geracao, 1); igual(S2.sala_id, 'SALA1'); igual(S2.fase, 'jogo')
+    -- persistência: o save do novo host guarda o hash e a geração
+    S2 = sala.restaurar(P.decodificar(P.codificar('s', sala.para_salvar(S2))).dados, cfg)
+    igual(S2.geracao, 1)
+    -- B volta pelo próprio token, com o segredo novo = host
+    local r = sala.processar(S2, 10, msg('ola', {nome = 'B', versao_mod = 'v', mundo_id = 'M1', token = 'tok2', segredo = 'S2', geracao = 0}), 50)
+    local bv = tem(r, 'bem_vindo'); assert(bv, 'B entrou')
+    igual(S2.jogadores[bv.dados.jogador_id].reino, 'gondor'); igual(S2.jogadores[bv.dados.jogador_id].host, true)
+    igual(bv.dados.ultima_acao, 1, 'B continua a numeração das ações')
+    -- a guerra declarada antes continua; a ação 1 de B continua valendo como já feita
+    assert(diplo.em_guerra(S2.diplo, 'gondor', 'mordor'))
+    assert(tem(sala.processar(S2, 10, msg('romper_tratado', {reino = 'mordor', acao = 1}), 50), 'erro', 'acao_repetida'))
+    -- token falso e estranho não entram; o antigo host A volta como jogador comum
+    assert(tem(sala.processar(S2, 11, msg('ola', {nome = 'X', versao_mod = 'v', mundo_id = 'M1', token = 'chute'}), 50), 'erro', 'partida_em_andamento'))
+    r = sala.processar(S2, 12, msg('ola', {nome = 'A', versao_mod = 'v', mundo_id = 'M1', token = 'tok1', segredo = 'S'}), 50)
+    local ba = tem(r, 'bem_vindo'); assert(ba, 'A voltou')
+    igual(S2.jogadores[ba.dados.jogador_id].reino, 'erebor'); igual(S2.jogadores[ba.dados.jogador_id].host, false)
+    -- a sala antiga (geração 0) recusa quem já conhece a geração 1 e fica marcada como substituída
+    r = sala.processar(S, 20, msg('ola', {nome = 'B', versao_mod = 'v', mundo_id = 'M1', token = 'tok2', geracao = 1}), 60)
+    assert(tem(r, 'erro', 'sala_migrada')); assert(S.substituida, 'marcada')
+    igual(sala.snapshot(S).substituida, true)
+    -- a mesma cópia é igual à sala nos pontos que importam
+    igual(P.codificar('d', sala.snapshot(S2).diplomacia), P.codificar('d', sala.snapshot(S).diplomacia))
+end)
+
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
 teste('telas abrem em todos os idiomas', function()
-    local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}
+    local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar', 'terra-media/conexao'}
     if dfhack.isMapLoaded() then telas[#telas + 1] = 'terra-media/tecnologias' end
     if dfhack.isMapLoaded() then
         for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia', 'terra-media/exercito',

@@ -14,6 +14,7 @@ local simulacao = reqscript('internal/terra-media/simulacao')
 local guerra = reqscript('internal/terra-media/guerra')
 local itens = reqscript('internal/terra-media/itens')
 local estruturas = reqscript('internal/terra-media/estruturas')
+local validacao = reqscript('internal/terra-media/validacao')
 
 -- avisos e erros saem como MENSAGENS (chave + parâmetros): cada cliente mostra no próprio idioma
 local M = idioma.M
@@ -28,10 +29,17 @@ local avisar_reino   -- aviso para o dono de um reino (definida mais abaixo; o r
 -- config = {mundo_id, versao_mod, segredo_host, reinos_validos = {ids}, gerar_token = function() end,
 --           regras = tabela de regras.lua (padrão: offline),
 --           manifesto = function(pasta) -> m | nil, erro,      (mundo compartilhado; opcionais)
---           ler_parte = function(m, arquivo, offset) -> bytes | nil}
+--           ler_parte = function(m, arquivo, offset) -> bytes | nil,
+--           hash = function(texto) -> texto   (v0.16: tokens na cópia da sala que circula entre os clientes),
+--           limitar_taxa = true               (v0.16: limite de mensagens por conexão)}
 function nova(config)
     return {
         fase = 'lobby',
+        sala_id = config.sala_id,
+        geracao = 0,        -- v0.16: quantas vezes a sala mudou de host (migração, MP-07)
+        hash = config.hash,
+        taxas = {},         -- [con] = balde de fichas (limite de mensagens; não é salvo)
+        limitar_taxa = config.limitar_taxa,   -- só conexões de rede de verdade (multiplayer liga)
         mundo_id = config.mundo_id,
         versao_mod = config.versao_mod or P.VERSAO_MOD,
         segredo_host = config.segredo_host,
@@ -113,7 +121,8 @@ function snapshot(S)
     return {fase = S.fase, jogadores = js, reinos_ia = em_jogo and reinos_livres(S) or {},
             versao_mod = S.versao_mod, territorios = S.territorios, janelas = S.janelas,
             mundo = resumo_mundo(S), diplomacia = em_jogo and diplo.publico(S.diplo) or nil,
-            regras = S.regras, partida = em_jogo and partida.publico(S) or nil}
+            regras = S.regras, partida = em_jogo and partida.publico(S) or nil,
+            sala_id = S.sala_id, geracao = S.geracao, substituida = S.substituida}
 end
 
 -- janela de sincronia (em dias) entre dois reinos. Padrão: P.DIAS_SINCRONIA (paz).
@@ -201,15 +210,32 @@ function H.ola(S, con, d, agora, saidas)
         saidas[#saidas + 1] = erro(con, 'mundo', 'erro.mundo_diferente')
         return
     end
+    -- v0.16 (MP-07): quem conhece uma geração mais nova da sala está numa sala que outro jogador assumiu
+    if tonumber(d.geracao) and tonumber(d.geracao) > (S.geracao or 0) then
+        if not S.substituida then
+            S.substituida = true
+            aviso(saidas, M('aviso.sala_substituida'))
+        end
+        saidas[#saidas + 1] = erro(con, 'sala_migrada', 'erro.sala_migrada')
+        return
+    end
     local j
-    if type(d.token) == 'string' then
-        for _, o in pairs(S.jogadores) do if o.token == d.token then j = o end end
+    if type(d.token) == 'string' and #d.token > 0 then
+        for _, o in pairs(S.jogadores) do
+            if o.token == d.token then j = o end
+            -- sala assumida a partir da cópia (só o hash do token circula): o token volta a valer
+            if not j and not o.token and o.token_md5 and S.hash and o.token_md5 == S.hash(d.token) then
+                o.token, o.token_md5 = d.token, nil
+                j = o
+            end
+        end
     end
     if j then
         -- reconexão: troca a conexão antiga, se ainda existir
         local antiga = conexao_do_jogador(S, j.id)
         if antiga then S.conexoes[antiga] = nil end
         j.conectado, j.ia = true, false
+        if S.segredo_host and d.segredo == S.segredo_host then j.host = true end
     else
         if S.fase ~= 'lobby' then
             saidas[#saidas + 1] = erro(con, 'partida_em_andamento', 'erro.partida_comecou')
@@ -230,7 +256,7 @@ function H.ola(S, con, d, agora, saidas)
     j.ultima_msg = agora
     S.conexoes[con] = j.id
     saidas[#saidas + 1] = {para = con, tipo = 'bem_vindo', dados = {jogador_id = j.id, token = j.token,
-                                                                    sala = snapshot(S)}}
+                                                                    sala = snapshot(S), ultima_acao = j.ultima_acao}}
     difusao_sala(S, saidas)
     aviso(saidas, M('aviso.entrou', {nome = j.nome}))
 end
@@ -342,6 +368,7 @@ function H.censo(S, con, d, agora, saidas, j)
                              abastecimento_dias = tonumber(d.abastecimento_dias), tick = j.tick,
                              camas = tonumber(d.camas), arvores = tonumber(d.arvores),
                              estruturas = numeros(d.estruturas, 20), artefatos = tonumber(d.artefatos)}
+    validacao.declarar_saldo(j, S.est.censos[j.reino].recursos)    -- v0.16: base dos pagamentos (ECO-06)
     -- o placar mostra logo os números do censo (sem esperar o fim do mês); o histórico continua mensal
     if S.fase == 'jogo' then S.est.placar = partida.calcular_placar(S) end
 end
@@ -486,6 +513,33 @@ local function reino_alvo(S, con, j, reino)
     if not reino_valido(S, reino) or reino == j.reino then return erro(con, 'reino_invalido', 'erro.reino_invalido') end
 end
 
+-- v0.16 (MP-09, ECO-06): itens que um humano manda (já saíram da fortaleza dele). Formato sempre; no modo estrito,
+-- coerência com o que ele declarou ter (estoque do mercado ou saldo do censo, se tipo == 'pagamento').
+-- Retorna os itens limpos | nil, erro, itens que podem voltar (formato válido)
+local function conferir_itens(S, con, j, itens, tipo, vazia_ok)
+    if j.ia then return itens or {} end
+    local l, motivo = validacao.limpar_itens(itens, diplo.MAX_ITENS, vazia_ok)
+    if not l then
+        return nil, erro(con, 'itens_invalidos', M('erro.itens_invalidos', {motivo = '@validacao.' .. motivo}))
+    end
+    if validacao.estrito(S) and #l > 0 then
+        local ok, m
+        if tipo == 'pagamento' then ok, m = validacao.conferir_pagamento(j, l)
+        else ok, m = validacao.conferir_estoque(j, l) end
+        if not ok then
+            return nil, erro(con, 'itens_invalidos', M('erro.itens_invalidos', {motivo = '@validacao.' .. m})), l
+        end
+    end
+    return l
+end
+
+local function devolver_itens(S, j, itens, motivo)
+    if j.reino and type(itens) == 'table' and #itens > 0 then
+        diplo.novo_evento(S.diplo, {tipo = 'devolucao', de = j.reino, para = j.reino, chegada_tick = 0,
+                                    itens = itens, motivo = motivo})
+    end
+end
+
 function H.declarar_guerra(S, con, d, agora, saidas, j)
     local e = exige_jogo(S, con, j) or reino_alvo(S, con, j, d.reino)
     if e then return saidas, e end
@@ -505,6 +559,11 @@ function H.romper_tratado(S, con, d, agora, saidas, j)
 end
 
 function H.propor(S, con, d, agora, saidas, j)
+    if d.oferta ~= nil then
+        local l, e, volta = conferir_itens(S, con, j, d.oferta, 'mercadoria', true)
+        if not l then devolver_itens(S, j, volta, 'itens_recusados') return saidas, e end
+        d.oferta = l
+    end
     local e = exige_jogo(S, con, j) or reino_alvo(S, con, j, d.para)
     if e then return saidas, e end
     local p, err = diplo.propor(S.diplo, j.reino, d.para, d.tipo, d, j.tick, S.territorios)
@@ -526,6 +585,11 @@ function H.propor(S, con, d, agora, saidas, j)
 end
 
 function H.responder_proposta(S, con, d, agora, saidas, j)
+    if d.itens ~= nil then
+        local l, e, volta = conferir_itens(S, con, j, d.itens, 'mercadoria', true)
+        if not l then devolver_itens(S, j, volta, 'itens_recusados') return saidas, e end
+        d.itens = l
+    end
     local e = exige_jogo(S, con, j)
     if e then return saidas, e end
     local p = S.diplo.propostas[d.id]
@@ -558,6 +622,9 @@ function H.cancelar_proposta(S, con, d, agora, saidas, j)
 end
 
 function H.enviar_caravana(S, con, d, agora, saidas, j)
+    local l, ei, volta = conferir_itens(S, con, j, d.itens, 'mercadoria')
+    if not l then devolver_itens(S, j, volta, 'itens_recusados') return saidas, ei end
+    d.itens = l
     local e = exige_jogo(S, con, j)
     if e then
         -- os itens já saíram da fortaleza: devolve
@@ -599,10 +666,19 @@ function H.formar_exercito(S, con, d, agora, saidas, j)
     if not e then
         S.est = S.est or partida.novo()
         local b = partida.bonus_de(S, j.reino)
-        ex, err = guerra.formar(S.est.guerra, {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia,
+        if not j.ia and validacao.estrito(S) then
+            -- v0.16: tropas e suprimentos coerentes com o censo e o equipamento declarado (MP-09)
+            local censo = S.est.censos[j.reino]
+            local ok, m = validacao.conferir_tropas(d.tropas, censo, function(kit)
+                return guerra.forca_soldado({habilidade = 20, arma = true, armadura = 6, kit = guerra.limpar_kit(kit)})
+            end)
+            if ok then ok, m = validacao.conferir_suprimentos(d.suprimentos, censo) end
+            if not ok then err = M('erro.itens_invalidos', {motivo = '@validacao.' .. m}) end
+        end
+        if not err then ex, err = guerra.formar(S.est.guerra, {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia,
                                                tick = j.tick, marcha = b.marcha,
                                                estrutura = function(id, reino) return partida.validar_expedicao(S, id, reino) end},
-                                       j.reino, d, not j.ia)
+                                       j.reino, d, not j.ia) end
         if not ex then e = erro(con, 'guerra', err) end
     end
     if e then
@@ -670,6 +746,11 @@ end
 
 -- começa uma pesquisa. Humano: os itens do custo JÁ saíram da fortaleza; IA: saíram do modelo (partida.agir)
 function H.pesquisar(S, con, d, agora, saidas, j)
+    if d.itens ~= nil then
+        local l, ei, volta = conferir_itens(S, con, j, d.itens, 'pagamento', true)
+        if not l then devolver_itens(S, j, volta, 'pesquisa_recusada') return saidas, ei end
+        d.itens = l
+    end
     local e = exige_jogo(S, con, j)
     local atual, err
     if not e then
@@ -695,6 +776,11 @@ end
 
 -- manda colonos ocupar uma região livre vizinha (IA-07; humanos também)
 function H.ocupar(S, con, d, agora, saidas, j)
+    if d.itens ~= nil then
+        local l, ei, volta = conferir_itens(S, con, j, d.itens, 'pagamento', true)
+        if not l then devolver_itens(S, j, volta, 'ocupacao_recusada') return saidas, ei end
+        d.itens = l
+    end
     local e = exige_jogo(S, con, j)
     local dias, err
     if not e then
@@ -711,6 +797,11 @@ end
 
 -- reconstrução de uma estrutura do mapa (v0.13, MUN-08). Humano: o pagamento JÁ saiu da fortaleza
 function H.reconstruir(S, con, d, agora, saidas, j)
+    if d.itens ~= nil then
+        local l, ei, volta = conferir_itens(S, con, j, d.itens, 'pagamento', true)
+        if not l then devolver_itens(S, j, volta, 'obra_recusada') return saidas, ei end
+        d.itens = l
+    end
     local e = exige_jogo(S, con, j)
     local est, err
     if not e then
@@ -770,6 +861,15 @@ function H.mercado(S, con, d, agora, saidas, j)
     local g = {}
     for i = 1, math.min(#d.grupos, MAX_MERCADO) do g[i] = d.grupos[i] end
     j.mercado = g
+    validacao.declarar_estoque(j, g, true)
+end
+
+-- v0.16 (ECO-06): o que a fortaleza tinha das chaves que vão sair agora (vem logo antes de uma ação com itens)
+function H.estoque(S, con, d, agora, saidas, j)
+    if type(d.grupos) ~= 'table' then return end
+    local g = {}
+    for i = 1, math.min(#d.grupos, diplo.MAX_ITENS) do g[i] = d.grupos[i] end
+    validacao.declarar_estoque(j, g, false)
 end
 
 function H.pedir_mercado(S, con, d, agora, saidas, j)
@@ -835,6 +935,16 @@ end
 -- processa uma mensagem de uma conexão; retorna lista de saídas
 function processar(S, con, msg, agora)
     local saidas = {}
+    -- v0.16 (MP-09): limite de mensagens por conexão
+    if S.limitar_taxa then
+        S.taxas = S.taxas or {}
+        local ctl = S.taxas[con] or {}
+        S.taxas[con] = ctl
+        if not validacao.dentro_da_taxa(ctl, agora) then
+            if ctl.taxa.recusadas == 1 then return {erro(con, 'taxa', 'erro.muitas_mensagens')} end
+            return saidas
+        end
+    end
     local handler = H[msg.tipo]
     if not handler then
         return {erro(con, 'tipo_desconhecido', M('erro.tipo_desconhecido', {tipo = tostring(msg.tipo)}))}
@@ -846,6 +956,13 @@ function processar(S, con, msg, agora)
     local j = jogador_da_conexao(S, con)
     if not j then return {erro(con, 'nao_identificado', 'erro.nao_identificado')} end
     j.ultima_msg = agora
+    -- v0.16 (MP-09): ação repetida (mesmo número ou menor) não tem efeito
+    if validacao.ACOES_UNICAS[msg.tipo] then
+        local ok, m = validacao.registrar_acao(j, msg.dados.acao, validacao.estrito(S))
+        if not ok then
+            return {erro(con, 'acao_' .. m, m == 'repetida' and 'erro.acao_repetida' or 'erro.acao_sem_numero')}
+        end
+    end
     local _, e = handler(S, con, msg.dados, agora, saidas, j)
     if e then saidas[#saidas + 1] = e end
     return saidas
@@ -856,6 +973,7 @@ function desconectar(S, con, agora)
     local saidas = {}
     local j = jogador_da_conexao(S, con)
     S.conexoes[con] = nil
+    if S.taxas then S.taxas[con] = nil end
     if not j then return saidas end
     if S.fase == 'lobby' then
         S.jogadores[j.id] = nil
@@ -887,9 +1005,9 @@ function para_salvar(S)
     local js = {}
     for id, j in pairs(S.jogadores) do
         js[#js + 1] = {id = id, nome = j.nome, token = j.token, reino = j.reino, host = j.host, tick = j.tick,
-                       fortaleza = j.fortaleza}
+                       fortaleza = j.fortaleza, token_md5 = j.token_md5, ultima_acao = j.ultima_acao}
     end
-    return {fase = S.fase, mundo_id = S.mundo_id, versao_mod = S.versao_mod, ordem = S.ordem, jogadores = js,
+    return {fase = S.fase, mundo_id = S.mundo_id, sala_id = S.sala_id, geracao = S.geracao, versao_mod = S.versao_mod, ordem = S.ordem, jogadores = js,
             proximo_id = S.proximo_id, janelas = S.janelas, territorios = S.territorios, mundo = S.mundo,
             diplo = diplo.para_salvar(S.diplo), regras = S.regras, est = partida.para_salvar(S.est)}
 end
@@ -899,6 +1017,8 @@ function restaurar(dados, config)
     if type(dados) ~= 'table' then return S end
     S.fase = dados.fase or 'lobby'
     S.mundo_id = dados.mundo_id or S.mundo_id
+    S.sala_id = dados.sala_id or S.sala_id
+    S.geracao = tonumber(dados.geracao) or 0
     S.proximo_id = dados.proximo_id or 1
     S.janelas = dados.janelas
     S.territorios = dados.territorios or S.territorios
@@ -919,4 +1039,55 @@ function restaurar(dados, config)
         S.jogadores, S.ordem = {}, {}
     end
     return S
+end
+
+-------------------------------------------------------------------------------
+-- Migração de host (MP-07, v0.16)
+-------------------------------------------------------------------------------
+
+-- cópia que o host manda aos clientes: igual ao save, mas os tokens só como hash e sem o log de decisões da IA
+-- (só o host vê). Quem assumir a sala sobe a partida a partir dela.
+function copia_para_clientes(S)
+    local c = para_salvar(S)
+    for _, j in ipairs(c.jogadores) do
+        if j.token and S.hash then j.token_md5 = S.hash(j.token) end
+        j.token = nil
+    end
+    if type(c.est) == 'table' then
+        local est = {}
+        for k, v in pairs(c.est) do est[k] = v end
+        est.log = nil
+        c.est = est
+    end
+    return c
+end
+
+-- quem assume: a sala volta da cópia com a geração seguinte; o novo host é o dono de `minha_hash` (hash do token
+-- dele); o mundo compartilhado passa a ser a pasta local dele (os arquivos são os mesmos). Retorna S | nil, motivo
+function assumir(copia, config, minha_hash, pasta_mundo)
+    if type(copia) ~= 'table' or (copia.fase ~= 'jogo' and copia.fase ~= 'fim') then return nil, 'erro.sem_copia' end
+    local eu
+    for _, j in ipairs(copia.jogadores or {}) do if j.token_md5 and j.token_md5 == minha_hash then eu = j end end
+    if not eu then return nil, 'erro.copia_sem_voce' end
+    local S = restaurar(copia, config)
+    S.geracao = (tonumber(copia.geracao) or 0) + 1
+    S.substituida = nil
+    for _, j in pairs(S.jogadores) do j.host = j.token_md5 ~= nil and j.token_md5 == minha_hash end
+    if S.mundo and pasta_mundo then
+        local m = {}
+        for k, v in pairs(S.mundo) do m[k] = v end
+        m.pasta = pasta_mundo
+        S.mundo = m
+    end
+    return S
+end
+
+-- sucessor sugerido se o host cair: o primeiro humano da ordem de entrada que não é o host
+function sucessor(copia)
+    local por_id = {}
+    for _, j in ipairs((copia or {}).jogadores or {}) do por_id[j.id] = j end
+    for _, id in ipairs((copia or {}).ordem or {}) do
+        local j = por_id[id]
+        if j and not j.host and j.reino then return j end
+    end
 end

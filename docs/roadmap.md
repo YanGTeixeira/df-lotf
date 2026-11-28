@@ -23,7 +23,8 @@
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
 e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II
-(batalha no DF) · v0.13 conteúdo e estruturas · v0.14 interface do DF e resoluções · v0.15 arte das raças — detalhes em
+(batalha no DF) · v0.13 conteúdo e estruturas · v0.14 interface do DF e resoluções · v0.15 arte das raças · v0.16 online
+pela internet — detalhes em
 `historico.md`.
 
 ---
@@ -106,11 +107,13 @@ no DF com e sem gráficos.
 itens do mod com sprite próprio e visíveis no boneco; oficina própria de cada povo, com e sem gráficos; animações
 onde o DF permite (telas do mod); conferido no DF com os 4 povos.
 
-## v0.16 — Multiplayer online real (internet)
+## v0.16 — Multiplayer online real (internet) ✅ (2026-11-28; falta a partida entre 2 PCs em redes diferentes)
 **Objetivo:** jogar pela internet sem abrir portas, com código de convite.
 **Escopo:** MP-04..07, MP-09, ECO-06. **Depende de:** P-05. Sala no PC do host, sem servidor pago (D-20).
 **Critérios:** 2 PCs em redes diferentes jogam uma partida com código; host cai e a sala continua; ações
 duplicadas/inválidas são rejeitadas no servidor (testes).
+**Entregas:** `convite.lua` (código), `validacao.lua` (servidor), tela "Conexão" (`terra-media/conexao`), scripts
+`rede/abrir_porta.ps1` (UPnP) e `rede/tunel.ps1` (bore), cópia da sala e "assumir a sala" (D-49..D-52).
 
 ## v0.17 — Balanceamento e testes completos → v1.0
 Partidas completas offline e online, equilíbrio entre raças, estabilidade, traduções, vitória. v1.0 = release

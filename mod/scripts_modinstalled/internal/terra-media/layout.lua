@@ -7,6 +7,7 @@
 --   texto_cortado - linha de texto (Label, HotkeyLabel, botão do tema, item de lista) mais larga que o widget
 --   deslocado     - widget com l + w além do pai (o DFHack o empurra para dentro, por cima do vizinho)
 --   botoes_sobrepostos - dois botões do tema irmãos ocupando a mesma célula (clique ambíguo)
+--   texto_sobreposto - texto quebrado (cresce com o texto) por cima de um widget vizinho (v0.16)
 -- Não lê df.*: só a árvore de widgets do DFHack.
 
 local gui = require('gui')
@@ -167,6 +168,27 @@ local function verificar_view(v, caminho, tela, problemas)
             qual = qual or linha_mais_larga(v)
             problemas[#problemas + 1] = {tipo = 'texto_cortado', caminho = aqui,
                 detalhe = ('precisa %d, tem %d: "%s"'):format(precisa, disponivel, qual)}
+        end
+
+    end
+    -- v0.16: texto quebrado (WrappedLabel cresce com o texto) por cima de um vizinho visível: a linha a mais
+    -- some atrás dele ou o cobre
+    local irmaos = {}
+    for _, f in ipairs(v.subviews or {}) do
+        if visivel(f) and f.frame_rect and retangulo(f) then irmaos[#irmaos + 1] = f end
+    end
+    for _, a in ipairs(irmaos) do
+        if eh(a, widgets.WrappedLabel) then
+            for _, b in ipairs(irmaos) do
+                -- vizinho sem altura (ex.: título de seção do tema) ocupa só a primeira linha na tela
+                local rb = retangulo(b)
+                local fb = b.frame or {}
+                if not fb.h and not fb.b then rb = {x1 = rb.x1, y1 = rb.y1, x2 = rb.x2, y2 = rb.y1} end
+                if b ~= a and cruzam(retangulo(a), rb) then
+                    problemas[#problemas + 1] = {tipo = 'texto_sobreposto', caminho = aqui .. '/' .. nome(a),
+                        detalhe = 'cobre ' .. nome(b)}
+                end
+            end
         end
     end
     -- botões do tema irmãos sobrepostos

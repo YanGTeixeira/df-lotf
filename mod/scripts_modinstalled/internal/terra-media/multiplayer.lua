@@ -23,6 +23,8 @@ local guerra = reqscript('internal/terra-media/guerra')
 local simulacao = reqscript('internal/terra-media/simulacao')
 local tecnologias = reqscript('internal/terra-media/tecnologias')
 local batalha_df = reqscript('internal/terra-media/batalha_df')
+local convite = reqscript('internal/terra-media/convite')
+local validacao = reqscript('internal/terra-media/validacao')
 
 -- mensagens (chave + parâmetros); `M` neste arquivo é o estado do multiplayer
 local Msg = idioma.M
@@ -30,6 +32,13 @@ local function R(id) return '@reino.' .. tostring(id) end
 
 ARQUIVO_JOGADOR = 'jogador.json'   -- config deste jogador (papel, endereço, token)
 ARQUIVO_SALA = 'sala.json'         -- estado da sala (só no host)
+ARQUIVO_COPIA = 'sala_copia.json'  -- v0.16: cópia da sala que o host manda (clientes; para assumir se ele cair)
+ARQUIVO_SALA_ANTIGA = 'sala_antiga.json'   -- sala de um host que passou a jogar na sala assumida por outro
+ARQUIVO_UPNP = 'upnp.json'         -- resultado de rede/abrir_porta.ps1
+ARQUIVO_TUNEL = 'tunel.json'       -- resultado de rede/tunel.ps1
+INTERVALO_COPIA = 20.0          -- host: cópia da sala para os clientes (partida em rede)
+MIGRAR_APOS = 60.0              -- cliente: host sumido por isso (com cópia) = oferecer "assumir a sala"
+INTERVALO_ARQUIVOS_REDE = 2.0   -- host esperando o resultado do script de UPnP / túnel
 INTERVALO_RELOGIO = 1.0
 INTERVALO_RECONEXAO = 10.0      -- dobra a cada falha, até INTERVALO_RECONEXAO_MAX
 INTERVALO_RECONEXAO_MAX = 120.0
@@ -83,6 +92,9 @@ local function novo_estado()
         -- partida (placar, histórico, log da IA)
         historico = nil, log_ia = nil, fase_anterior = nil,
         log = {}, ultimo_erro = nil,
+        -- v0.16: internet (convite, cópia da sala, migração)
+        copia = nil, ultima_copia = -1e9, desconectado_desde = nil, aviso_host_caiu = false, sala_migrada = nil,
+        espera_rede = nil, ultima_leitura_rede = 0, ip_req = nil, ip_publico = nil, ip_local = nil, estado_alcance = nil,
     }
 end
 
@@ -118,6 +130,13 @@ local function salvar_config()
     adaptador.gravar_json(caminho(ARQUIVO_JOGADOR), M.config)
 end
 
+local function offline() return M and M.config and M.config.modo == 'offline' end
+-- v0.16: partida pela internet (a sala confere carga, pagamentos e tropas)
+local function modo_estrito()
+    local r = M and M.snapshot and M.snapshot.regras
+    return r and r.modo == 'internet'
+end
+
 -------------------------------------------------------------------------------
 -- Servidor (host)
 -------------------------------------------------------------------------------
@@ -127,6 +146,7 @@ local function config_sala()
     return {
         mundo_id = adaptador.id_mundo(), versao_mod = P.VERSAO_MOD, segredo_host = M.config.segredo,
         reinos_validos = reinos.ORDEM, gerar_token = gerar_token, regras = M.config.regras,
+        sala_id = M.config.sala_id, hash = adaptador.hash, limitar_taxa = not offline(),
         manifesto = function(pasta)
             if not mundo.nome_seguro(pasta) then return nil, Msg('erro.nome_pasta') end
             return mundo.manifesto(fs, base, pasta)
@@ -185,9 +205,13 @@ local function servidor_passo(agora)
         salvar_sala()
         M.ultimo_salvar = agora
     end
+    -- v0.16 (MP-07): a cópia da sala vai para os clientes; se o host cair, um deles assume a partir dela
+    if M.S.fase ~= 'lobby' and not offline() and agora - M.ultima_copia >= INTERVALO_COPIA then
+        M.ultima_copia = agora
+        servidor_enviar({{para = 'todos', tipo = 'copia_sala', dados = sala.copia_para_clientes(M.S)}})
+    end
 end
 
-local function offline() return M and M.config and M.config.modo == 'offline' end
 
 local function iniciar_servidor(porta)
     local ok, srv
@@ -208,6 +232,12 @@ end
 
 local function cliente_enviar(tipo, dados)
     if not (M and M.con and M.con.viva) then return false end
+    if validacao.ACOES_UNICAS[tipo] and type(dados) == 'table' then
+        -- v0.16 (MP-09): número crescente por jogador; a sala recusa uma ação repetida
+        M.config.acao_n = (tonumber(M.config.acao_n) or 0) + 1
+        dados.acao = M.config.acao_n
+        salvar_config()
+    end
     M.seq = M.seq + 1
     return M.con:enviar(P.codificar(tipo, dados, M.seq))
 end
@@ -227,7 +257,7 @@ local function enviar_ola()
     local f = adaptador.info_fortaleza_opcional()
     cliente_enviar('ola', {
         nome = texto.limpar_utf8(M.config.nome or ''), token = M.config.token, segredo = M.config.segredo,
-        versao_mod = P.VERSAO_MOD, mundo_id = mundo_id_local(),
+        versao_mod = P.VERSAO_MOD, mundo_id = mundo_id_local(), geracao = M.config.geracao,
         fortaleza = f and {site_id = f.site_id, nome = f.site_nome, raca = f.raca} or nil,
     })
 end
@@ -279,6 +309,8 @@ local function iniciar_download(m)
     local pasta, ja_tem = mundo.destino(fs, base, m, RT.forcar_download)
     if ja_tem then
         M.mundo_local = pasta
+        M.config.mundo_local = pasta
+        salvar_config()
         informar_mundo('ok', 1)
         registrar(Msg('mundo.ja_tem', {pasta = pasta}), COLOR_LIGHTGREEN)
         return
@@ -312,6 +344,8 @@ local function receber_blob(bytes)
         M.dl, M.mundo_versao = nil, nil    -- tenta de novo na próxima atualização da sala
     elseif fim then
         M.mundo_local, M.dl = dl.pasta, nil
+        M.config.mundo_local = dl.pasta
+        salvar_config()
         informar_mundo('ok', 1)
         -- a lista de mundos do DF é recarregada pelo início direto (passa por "Criar novo mundo"): sem reiniciar
         anunciar(Msg('mundo.baixado', {pasta = dl.pasta}), COLOR_LIGHTGREEN)
@@ -636,7 +670,8 @@ local function mercado_passo(agora)
     local grupos = {}
     for i, g in ipairs(adaptador.listar_mercadorias()) do
         if i > 80 then break end
-        grupos[i] = {chave = g.chave, nome = texto.para_utf8(g.nome), quantidade = g.quantidade, valor = g.valor}
+        grupos[i] = {chave = g.chave, nome = texto.para_utf8(g.nome), quantidade = g.quantidade, valor = g.valor,
+                     pilhas = g.pilhas}
     end
     cliente_enviar('mercado', {grupos = grupos})
 end
@@ -647,6 +682,10 @@ local TRATAR = {}
 function TRATAR.bem_vindo(d)
     M.meu_id = d.jogador_id
     M.config.token = d.token
+    M.config.geracao = d.sala and d.sala.geracao or M.config.geracao
+    M.config.sala_id = d.sala and d.sala.sala_id or M.config.sala_id
+    M.config.acao_n = math.max(tonumber(M.config.acao_n) or 0, tonumber(d.ultima_acao) or 0)
+    M.desconectado_desde, M.aviso_host_caiu, M.sala_migrada = nil, false, nil
     salvar_config()
     M.snapshot = d.sala
     M.ultimo_erro = nil
@@ -707,6 +746,13 @@ function TRATAR.eventos(d)
     for _, ev in ipairs(d.lista or {}) do aplicar_evento(ev, registro) end
 end
 function TRATAR.mercado(d) M.mercados[d.reino] = d.grupos or {} end
+-- v0.16 (MP-07): cópia da sala (guardada em arquivo: sobrevive a reiniciar o DF)
+function TRATAR.copia_sala(d)
+    if M.papel ~= 'cliente' then return end
+    M.copia = d
+    M.config.geracao = d.geracao or M.config.geracao
+    adaptador.gravar_json(caminho(ARQUIVO_COPIA), d)
+end
 function TRATAR.historico(d) M.historico = d.historico or {} end
 function TRATAR.log_ia(d) M.log_ia = d.log or {} end
 function TRATAR.relatorios(d) M.relatorios = d.lista or {} end
@@ -722,8 +768,9 @@ function TRATAR.erro(d)
     if d.codigo == 'mundo_mudou' then
         M.dl, M.mundo_versao = nil, nil
     end
+    if d.codigo == 'sala_migrada' then M.sala_migrada = true end
     if d.codigo == 'versao_mod' or d.codigo == 'mundo' or d.codigo == 'sala_cheia'
-            or d.codigo == 'partida_em_andamento' then
+            or d.codigo == 'partida_em_andamento' or d.codigo == 'sala_migrada' then
         -- erro definitivo: não insistir
         M.config.auto = false
         salvar_config()
@@ -758,6 +805,21 @@ local function tentar_conectar(agora)
     enviar_ola()
 end
 
+-- v0.16 (MP-07): o host sumiu e temos a cópia da partida: avisa uma vez que dá para assumir a sala
+function host_caiu(agora)
+    M = RT.M
+    if not (M and M.papel == 'cliente' and M.copia and M.desconectado_desde) then return false end
+    if M.copia.fase ~= 'jogo' and M.copia.fase ~= 'fim' then return false end
+    return (agora or adaptador.agora()) - M.desconectado_desde >= MIGRAR_APOS
+end
+
+function avisar_host_caiu(agora)
+    if M.aviso_host_caiu or not host_caiu(agora) then return end
+    M.aviso_host_caiu = true
+    local s = sala.sucessor(M.copia)
+    anunciar(Msg('migracao.host_caiu', {quem = s and s.nome or '?'}), COLOR_YELLOW)
+end
+
 local function cliente_passo(agora)
     if M.con and M.con.viva then
         for _, item in ipairs(M.con:receber()) do
@@ -776,12 +838,15 @@ local function cliente_passo(agora)
     end
     if M.con and not M.con.viva then
         M.con, M.conectado = nil, false
+        M.desconectado_desde = M.desconectado_desde or agora
         M.dl, M.parte_pendente, M.mundo_versao = nil, nil, nil
         anunciar(Msg('rede.conexao_perdida'), COLOR_LIGHTRED)
         -- sem conexão com a sala não há sincronia: fica bloqueado
         aplicar_sincronia({bloqueado = true, motivo = 'desconectado'})
     end
     if not M.con then
+        M.desconectado_desde = M.desconectado_desde or agora
+        avisar_host_caiu(agora)
         local espera = math.min(INTERVALO_RECONEXAO_MAX, INTERVALO_RECONEXAO * 2 ^ math.max(0, (M.falhas or 0) - 1))
         if (M.falhas or 0) == 0 then espera = 0 end
         if M.config.auto ~= false and agora - M.ultima_tentativa >= espera then
@@ -818,6 +883,7 @@ local function passo(minha_geracao)
         RT.ultimo_passo = agora
         if M.servidor then servidor_passo(agora) end
         cliente_passo(agora)
+        alcance_passo(agora)
         if M.sincronia and M.sincronia.bloqueado and not adaptador.pausado() then
             adaptador.pausar()
         end
@@ -854,6 +920,10 @@ function carregar()
     M.config = adaptador.ler_json(caminho(ARQUIVO_JOGADOR)) or {}
     M.papel = M.config.papel
     if not M.papel then return end
+    if M.papel == 'cliente' then
+        local c = adaptador.ler_json(caminho(ARQUIVO_COPIA))
+        if type(c) == 'table' and c.fase then M.copia = c end
+    end
     if M.papel == 'host' then
         local ok, err = iniciar_servidor(M.config.porta)
         if not ok then anunciar(err, COLOR_LIGHTRED) M.ultimo_erro = err return end
@@ -885,7 +955,7 @@ function criar_sala(porta, nome, regras)
     definir_M(novo_estado())
     regras = regras_mod.normalizar(regras or regras_mod.padrao('lan'), reinos.ORDEM)
     M.config = {papel = 'host', porta = porta or P.PORTA_PADRAO, nome = nome, segredo = gerar_token(), auto = true,
-                modo = regras.modo, regras = regras}
+                modo = regras.modo, regras = regras, sala_id = gerar_token(), geracao = 0}
     M.papel = 'host'
     adaptador.gravar_json(caminho(ARQUIVO_SALA), {})   -- sala nova
     local ok, err = iniciar_servidor(M.config.porta)
@@ -916,6 +986,7 @@ function sair()
     desligar()
     adaptador.gravar_json(caminho(ARQUIVO_JOGADOR), {})
     if era_host then adaptador.gravar_json(caminho(ARQUIVO_SALA), {}) end
+    adaptador.apagar(caminho(ARQUIVO_COPIA))
     definir_M(nil)
 end
 
@@ -950,6 +1021,10 @@ function formar_exercito(o)
     for _, id in ipairs(o.uids or {}) do if por_id[id] then uids[#uids + 1] = id end end
     if #uids == 0 then return false, Msg('erro.guerra.sem_tropas') end
     if #uids >= adaptador.adultos_no_mapa() then return false, Msg('erro.guerra.fortaleza_vazia') end
+    if modo_estrito() then
+        local ctl = controle()
+        if ctl then pcall(ctl.atualizar_censo) end     -- v0.16: a sala confere tropas e suprimentos com o censo
+    end
     local snap = M.snapshot
     local dia = (snap.partida and snap.partida.dia) or 0
     local precisa = guerra.suprimentos_necessarios(eu.reino, #uids, o.destino, snap.diplomacia or {},
@@ -992,6 +1067,11 @@ end
 
 -- paga um custo {cat = q} com itens da fortaleza e manda a mensagem; se não der, os itens voltam
 local function pagar_e_enviar(tipo, dados, custo)
+    -- v0.16: censo atualizado antes de os itens saírem (a sala confere o pagamento contra ele no modo estrito)
+    if modo_estrito() and tipo ~= 'pesquisar' then
+        local ctl = controle()
+        if ctl then pcall(ctl.atualizar_censo) end
+    end
     local itens, falta = adaptador.retirar_por_categoria(custo, texto.para_utf8)
     if not itens then return false, Msg('tec.motivo.recurso', {recurso = '@recurso.' .. tostring(falta)}) end
     dados.itens = itens
@@ -1062,9 +1142,34 @@ function cancelar_proposta(id) return enviar('cancelar_proposta', {id = id}) end
 function pedir_mercado(reino) return enviar('pedir_mercado', {reino = reino}) end
 function mercado_de(reino) M = RT.M return M and M.mercados[reino] end
 
+
+-- v0.16 (ECO-06): antes de uma ação com itens, a sala recebe o que a fortaleza tinha dessas chaves (o que ainda
+-- está nela + o que acabou de sair); no modo estrito ela confere a carga contra isso
+local function declarar_estoque(itens)
+    if not (modo_estrito() and itens and #itens > 0 and adaptador.jogo_carregado()) then return end
+    local grupos, por_chave = {}, {}
+    for _, it in ipairs(itens) do
+        local g = por_chave[it.chave]
+        if not g then
+            g = {chave = it.chave, quantidade = 0, valor = 0, pilhas = 0}
+            por_chave[it.chave] = g
+            grupos[#grupos + 1] = g
+        end
+        g.quantidade, g.valor, g.pilhas = g.quantidade + 1, g.valor + (tonumber(it.valor) or 0), g.pilhas + (tonumber(it.pilha) or 1)
+    end
+    for _, g in ipairs(adaptador.listar_mercadorias()) do
+        local x = por_chave[g.chave]
+        if x then
+            x.quantidade, x.valor, x.pilhas = x.quantidade + g.quantidade, x.valor + g.valor, x.pilhas + (g.pilhas or g.quantidade)
+        end
+    end
+    cliente_enviar('estoque', {grupos = grupos})
+end
+
 -- envia uma mensagem que leva itens já retirados da fortaleza; se não der para enviar, devolve os itens
 local function enviar_com_itens(tipo, dados, itens)
     M = RT.M
+    if M and M.con and M.con.viva then declarar_estoque(itens) end
     local ok = M and M.con and M.con.viva and cliente_enviar(tipo, dados)
     if not ok and itens and #itens > 0 then adaptador.criar_itens(itens) end
     return ok
@@ -1162,5 +1267,192 @@ function estado()
         motivo_nao_iniciar = M.S and sala.motivo_nao_iniciar(M.S) or nil,
         download = M.dl and {pasta = M.dl.pasta, progresso = mundo.progresso(M.dl)} or nil,
         mundo_local = M.mundo_local,
+        -- v0.16
+        convite = convite_atual(), alcance = M.config.alcance, estado_alcance = M.estado_alcance,
+        ip_publico = M.ip_publico, ip_local = M.ip_local or M.config.ip_local, buscando_ip = M.ip_req ~= nil,
+        host_caiu = host_caiu(), copia = M.copia ~= nil, sucessor = M.copia and sala.sucessor(M.copia) or nil,
+        sala_migrada = M.sala_migrada or (M.S and M.S.substituida) or false,
+        geracao = M.config.geracao or 0,
     }
+end
+
+-------------------------------------------------------------------------------
+-- Internet (v0.16): alcance do host, código de convite, migração de host
+-------------------------------------------------------------------------------
+
+-- convite atual do host: {codigo (ou nil se o endereço não cabe num código), texto (o que mandar aos outros),
+-- modo, endereco, porta, privado (endereço de rede local: só serve na mesma rede)}
+function convite_atual()
+    M = RT.M
+    local a = M and M.papel == 'host' and M.config.alcance
+    if not (a and a.endereco and a.porta) then return nil end
+    local codigo = convite.codificar(a.endereco, a.porta)
+    return {codigo = codigo, texto = codigo or (a.endereco .. ':' .. a.porta), modo = a.modo, endereco = a.endereco,
+            porta = a.porta, privado = convite.endereco_privado(a.endereco)}
+end
+
+-- modo: 'upnp' | 'tunel' | 'manual' | 'lan'
+function definir_alcance(modo, endereco, porta)
+    M = RT.M
+    if not (M and M.papel == 'host') then return false, Msg('erro.so_host') end
+    porta = tonumber(porta) or M.config.porta
+    if not convite.ler_entrada(tostring(endereco) .. ':' .. tostring(porta)) then
+        return false, Msg('convite.endereco_invalido')
+    end
+    M.config.alcance = {modo = modo, endereco = tostring(endereco):lower(), porta = porta}
+    salvar_config()
+    local c = convite_atual()
+    registrar(Msg('convite.pronto', {codigo = c.texto}), COLOR_LIGHTGREEN)
+    return true, c
+end
+
+function copiar_convite()
+    local c = convite_atual()
+    if not c then return false end
+    return adaptador.copiar_texto(c.texto)
+end
+
+-- prepara o script do Windows (UPnP ou túnel), copia o comando para a área de transferência e passa a esperar o
+-- arquivo de resultado. Retorna o comando | nil, erro
+local function preparar_script(nome, arquivo, fechar)
+    M = RT.M
+    if not (M and M.papel == 'host') then return nil, Msg('erro.so_host') end
+    local cmd = adaptador.preparar_script_rede(nome, M.config.porta, fechar)
+    if not cmd then return nil, Msg('convite.sem_script') end
+    adaptador.apagar(caminho(arquivo))
+    adaptador.copiar_texto(cmd)
+    M.espera_rede = {arquivo = arquivo, desde = adaptador.agora()}
+    M.estado_alcance = Msg('convite.esperando_script')
+    return cmd
+end
+
+function preparar_upnp() return preparar_script('abrir_porta.ps1', ARQUIVO_UPNP) end
+function preparar_fechar_upnp() return preparar_script('abrir_porta.ps1', ARQUIVO_UPNP, true) end
+function preparar_tunel() return preparar_script('tunel.ps1', ARQUIVO_TUNEL) end
+
+-- endereço colado do túnel ("bore.pub:41234" ou a linha inteira que o bore mostra)
+function usar_tunel(txt)
+    local h, p = convite.ler_endereco_tunel(txt)
+    if not h then return false, Msg('convite.endereco_invalido') end
+    return definir_alcance('tunel', h, p)
+end
+
+-- descobre o IP público num serviço "qual é o meu IP" (conectar bloqueia ~1 s; a resposta chega depois)
+function descobrir_ip()
+    M = RT.M
+    if not (M and M.papel == 'host') then return false, Msg('erro.so_host') end
+    if M.ip_req then return true end
+    local con, err = rede.http_get(rede.SERVICO_IP.host, rede.SERVICO_IP.caminho)
+    if not con then
+        M.estado_alcance = Msg('convite.ip_falhou', {erro = tostring(err)})
+        return false, M.estado_alcance
+    end
+    M.ip_req = {con = con, linhas = {}, desde = adaptador.agora()}
+    M.estado_alcance = Msg('convite.buscando_ip')
+    return true
+end
+
+local function ler_resultado_script(agora)
+    local e = M.espera_rede
+    if not e or agora - M.ultima_leitura_rede < INTERVALO_ARQUIVOS_REDE then return end
+    M.ultima_leitura_rede = agora
+    local r = adaptador.ler_json(caminho(e.arquivo))
+    if type(r) ~= 'table' then
+        if agora - e.desde > 600 then M.espera_rede = nil end
+        return
+    end
+    M.espera_rede = nil
+    if r.ip_local then M.ip_local, M.config.ip_local = r.ip_local, r.ip_local end
+    if r.ok and e.arquivo == ARQUIVO_UPNP and r.ip_publico then
+        definir_alcance('upnp', r.ip_publico, r.porta)
+        M.estado_alcance = Msg(convite.endereco_privado(r.ip_publico) and 'convite.upnp_cgnat' or 'convite.upnp_ok',
+                               {ip = r.ip_publico, porta = r.porta})
+    elseif r.ok and e.arquivo == ARQUIVO_TUNEL and r.endereco then
+        definir_alcance('tunel', r.endereco, r.porta)
+        M.estado_alcance = Msg('convite.tunel_ok', {endereco = r.endereco, porta = r.porta})
+    else
+        M.estado_alcance = Msg('convite.script_erro.' .. tostring(r.erro or 'recusado'))
+    end
+    salvar_config()
+    anunciar(M.estado_alcance, r.ok and COLOR_LIGHTGREEN or COLOR_YELLOW)
+end
+
+local function ler_ip_publico(agora)
+    local q = M.ip_req
+    if not q then return end
+    for _, l in ipairs(q.con:receber()) do q.linhas[#q.linhas + 1] = l end
+    if q.con.viva and agora - q.desde < 10 then return end
+    if #(q.con.buf or '') > 0 then q.linhas[#q.linhas + 1] = q.con.buf end
+    q.con:fechar()
+    M.ip_req = nil
+    local ip = rede.corpo_http(q.linhas):match('(%d+%.%d+%.%d+%.%d+)')
+    if ip then
+        M.ip_publico = ip
+        M.estado_alcance = Msg('convite.ip_ok', {ip = ip})
+    else
+        M.estado_alcance = Msg('convite.ip_falhou', {erro = '?'})
+    end
+end
+
+function alcance_passo(agora)
+    if M.papel ~= 'host' then return end
+    ler_resultado_script(agora)
+    ler_ip_publico(agora)
+end
+
+-- o host caiu: este cliente sobe a sala a partir da cópia (geração seguinte) e passa a ser o host (MP-07)
+function assumir_sala(porta)
+    M = RT.M
+    if not (M and M.papel == 'cliente') then return false, Msg('erro.so_cliente_assume') end
+    if not M.copia then return false, Msg('erro.sem_copia') end
+    if not M.config.token then return false, Msg('erro.copia_sem_voce') end
+    local antes = copyall(M.config)
+    M.config.segredo = gerar_token()
+    M.config.sala_id = M.copia.sala_id or M.config.sala_id
+    local S, err = sala.assumir(M.copia, config_sala(), adaptador.hash(M.config.token), M.mundo_local or M.config.mundo_local)
+    if not S then M.config = antes return false, Msg(err) end
+    if M.con then M.con:fechar() end
+    M.con, M.conectado = nil, false
+    M.config.papel, M.config.porta = 'host', tonumber(porta) or P.PORTA_PADRAO
+    M.config.modo, M.config.regras = S.regras.modo, S.regras
+    M.config.geracao, M.config.alcance, M.config.endereco = S.geracao, nil, nil
+    M.config.auto = true
+    adaptador.gravar_json(caminho(ARQUIVO_SALA), sala.para_salvar(S))
+    M.papel = 'host'
+    local ok, e = iniciar_servidor(M.config.porta)
+    if not ok then
+        M.config, M.papel = antes, 'cliente'
+        return false, e
+    end
+    salvar_config()
+    adaptador.apagar(caminho(ARQUIVO_COPIA))
+    M.copia, M.falhas, M.ultima_tentativa, M.desconectado_desde = nil, 0, -1e9, nil
+    M.aviso_host_caiu, M.sala_migrada = false, nil
+    anunciar(Msg('migracao.assumiu', {n = S.geracao}), COLOR_LIGHTGREEN)
+    return true
+end
+
+-- vai para a sala de outro host mantendo o token (sala assumida por outro jogador, ou o host mudou de endereço).
+-- Num antigo host, a sala dele é guardada em sala_antiga.json e ele passa a jogar como cliente.
+function seguir_para(entrada)
+    M = RT.M
+    if not (M and M.papel) then return false, Msg('erro.sem_sala') end
+    local endereco, porta = convite.ler_entrada(entrada, P.PORTA_PADRAO)
+    if not endereco then return false, Msg('convite.erro.' .. tostring(porta)) end
+    if M.servidor then
+        salvar_sala()
+        adaptador.gravar_json(caminho(ARQUIVO_SALA_ANTIGA), sala.para_salvar(M.S))
+        adaptador.gravar_json(caminho(ARQUIVO_SALA), {})
+        M.servidor:fechar()
+        M.servidor, M.S = nil, nil
+    end
+    if M.con then M.con:fechar() end
+    M.con, M.conectado = nil, false
+    M.papel, M.config.papel = 'cliente', 'cliente'
+    M.config.endereco, M.config.porta, M.config.alcance = endereco, porta, nil
+    M.config.auto, M.falhas, M.ultima_tentativa = true, 0, -1e9
+    M.sala_migrada, M.aviso_host_caiu = nil, false
+    salvar_config()
+    registrar(Msg('migracao.seguindo', {endereco = endereco, porta = porta}), COLOR_LIGHTCYAN)
+    return true
 end

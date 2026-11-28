@@ -4,13 +4,15 @@
 --[====[
 terra-media/nova-partida
 ========================
-Cria uma partida: sozinho contra a IA (offline, sem rede) ou com amigos na mesma rede (LAN), com as regras
+Cria uma partida: sozinho contra a IA (offline, sem rede), com amigos na mesma rede (LAN) ou pela internet
+(v0.16: código de convite), com as regras
 da partida (duração, IA, reinos participantes). No lobby, o host usa a mesma tela para alterar as regras.
 
 Uso:
     terra-media/nova-partida            -- pergunta o modo
     terra-media/nova-partida offline
     terra-media/nova-partida lan
+    terra-media/nova-partida internet
 ]====]
 
 local gui = require('gui')
@@ -43,7 +45,7 @@ function JanelaRegras:init()
     self.r.modo = self.modo
     if self.modo == 'offline' then self.r.max_jogadores = 1 end
     self.frame_title = t(L(self.editar and 'regras.titulo_editar' or 'regras.titulo'))
-    local lan = self.modo == 'lan'
+    local lan = self.modo ~= 'offline'      -- em rede: rede local ou internet (v0.16)
 
     -- uma linha por regra: rótulo + botão que alterna o valor
     local function linha(y, rotulo, chave, valor, ao_mudar, visivel)
@@ -67,7 +69,8 @@ function JanelaRegras:init()
     self:addviews{
         tema.Estandarte{frame = {t = 0, l = (LARGURA - 4 - 40) // 2}},
         widgets.WrappedLabel{frame = {t = 4, l = 0, r = 0}, text_pen = COLOR_GREY,
-            text_to_wrap = t(L(lan and 'regras.explica_lan' or 'regras.explica_offline'))},
+            text_to_wrap = t(L(({offline = 'regras.explica_offline', lan = 'regras.explica_lan',
+                                 internet = 'regras.explica_internet'})[self.modo] or 'regras.explica_lan'))},
         tema.Secao{frame = {t = 8, l = 0, r = 0}, texto = L('regras.secao_regras')},
         linha(9, 'regras.rotulo_modo', nil, function() return L('regras.modo.' .. self.r.modo) end, function() end),
         linha(10, 'regras.rotulo_duracao', 'CUSTOM_D', function() return L('regras.anos', {n = self.r.anos}) end,
@@ -229,5 +232,5 @@ if dfhack_flags.module then return end
 
 local args = {...}
 local modo = args[1]
-if modo ~= 'offline' and modo ~= 'lan' then modo = 'offline' end
+if modo ~= 'offline' and modo ~= 'lan' and modo ~= 'internet' then modo = 'offline' end
 abrir(modo)

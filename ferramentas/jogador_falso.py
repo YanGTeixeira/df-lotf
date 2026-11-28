@@ -16,6 +16,10 @@ Diplomacia/comércio: --roteiro "5:propor:{\"para\":\"erebor\",\"tipo\":\"paz\"}
     (aceita tudo que chegar; numa troca, fabrica a carga pedida) e --mercado (publica mercadorias falsas).
     Eventos (caravanas) recebidos são confirmados automaticamente.
 
+Pela internet (v0.16): --codigo TM-XXXX-XXXX-X no lugar de --host/--porta (decodifica o convite); --geracao N
+    (geração da sala que este jogador conhece; migração de host). Ações que mudam a partida levam o número
+    crescente "acao" sozinhas (--acao-inicial para continuar a numeração depois de reconectar).
+
 Comandos digitados no terminal enquanto roda (modo --interativo):
     reino <id> | pronto | nao_pronto | iniciar | msg <texto> | dias <n> | embarcar | sair
 """
@@ -30,11 +34,39 @@ import time
 
 VERSAO_PROTOCOLO = 1
 TICKS_POR_DIA = 1200
+# v0.16: mesmo alfabeto e conferência de convite.lua
+ALFA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+TUNEIS = ['bore.pub']
+ACOES_UNICAS = {'propor', 'responder_proposta', 'cancelar_proposta', 'enviar_caravana', 'declarar_guerra',
+                'romper_tratado', 'cancelar_acordo', 'formar_exercito', 'pesquisar', 'especializar', 'ocupar',
+                'recuar_exercito', 'reconstruir', 'saque_entregue', 'acordo_falhou'}
+
+
+def decodificar_convite(codigo):
+    c = ''.join(ch for ch in codigo.upper() if ch not in ' -_')
+    if c.startswith('TM'):
+        c = c[2:]
+    simbolos = [ALFA.index(ch) for ch in c]
+    conf = simbolos.pop()
+    if sum((i + 1) * (v + 1) for i, v in enumerate(simbolos)) % len(ALFA) != conf:
+        raise ValueError('conferência do código não bate')
+    n = 0
+    for v in simbolos:
+        n = n * len(ALFA) + v
+    if n % 2 == 1:
+        n //= 2
+        return TUNEIS[n // 65536 - 1], n % 65536
+    n //= 2
+    porta, n = n % 65536, n // 65536
+    return '.'.join(str((n >> s) & 255) for s in (24, 16, 8, 0)), porta
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--host', required=True)
+    ap.add_argument('--host')
+    ap.add_argument('--codigo', help='código de convite (v0.16) no lugar de --host/--porta')
+    ap.add_argument('--geracao', type=int, help='geração da sala que este jogador conhece (migração)')
+    ap.add_argument('--acao-inicial', type=int, default=0)
     ap.add_argument('--porta', type=int, default=27016)
     ap.add_argument('--mundo', help='mundo_id da fortaleza (seed:LxA); vazio = ainda na tela de título')
     ap.add_argument('--baixar-mundo', metavar='PASTA', help='baixa o mundo da sala para esta pasta')
@@ -44,7 +76,7 @@ def main():
     ap.add_argument('--aceitar-propostas', action='store_true')
     ap.add_argument('--mercado', action='store_true')
     ap.add_argument('--janela', type=int, default=4, help='pedidos de trechos em voo')
-    ap.add_argument('--versao-mod', default='0.7.0')
+    ap.add_argument('--versao-mod', default='0.16.0')
     ap.add_argument('--nome', default='Falso')
     ap.add_argument('--token')
     ap.add_argument('--reino')
@@ -57,6 +89,11 @@ def main():
     ap.add_argument('--interativo', action='store_true')
     a = ap.parse_args()
 
+    if a.codigo:
+        a.host, a.porta = decodificar_convite(a.codigo)
+        print(f'** convite {a.codigo} -> {a.host}:{a.porta}', flush=True)
+    if not a.host:
+        ap.error('--host ou --codigo')
     s = socket.create_connection((a.host, a.porta), timeout=5)
     s.setblocking(False)
     buf = b''
@@ -65,9 +102,14 @@ def main():
     dl = {'versao': None, 'm': None, 'fila': [], 'voo': [], 'parte': None, 'blob_falta': None,
           'recebidos': 0, 'inicio': None, 'pronto': False}
 
+    acao = {'n': a.acao_inicial}
+
     def enviar(tipo, dados):
         nonlocal seq
         seq += 1
+        if tipo in ACOES_UNICAS and isinstance(dados, dict) and 'acao' not in dados:
+            acao['n'] += 1
+            dados = dict(dados, acao=acao['n'])
         linha = json.dumps({'v': VERSAO_PROTOCOLO, 'tipo': tipo, 'seq': seq, 'dados': dados},
                            ensure_ascii=False) + '\n'
         s.sendall(linha.encode('utf-8'))
@@ -110,6 +152,8 @@ def main():
         ola['fortaleza'] = {'site_id': -1, 'nome': 'Fortaleza falsa', 'raca': 'HUMAN'}
     if a.token:
         ola['token'] = a.token
+    if a.geracao is not None:
+        ola['geracao'] = a.geracao
     enviar('ola', ola)
 
     roteiro = []
@@ -202,10 +246,15 @@ def main():
                     pedir_partes()
                 elif tipo == 'mundo_parte':
                     dl['parte'] = d
+                elif tipo == 'copia_sala':
+                    print(f'<< copia_sala geracao={d.get("geracao")} fase={d.get("fase")} '
+                          f'{len(json.dumps(d))} bytes; tokens no texto: {"token" in json.dumps([j.get("token") for j in d.get("jogadores", [])])}',
+                          flush=True)
                 else:
                     print(f'<< {tipo} {json.dumps(d, ensure_ascii=False)}', flush=True)
                 if tipo == 'bem_vindo':
-                    print(f'   token={d["token"]}', flush=True)
+                    print(f'   token={d["token"]} geracao={d["sala"].get("geracao")} ultima_acao={d.get("ultima_acao")}', flush=True)
+                    acao['n'] = max(acao['n'], d.get('ultima_acao') or 0)
                     if a.reino and not reino_enviado:
                         enviar('escolher_reino', {'reino': a.reino})
                         reino_enviado = True

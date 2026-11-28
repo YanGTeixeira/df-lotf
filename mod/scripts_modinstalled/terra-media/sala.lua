@@ -17,6 +17,7 @@ local reinos = reqscript('internal/terra-media/reinos')
 local P = reqscript('internal/terra-media/protocolo')
 local tema = reqscript('internal/terra-media/tema')
 local idioma = reqscript('internal/terra-media/idioma')
+local convite = reqscript('internal/terra-media/convite')
 
 local t = texto.t
 local L, ler = idioma.L, idioma.ler
@@ -58,6 +59,7 @@ end
 
 local function sou_host() return mp().estado().papel == 'host' end
 local function offline() return mp().estado().modo == 'offline' end
+local function abrir_conexao() dfhack.run_script('terra-media/conexao') end
 
 local function regras_mod() return reqscript('internal/terra-media/regras') end
 
@@ -182,6 +184,11 @@ function JanelaSala:init()
                    enabled = function() return not mp().estado().conectado end,
                    motivo = function() return L('sala.ja_conectado') end,
                    on_activate = function() mp().reconectar_agora() end},
+        -- v0.16: convite, alcance pela internet e migração de host
+        tema.Botao{key = 'CUSTOM_SHIFT_C', label = L('sala.conexao'), cor = COLOR_YELLOW,
+                   enabled = function() return not offline() end,
+                   motivo = function() return L('conexao.so_em_rede') end,
+                   on_activate = abrir_conexao},
         tema.BotaoIdioma{key = 'CUSTOM_SHIFT_L', depois = reabrir},
         tema.Botao{key = 'CUSTOM_SHIFT_T', label = L('botao.traducao_df'), cor = COLOR_GREY,
                    on_activate = function() dfhack.run_script('terra-media/traducao-df') end},
@@ -209,15 +216,24 @@ function JanelaSala:init()
                 tema.Secao{frame = {t = 3, l = 0, w = meio - 2}, texto = L('sala.nova_partida')},
                 tema.Botao{frame = {t = 4, l = 0}, key = 'CUSTOM_O', label = L('sala.jogar_sozinho'), cor = COLOR_YELLOW,
                            on_activate = function() self:nova_partida('offline') end},
-                tema.Botao{frame = {t = 6, l = 0}, key = 'CUSTOM_C', label = L('sala.criar_lan'), cor = COLOR_YELLOW,
+                tema.Botao{frame = {t = 5, l = 0}, key = 'CUSTOM_C', label = L('sala.criar_lan'), cor = COLOR_YELLOW,
                            on_activate = function() self:nova_partida('lan') end},
-                tema.Secao{frame = {t = 3, l = meio, r = 0}, texto = L('sala.entrar_lan')},
+                tema.Botao{frame = {t = 6, l = 0}, key = 'CUSTOM_N', label = L('sala.criar_internet'), cor = COLOR_YELLOW,
+                           on_activate = function() self:nova_partida('internet') end},
+                tema.Secao{frame = {t = 3, l = meio, r = 0}, texto = L('sala.entrar_partida')},
                 widgets.EditField{view_id = 'endereco', frame = {t = 4, l = meio, r = 0}, key = 'CUSTOM_ALT_E',
-                                  label_text = t(L('sala.campo_endereco')), text = ''},
-                widgets.EditField{view_id = 'porta_cliente', frame = {t = 5, l = meio, w = 30}, key = 'CUSTOM_ALT_O',
-                                  label_text = t(L('sala.campo_porta')), text = tostring(P.PORTA_PADRAO)},
-                tema.Botao{frame = {t = 6, l = meio}, key = 'CUSTOM_E', label = L('sala.entrar'), cor = COLOR_YELLOW,
-                           on_activate = function() self:entrar() end},
+                                  label_text = t(L('sala.campo_codigo')), text = '',
+                                  on_submit = function() self:entrar() end},
+                widgets.Label{frame = {t = 5, l = meio, r = 0, h = 1}, auto_height = false,
+                              text = {{text = t(L('sala.dica_codigo')), pen = COLOR_DARKGREY}}},
+                tema.Botao{view_id = 'bt_entrar', frame = {t = 6, l = meio}, key = 'CUSTOM_E', label = L('sala.entrar'),
+                           cor = COLOR_YELLOW, on_activate = function() self:entrar() end},
+                tema.Botao{frame = {t = 6, l = meio + #t(L('sala.entrar')) + 6}, key = 'CUSTOM_SHIFT_V',
+                           label = L('sala.colar'), cor = COLOR_GREY,
+                           on_activate = function()
+                               local txt = reqscript('internal/terra-media/df_adaptador').colar_texto()
+                               if txt then self.subviews.endereco:setText(txt:gsub('[%c]', ''):sub(1, 80)) end
+                           end},
                 widgets.Label{view_id = 'erro_fora', frame = {t = 8, l = 0, r = 0, h = 1}, auto_height = false,
                               text = ''},
                 tema.Secao{frame = {t = 10, l = 0, r = 0}, texto = L('sala.como_funciona')},
@@ -246,15 +262,15 @@ function JanelaSala:init()
                 -- regras: meia largura ao lado do mundo compartilhado; largura toda sozinho (quebra a linha)
                 tema.Secao{frame = {t = 12, l = meio, r = 0}, texto = L('sala.regras'),
                            visible = function() return not offline() end},
-                widgets.WrappedLabel{view_id = 'regras', frame = {t = 13, l = meio, r = 0, h = 7}, text_pen = COLOR_GREY,
+                widgets.WrappedLabel{view_id = 'regras', frame = {t = 13, l = meio, r = 0, h = 9}, text_pen = COLOR_GREY,
                                      text_to_wrap = function() return self.linhas_regras or '' end,
                                      visible = function() return not offline() end},
                 tema.Secao{frame = {t = 12, l = 0, r = 0}, texto = L('sala.regras'), visible = offline},
-                widgets.WrappedLabel{view_id = 'regras_largas', frame = {t = 13, l = 0, r = 0, h = 7}, text_pen = COLOR_GREY,
+                widgets.WrappedLabel{view_id = 'regras_largas', frame = {t = 13, l = 0, r = 0, h = 9}, text_pen = COLOR_GREY,
                                      text_to_wrap = function() return self.linhas_regras or '' end, visible = offline},
-                widgets.Panel{frame = {t = 20, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
+                widgets.Panel{frame = {t = 22, l = 0, r = 0, h = 9}, visible = no_lobby, subviews = painel_reinos},
                 widgets.Panel{
-                    frame = {t = 20, l = 0, r = 0, h = 9},
+                    frame = {t = 22, l = 0, r = 0, h = 9},
                     visible = function() return not no_lobby() end,
                     subviews = {
                         tema.Secao{frame = {t = 0, l = 0, r = 0}, texto = L('sala.partida_andamento')},
@@ -263,9 +279,9 @@ function JanelaSala:init()
                         widgets.Panel{frame = {t = 5, l = 0, r = 0, h = 1}, subviews = botoes_partida},
                     },
                 },
-                widgets.Panel{frame = {t = 29, l = 0, r = 0, h = 1}, subviews = botoes_lobby},
-                tema.Secao{frame = {t = 31, l = 0, r = 0}, texto = L('sala.mensagens')},
-                widgets.Label{view_id = 'log', frame = {t = 32, l = 0, r = 0, b = 3}, text = '', auto_height = false},
+                widgets.Panel{frame = {t = 31, l = 0, r = 0, h = 1}, subviews = botoes_lobby},
+                tema.Secao{frame = {t = 33, l = 0, r = 0}, texto = L('sala.mensagens')},
+                widgets.Label{view_id = 'log', frame = {t = 34, l = 0, r = 0, b = 3}, text = '', auto_height = false},
                 widgets.EditField{view_id = 'conversa', frame = {b = 2, l = 0, r = 0}, key = 'CUSTOM_ALT_M',
                                   label_text = t(L('sala.campo_mensagem')), text = '',
                                   on_submit = function(txt) self:conversar(txt) end},
@@ -318,11 +334,13 @@ function JanelaSala:nova_partida(modo)
     reqscript('terra-media/nova-partida').abrir(modo, {nome = nome})
 end
 
+-- v0.16: o campo aceita o código de convite (TM-...) ou o endereço ("192.168.0.10", "bore.pub:41234")
 function JanelaSala:entrar()
-    local porta = tonumber(self.subviews.porta_cliente.text)
-    local endereco = (self.subviews.endereco.text or ''):gsub('%s', '')
-    if not porta then return self:mostrar_erro(L('sala.porta_invalida')) end
-    if #endereco == 0 then return self:mostrar_erro(L('sala.informe_endereco')) end
+    local endereco, porta = convite.ler_entrada(self.subviews.endereco.text or '', P.PORTA_PADRAO)
+    if not endereco then
+        if porta == 'vazio' then return self:mostrar_erro(L('sala.informe_endereco')) end
+        return self:mostrar_erro(L('convite.erro.' .. porta))
+    end
     local ok, err = mp().entrar(endereco, porta, ler_nome(self))
     if not ok then self:mostrar_erro(err) end
 end
@@ -381,9 +399,22 @@ function JanelaSala:atualizar()
         cab[#cab + 1] = {text = t(L(pasta and 'sala.partida_iniciada_pasta' or 'sala.partida_iniciada', {pasta = pasta})),
                          pen = COLOR_LIGHTCYAN}
     end
-    if e.papel == 'host' and fase == 'lobby' and e.modo ~= 'offline' then
+    if e.papel == 'host' and e.modo ~= 'offline' and (e.modo == 'internet' or e.convite) then
+        -- v0.16: o código de convite (ou como consegui-lo)
         cab[#cab + 1] = NEWLINE
-        cab[#cab + 1] = {text = t(L('sala.dica_ip', {porta = tostring(e.config.porta)})), pen = COLOR_GREY}
+        if e.convite then
+            cab[#cab + 1] = {text = t(L('sala.convite', {codigo = e.convite.texto})), pen = COLOR_YELLOW}
+        else
+            cab[#cab + 1] = {text = t(L('sala.sem_convite')), pen = COLOR_GREY}
+        end
+    elseif e.papel == 'host' and fase == 'lobby' and e.modo ~= 'offline' then
+        cab[#cab + 1] = NEWLINE
+        cab[#cab + 1] = {text = t(e.ip_local and L('sala.dica_ip_conhecido', {ip = e.ip_local, porta = tostring(e.config.porta)})
+                                  or L('sala.dica_ip', {porta = tostring(e.config.porta)})), pen = COLOR_GREY}
+    end
+    if e.host_caiu or e.sala_migrada then
+        cab[#cab + 1] = NEWLINE
+        cab[#cab + 1] = {text = t(L(e.host_caiu and 'sala.host_caiu' or 'sala.sala_migrada')), pen = COLOR_LIGHTRED}
     end
     if e.papel == 'host' and fase == 'lobby' and e.motivo_nao_iniciar then
         cab[#cab + 1] = NEWLINE
@@ -455,7 +486,7 @@ function JanelaSala:atualizar()
     end
 
     local lg = {}
-    local inicio = math.max(1, #e.log - 14)
+    local inicio = math.max(1, #e.log - 12)
     for i = inicio, #e.log do
         lg[#lg + 1] = {text = t(ler(e.log[i].msg or e.log[i].texto)), pen = e.log[i].cor}
         lg[#lg + 1] = NEWLINE

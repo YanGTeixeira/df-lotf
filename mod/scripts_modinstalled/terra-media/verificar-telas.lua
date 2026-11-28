@@ -11,7 +11,8 @@ ou do lugar e botões sobrepostos. Uso: ``terra-media/verificar-telas [tela]``.
 local layout = reqscript('internal/terra-media/layout')
 local idioma = reqscript('internal/terra-media/idioma')
 
-TELAS_TITULO = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar', 'terra-media/traducao-df'}
+TELAS_TITULO = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar', 'terra-media/traducao-df',
+                'terra-media/conexao'}
 TELAS_FORTALEZA = {'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia', 'terra-media/exercito',
                    {'terra-media/tratados', 'mordor'}, 'terra-media/povo', 'terra-media/tecnologias',
                    'terra-media/tesouros'}

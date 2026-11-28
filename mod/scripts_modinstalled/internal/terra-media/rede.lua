@@ -211,3 +211,28 @@ ServidorLocal.fechar_conexao = Servidor.fechar_conexao
 function ServidorLocal:fechar()
     for id in pairs(self.conexoes) do self:fechar_conexao(id) end
 end
+
+-------------------------------------------------------------------------------
+-- HTTP mínimo (v0.16): descobrir o IP público do host num serviço "qual é o meu IP" (texto puro, porta 80).
+-- Conectar bloqueia (como conectar()); a resposta é lida nos quadros seguintes com Conexao:receber().
+-------------------------------------------------------------------------------
+
+SERVICO_IP = {host = 'api.ipify.org', caminho = '/'}
+
+function http_get(host, caminho)
+    local con, err = conectar(host, 80)
+    if not con then return nil, err end
+    con:enviar(('GET %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n'):format(caminho, host))
+    return con
+end
+
+-- linhas da resposta HTTP -> corpo (texto depois da linha em branco)
+function corpo_http(linhas)
+    local corpo, depois = {}, false
+    for _, l in ipairs(linhas) do
+        if type(l) == 'string' then
+            if depois then corpo[#corpo + 1] = l elseif l == '' then depois = true end
+        end
+    end
+    return table.concat(corpo, '\n')
+end

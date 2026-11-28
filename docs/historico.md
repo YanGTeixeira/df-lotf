@@ -312,6 +312,18 @@ só anima golpes; nas telas do mod o estandarte tremula, os brasões brilham, a 
 uma luz corre pela rota. **Descartado:** uniformes por profissão nas cores do reino (o DF não usa essa paleta nos
 colonos). **Testado:** 125 testes; roteiro no DF com os 4 povos, com e sem gráficos.
 
+### v0.16 — Multiplayer online real (internet) ✅
+**Convite** (MP-04, D-51): código curto `TM-XXXX-XXXX-X` com símbolo de conferência, que leva o endereço público do
+host; quem entra cola o código (ou digita `IP:porta`) no campo único da sala. **Alcance sem servidor pago**
+(MP-05/06, D-50): na tela nova **Conexão**, o host abre a porta pelo roteador com um script do Windows (UPnP), usa o
+túnel gratuito bore ou abre a porta à mão e descobre o IP público; o mod lê o resultado e monta o convite.
+**Validação no servidor** (MP-09, ECO-06, D-49): pela internet, a sala confere cada carga, pagamento e exército com o
+que o jogador declarou ter, recusa ações repetidas (número crescente por jogador) e limita mensagens; artefatos não
+saem por comércio. **Migração de host** (MP-07, D-52): os clientes guardam a cópia da sala; se o host cair, um
+deles assume e os outros entram no código novo com o mesmo reino. **Verificador de layout** ganhou o problema
+"texto sobreposto". **Testado:** 129 testes; roteiro de rede com conexões reais (código, cópia, recusa de carga,
+migração e volta pelo token). Falta a partida entre 2 PCs em redes diferentes.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

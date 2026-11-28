@@ -5,7 +5,7 @@
 
 TICKS_POR_ANO = 403200
 
-MODOS = {'offline', 'lan'}                       -- 'online' (internet) chega na v0.16
+MODOS = {'offline', 'lan', 'internet'}           -- internet: v0.16 (convite, validação estrita no servidor)
 DURACOES = {1, 2, 3, 5, 7, 10}                   -- anos
 DIFICULDADES = {'facil', 'normal', 'dificil'}
 AGRESSIVIDADES = {'pacifica', 'normal', 'agressiva'}
@@ -161,7 +161,8 @@ function descricao(r)
     r = normalizar(r)
     return {
         r.modo == 'offline' and {k = 'regras.linha_offline', p = {n = #r.reinos - 1}}
-            or {k = 'regras.linha_modo', p = {n = r.max_jogadores, reinos = #r.reinos}},
+            or {k = r.modo == 'internet' and 'regras.linha_internet' or 'regras.linha_modo',
+                p = {n = r.max_jogadores, reinos = #r.reinos}},
         {k = 'regras.linha_duracao', p = {n = r.anos}},
         {k = 'regras.linha_ia', p = {dificuldade = '@regras.dificuldade.' .. r.dificuldade,
                                      agressividade = '@regras.agressividade.' .. r.agressividade}},

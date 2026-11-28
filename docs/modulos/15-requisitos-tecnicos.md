@@ -56,7 +56,7 @@ Lista consolidada (detalhes no módulo indicado):
 | L-10 | Sprites de qualidade exigem artista | arte procedural no estilo atual (D-21) | 14 |
 | L-11 | `connect()` bloqueante (2–21 s) | espera crescente; contribuir connect não bloqueante ao DFHack | 08 |
 | L-12 | Mudança em RAW só vale em mundo novo | mundo da partida sempre gerado com o mod ativo | 03 |
-| L-13 | O Lua do DFHack não descobre o IP local da máquina (sem `popen`; o luasocket não expõe as interfaces) | a sala mostra a dica de rodar `ipconfig` e usar o "Endereço IPv4"; pesquisar um jeito automático (ex.: `getsockname` de uma conexão UDP/TCP de saída) na v0.16 | 08 |
+| L-13 | O Lua do DFHack não descobre o IP local da máquina (sem `popen`; o luasocket não expõe as interfaces) | a sala mostra a dica de rodar `ipconfig`; desde a v0.16 o script do roteador (`rede/abrir_porta.ps1`) também informa o IP local, que a sala passa a mostrar | 08 |
 | L-17 | Unidades criadas só atacam com a flag de criatura agitada (nome "agitado(a)") e não seguem plano de cerco nativo | o mod guia os invasores até a fortaleza a cada meio dia; o combate é o do DF | 07 |
 | L-14 | Sem nenhum cidadão no mapa o DF para o tempo e encerra a fortaleza | guarnição mínima: pelo menos um adulto fica (D-27) | 07 |
 | L-15 | Onda de migrantes forçada (`timed_events` Migrants, igual ao `force Migrants` do DFHack) é aceita, mas o DF decide quantos vêm e pode mandar **ninguém** (testado numa fortaleza nova de elfos, 2026-11-27) | evento "migração" no humano avisa e tenta; o número real fica com o DF. Criar unidades depende do criador próprio (P-02, v0.12) | 12 |
@@ -64,6 +64,9 @@ Lista consolidada (detalhes no módulo indicado):
 | L-18 | Nomes que vêm do RAW (cargos, itens) são guardados no mundo já traduzidos quando ele é gerado | o dicionário complementar vale para mundos gerados depois da instalação | 09, 10 |
 | L-16 | O DF 53 não tem pensamento de "árvore derrubada" | desmatamento élfico usa o pensamento `ArtDefacement` (tristeza) + estresse; tokens conferidos pelo adaptador (o que não existir vira só estresse) | 02 |
 | L-19 | Camadas de criatura não têm condição por civilização; móveis e construções do DF não têm por raça; a paleta de roupa por profissão não é usada nos colonos; o DF só anima os golpes do combate | identidade por **povo** (D-45), insígnia (D-46), oficina própria por povo (D-47), animações nas telas do mod (D-48) | 14 |
+| L-21 | A sala não vê a fortaleza dos clientes | validação por coerência com o que cada um declara (D-49); cliente modificado ainda pode declarar estoque falso | 04, 08 |
+| L-22 | Sem servidor de encontro, o código novo depois da migração de host vai pelos jogadores | a sala avisa quem é o sucessor sugerido; o campo "Código novo" em Conexão (D-52) | 08 |
+| L-23 | `luasocket` sem TLS nem UDP: tráfego em texto puro; NAT/CGNAT só se atravessa com porta aberta ou túnel | sem senhas na rede; túnel bore gratuito (serviço de terceiros) para CGNAT (D-50) | 08 |
 | L-20 | O DF usa o primeiro conjunto de camadas de uma criatura e os mods vêm depois dos gráficos do DF | o mod reordena ao carregar o mapa (D-45); em mundos criados antes da v0.15 não há gráficos do mod (nada muda) | 14 |
 
 ## Pesquisas técnicas (Fase 2, versão 0.6) — respondidas em 2026-11-27, ver `pesquisa.md`

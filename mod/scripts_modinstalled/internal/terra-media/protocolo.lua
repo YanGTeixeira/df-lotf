@@ -5,7 +5,7 @@
 local json = require('json')
 
 VERSAO = 1             -- versão do protocolo
-VERSAO_MOD = '0.7.0'   -- versão do mod; jogadores da mesma sala precisam ter a mesma
+VERSAO_MOD = '0.16.0'   -- versão do mod; jogadores da mesma sala precisam ter a mesma
 PORTA_PADRAO = 27016
 MAX_JOGADORES = 4
 MIN_JOGADORES = 2
@@ -14,8 +14,10 @@ TICKS_POR_DIA = 1200
 TIMEOUT_SEGUNDOS = 15                  -- sem mensagens por esse tempo = conexão caída
 
 -- Tipos de mensagem
--- cliente -> servidor: ola, escolher_reino, pronto, iniciar, relogio, conversa, sair
--- servidor -> cliente: bem_vindo, erro, sala, sincronia, conversa, aviso
+-- cliente -> servidor: ola, escolher_reino, pronto, iniciar, relogio, conversa, sair, ... , estoque (v0.16)
+-- servidor -> cliente: bem_vindo, erro, sala, sincronia, conversa, aviso, ... , copia_sala (v0.16)
+-- v0.16: ações que mudam a partida levam dados.acao (número crescente por jogador, MP-09); o ola leva a geração
+-- da sala que o cliente conhece (migração de host, MP-07)
 
 function codificar(tipo, dados, seq)
     return json.encode({v = VERSAO, tipo = tipo, seq = seq or 0, dados = dados or {}}, {pretty = false}) .. '\n'

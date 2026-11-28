@@ -287,6 +287,39 @@ function definir_traducao_dfint(ligada)
     return gravar_arquivo(DFINT.config, c)
 end
 function criar_pasta(caminho) return dfhack.filesystem.mkdir_recursive(caminho) end
+function apagar(caminho) return os.remove(caminho) end
+
+-------------------------------------------------------------------------------
+-- Rede pela internet (v0.16): scripts do Windows que o jogador roda (o Lua do DFHack não abre programas)
+-------------------------------------------------------------------------------
+
+-- copia mod/rede/<nome> para a pasta de estado do mod e devolve o comando que o jogador cola em Windows+R
+function preparar_script_rede(nome, porta, fechar)
+    local p = dfhack.internal.findScript('internal/terra-media/df_adaptador.lua')
+    if not p then return nil end
+    local raiz = p:gsub('[/\\]scripts_modinstalled[/\\].*$', '')
+    local dados = ler_arquivo(raiz .. '/rede/' .. nome)
+    if not dados then return nil end
+    local destino = pasta_estado() .. nome
+    if not gravar_arquivo(destino, dados) then return nil end
+    local base = dfhack.getDFPath and dfhack.getDFPath() or ''
+    if #base > 0 and not base:match('[/\\]$') then base = base .. '/' end
+    local abs = (destino:match('^%a:') and destino or (base .. destino)):gsub('/', '\\')
+    return ('powershell -ExecutionPolicy Bypass -File "%s" -Porta %d%s'):format(abs, porta, fechar and ' -Fechar' or '')
+end
+
+-- área de transferência (o código de convite e os comandos são ASCII)
+function copiar_texto(txt)
+    local ok = pcall(dfhack.internal.setClipboardTextCp437, txt)
+    return ok
+end
+
+function colar_texto()
+    local ok, v = pcall(dfhack.internal.getClipboardTextCp437)
+    return ok and v or nil
+end
+
+function hash(txt) return dfhack.internal.md5(txt) end
 function renomear(de, para) return os.rename(de, para) end
 
 function ler_json(caminho)
@@ -452,7 +485,8 @@ local function descricao(it)
     return (d:gsub('^%s+', ''):gsub('%(%s+', '('):gsub('%s%s+', ' '))
 end
 
--- grupos de mercadorias disponíveis: {{chave, nome (fonte do DF), quantidade, valor}} (mais valiosos primeiro)
+-- grupos de mercadorias disponíveis: {{chave, nome (fonte do DF), quantidade, valor, pilhas}} (mais valiosos
+-- primeiro). pilhas = soma do tamanho das pilhas (v0.16: a sala confere a carga com isso)
 function listar_mercadorias()
     local grupos, lista = {}, {}
     for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
@@ -460,12 +494,13 @@ function listar_mercadorias()
             local s = serializar(it)
             local g = grupos[s.chave]
             if not g then
-                g = {chave = s.chave, nome = descricao(it), quantidade = 0, valor = 0}
+                g = {chave = s.chave, nome = descricao(it), quantidade = 0, valor = 0, pilhas = 0}
                 grupos[s.chave] = g
                 lista[#lista + 1] = g
             end
             g.quantidade = g.quantidade + 1
             g.valor = g.valor + s.valor
+            g.pilhas = g.pilhas + (s.pilha or 1)
         end
     end
     table.sort(lista, function(a, b) return a.valor > b.valor end)

@@ -4,6 +4,8 @@
 ```
 info.txt                                   metadados do mod (ID terra_media)
 dfint/complemento_pt.csv                   dicionário complementar do dfint (UTF-8; ver docs/inventario)
+rede/abrir_porta.ps1, rede/tunel.ps1       scripts do Windows que o host roda (UPnP, túnel bore); o mod os copia para
+                                           dfhack-config/mods/terra_media/ e lê upnp.json / tunel.json (v0.16)
 arte/                                      PNGs gerados por ferramentas/gerar_arte.py (não edite à mão)
 graphics/                                  GERADO por ferramentas/gerar_graficos.py (v0.15): camadas dos povos com a
                                            insígnia, sprites dos itens e das oficinas, páginas e paletas
@@ -21,6 +23,7 @@ scripts_modinstalled/                      disponível sempre (tela de título e
   terra-media/testes.lua                   testes automáticos (rodam dentro do DF)
   terra-media/verificar-telas.lua          layout das telas do mod nas grades das resoluções-alvo, PT/EN (v0.14)
   terra-media/traducao-df.lua              tela/comando "Tradução do DF": dicionário complementar do dfint (v0.14)
+  terra-media/conexao.lua                  tela "Conexão" (v0.16): convite, UPnP/túnel/porta à mão, assumir a sala
   internal/terra-media/
     df_adaptador.lua                       ÚNICO arquivo que lê df.* (e arquivos) — tudo sai como tabela Lua simples
     censo.lua                              resumo da fortaleza (puro: população, recursos, índices)
@@ -31,6 +34,9 @@ scripts_modinstalled/                      disponível sempre (tela de título e
                                            ler(msg), idioma atual (preferencias.json), plural e chaves aninhadas
     idiomas/pt.lua, idiomas/en.lua         catálogos (PT é o padrão; mesmas chaves e parâmetros nos dois)
     protocolo.lua                          mensagens JSON (uma por linha) e constantes da sala
+    convite.lua                            código de convite <-> endereço, campo "código ou endereço" (puro, v0.16)
+    validacao.lua                          validação no servidor: itens, estoque declarado, pagamentos, tropas,
+                                           ações numeradas, limite de mensagens (puro, v0.16)
     sala.lua                               lógica do servidor da sala (pura, testada)
     mundo.lua                              mundo compartilhado: manifesto, trechos, download (puro, testado)
     rede.lua                               TCP não bloqueante sobre plugins.luasocket (linhas + blocos binários)
@@ -257,3 +263,13 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
   ao terminar cada teste (o autosave do DF é semestral).
 - `deploy.sh` troca a pasta instalada de uma vez (copia para `*.novo` e renomeia): na tela de título o DF chama
   `reqscript` a cada quadro e lia arquivos pela metade durante a cópia.
+
+## Partida pela internet (v0.16)
+- Criar pelo WSL: `lua "local rg=reqscript('internal/terra-media/regras'); reqscript('internal/terra-media/multiplayer').criar_sala(27016, 'Yan', rg.padrao('internet'))"`
+  e `lua "reqscript('internal/terra-media/multiplayer').definir_alcance('manual', '<ip>', 27016)"` para ter um convite.
+- Jogador falso pelo código: `python3 ferramentas/jogador_falso.py --codigo TM-XXXX-XXXX-X --nome Bruno --reino gondor --pronto`
+  (`--token` e `--geracao` para voltar numa sala assumida; as ações levam `acao` sozinhas).
+- Modo `internet` = validação estrita (D-49): toda ação que muda a partida leva `dados.acao`; antes de mandar itens o
+  cliente manda `estoque`, e antes de pagamentos/exércitos, o `censo`.
+- Arquivos em `dfhack-config/mods/terra_media/`: `sala_copia.json` (cliente: cópia para assumir), `sala_antiga.json`
+  (antigo host que passou a jogar na sala assumida), `upnp.json`/`tunel.json` (resultado dos scripts de rede).
