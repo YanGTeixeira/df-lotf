@@ -3,8 +3,8 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-28.
 
 ## Onde estamos
-- **Versão estável:** v0.14 — Interface do DF e resoluções.
-- **Próxima:** v0.15 — Arte das raças.
+- **Versão estável:** v0.15 — Arte das raças.
+- **Próxima:** v0.16 — Multiplayer online real (internet).
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -23,9 +23,9 @@
 | 11 Itens | ✅ (v0.13) | materiais, equipamentos por povo, 6 artefatos, receitas por tecnologia e povo, renda regional, tela Tesouros |
 | 12 Progressão e eventos | ✅ (v0.11) | 9 eventos aleatórios + 7 da Terceira Era (v0.10); árvore de 30 tecnologias (Alquimia e Culinária de viagem na v0.13), especialização, estruturas (v0.11) |
 | 13 Vitória | ✅ (v0.11) | tempo, conquista, dominação, econômica e tecnológica; 10 categorias com perfis de peso; feitos; placar com abas |
-| 14 Arte | 🟡 | mapa, brasões, moldura, ícones das estruturas (v0.13); sem sprites de criaturas |
-| 15 Requisitos técnicos | ✅ documentado | 18 limitações (L-17: partes do DF fora do dfint; L-18: nomes do RAW guardados no mundo) |
-| 16 Testes | 🟡 | 121 testes automáticos (layout de todas as telas em 5 grades × PT/EN, fumaça, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` + `auditar_dfint.py` |
+| 14 Arte | ✅ (v0.15) | mapa, brasões, moldura, ícones das estruturas (v0.13); insígnia do reino nos 4 povos, sprites dos itens do mod, oficina de cada povo, animações nas telas do mod (v0.15); móveis do DF e cores das roupas seguem o DF (L-19) |
+| 15 Requisitos técnicos | ✅ documentado | 20 limitações (L-19: camadas sem condição por civilização, DF sem animação fora do combate; L-20: o DF usa o primeiro conjunto de camadas) |
+| 16 Testes | 🟡 | 125 testes automáticos (layout de todas as telas em 5 grades × PT/EN, fumaça, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` + `auditar_dfint.py` |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -253,7 +253,38 @@
       repetidas ("fat", "cat"...) e remover trocava os valores entre elas — registro com a ocorrência; espaço do
       fim/começo nas colunas do topo não separa nada (largura = rótulo em inglês + 2) — rótulos curtos.
 
+## v0.15 — progresso
+- [x] Pesquisa no DF: camadas por criatura (`CREATURE_GRAPHICS`), condições disponíveis (sem condição por civilização),
+      oficinas com gráfico próprio (`WORKSHOP_CUSTOM`), itens com rampa-chave recolorida pelo material; o DF junta os
+      conjuntos de camadas de vários mods e usa o primeiro (L-20)
+- [x] `ferramentas/gerar_graficos.py` → `mod/graphics/` (D-45): camadas dos 4 povos lidas do DF do jogador, sem copiar
+      sprites; `df_adaptador.priorizar_graficos()` ao carregar o mapa
+- [x] ART-02 insígnia (D-46): cinto nas cores do brasão + emblema no peito; sobreveste negra com a Árvore Branca na
+      couraça de Gondor. Uniformes por profissão descartados (o DF não usa essa paleta nos colonos)
+- [x] ART-04: sprites dos 7 itens do mod (comum e artefato, metal recolorido pelo material) e os itens vestidos /
+      empunhados no boneco (antes ficavam invisíveis)
+- [x] ART-03 (D-47): oficina de cada povo, 3 estágios + símbolos sem gráficos, só para o reino, faz as receitas do
+      povo, conta como oficina nas tecnologias; nome em PT no dicionário complementar
+- [x] ART-06 (D-48): estandarte tremulando, brilho dos brasões, flâmula do exército e ponto aceso na rota (mapa);
+      `animacao.lua` puro; legenda do mapa com a flâmula
+- [x] Testes: 125 (animação, quadros/marcadores, gráficos/itens/oficinas nos arquivos do mod, gráficos do mod na frente)
+- [x] Roteiro no DF (2026-11-28; mundos de teste apagados; nada salvo; `init.txt` e saves automáticos conferidos):
+  1. Erebor, gráficos: itens do mod no chão com sprite próprio (ferro); conjuntos do DF na frente → sem insígnia;
+     reordenados → insígnia aparece; espada élfica e machado anão empunhados, couraça e elmo de Rohan vestidos.
+  2. Gondor, gráficos: cinto negro, fivela de prata e a Árvore no peito; oficina de Gondor construída (gráfico,
+     receitas de prata fina e bálsamo ligadas, conta como oficina); tropas criadas de Erebor, Lórien e Mordor:
+     elfos com cinto verde e folha, orcs com o Olho, arco élfico e cimitarra orc na mão; painel com o brasão.
+  3. Erebor de novo (gráficos finais): cinto vermelho e fivela de ouro visíveis em todos os anões, inclusive os
+     barbudos; Salão-forja de Erebor; Guarda da Cidadela com a sobreveste; flâmulas no mapa alternando; 125 testes.
+  4. Mordor em ASCII: Fosso de guerra orc com os símbolos `^☼^ /O\ ^%^`; 125 testes.
+- [x] Correções do roteiro: colchete literal no símbolo ASCII da oficina de Gondor quebrava o RAW (agora código 91/93,
+      e o teste procura isso); emblema escondido pela barba dos anões (cinto); Árvore branca sumia na couraça clara
+      (sobreveste negra); brilho do brasão fraco no escudo negro (mais forte).
+
 ## Problemas conhecidos
+- Insígnia é por povo: anões de outras civilizações do mundo também usam a de Erebor (L-19). Escudos grandes e
+  barbas cobrem parte do emblema no peito; o cinto continua visível.
+- Retratos (tela da unidade) seguem os do DF, sem insígnia.
 - A onda de migrantes forçada pode trazer ninguém (o DF decide) — L-15.
 - Mordor (IA) fica pequeno e com moral baixa em partidas longas só com IAs (agricultura fraca + regras dos orcs) —
   balanceamento na v0.17.

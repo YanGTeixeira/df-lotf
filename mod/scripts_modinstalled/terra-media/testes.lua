@@ -3120,6 +3120,121 @@ teste('layout: telas sem texto cortado nem fora do lugar nas resoluções-alvo (
     assert(#achados == 0, table.concat(msgs, ' | '))
 end)
 
+-- v0.15: arte das raças (gráficos dos povos, itens, oficinas) e animações --------------------------------
+teste('animação: quadros das telas (ART-06)', function()
+    local an = reqscript('internal/terra-media/animacao')
+    igual(an.quadro_estandarte(0, 6), 0, 'estandarte começa no 0')
+    igual(an.quadro_estandarte(an.ESTANDARTE_MS * 7, 6), 1, 'estandarte dá a volta')
+    igual(an.quadro_brilho(0, 8), 1, 'brilho começa no início do ciclo')
+    igual(an.quadro_brilho(an.BRILHO_MS * 6, 8), 7, 'último quadro do brilho')
+    igual(an.quadro_brilho(an.BRILHO_MS * 7, 8), 0, 'depois do brilho fica parado')
+    igual(an.quadro_brilho(an.BRILHO_CICLO_MS + 1, 8), 1, 'brilho se repete')
+    igual(an.quadro_brilho(123, 1), 0, 'sem quadros de brilho: parado')
+    igual(an.quadro_marcha(0), 1, 'marcha 1'); igual(an.quadro_marcha(an.MARCHA_MS), 2, 'marcha 2')
+    local acesos = 0
+    for i = 1, 12 do if an.rota_acesa(i, 0) then acesos = acesos + 1 end end
+    igual(acesos, 12 // an.ROTA_PASSO, 'um ponto aceso a cada ROTA_PASSO')
+    assert(an.rota_acesa(1, 0) and an.rota_acesa(2, an.ROTA_MS), 'a luz anda da origem para o destino')
+end)
+
+teste('arte: quadros e marcadores animados existem (ART-06)', function()
+    local arte = reqscript('internal/terra-media/mapa_arte')
+    assert((arte.BRASAO_QUADROS or 0) >= 2, 'brasão com quadros de brilho')
+    assert((arte.ESTANDARTE.quadros or 0) >= 2, 'estandarte com quadros')
+    local tem_m = {}
+    for _, m in ipairs(arte.MARCADORES) do tem_m[m] = true end
+    assert(tem_m.rota_acesa and tem_m['rota_acesa+tinta_destaque'], 'ponto aceso da rota')
+    for _, r in ipairs({'erebor', 'gondor', 'lothlorien', 'mordor'}) do
+        for q = 1, 2 do
+            local m = ('exercito_%s_%d'):format(r, q)
+            assert(tem_m[m], m)
+            for _, f in ipairs({'erebor', 'gondor', 'lothlorien', 'mordor'}) do
+                assert(tem_m[m .. '+tinta_' .. f], m .. ' sobre a tinta de ' .. f)
+            end
+        end
+    end
+end)
+
+-- lê um arquivo do mod instalado (graphics/, objects/)
+local function arquivo_mod(rel)
+    local raiz = reqscript('internal/terra-media/tema').raiz_mod()
+    local f = raiz and io.open(raiz .. '/' .. rel, 'rb')
+    if not f then return nil end
+    local s = f:read('*a')
+    f:close()
+    return s
+end
+
+teste('gráficos dos povos, itens e oficinas (ART-02..04)', function()
+    local cri = assert(arquivo_mod('graphics/graphics_terra_media_criaturas.txt'), 'gráficos das criaturas')
+    local paginas = assert(arquivo_mod('graphics/tile_page_terra_media.txt'), 'páginas')
+    for _, id in ipairs({'DWARF', 'HUMAN', 'ELF', 'GOBLIN'}) do
+        assert(cri:find('[CREATURE_GRAPHICS:' .. id .. ']', 1, true), 'gráficos de ' .. id)
+    end
+    -- toda paleta aponta para uma cópia do mod que existe (senão o DF cai no padrão sem avisar)
+    local n = 0
+    for arq in cri:gmatch('%[LS_PALETTE_FILE:([^%]]+)%]') do
+        assert(arq:find('^images/tm_'), 'paleta fora do mod: ' .. arq)
+        assert(arquivo_mod('graphics/' .. arq), 'paleta ausente: ' .. arq)
+        n = n + 1
+    end
+    assert(n >= 12, 'paletas dos 4 povos')
+    -- insígnia: macho e fêmea em cada povo; Gondor com a sobreveste da couraça
+    local _, ins = cri:gsub('%[LAYER:TM_INSIGNIA_[MF]:TM_INSIGNIAS:', '')
+    igual(ins, 8, 'insígnias (4 povos x 2 castas)')
+    assert(cri:find('ITEM_ARMOR_TM_COURACA_GONDOR', 1, true), 'couraça de Gondor vestida')
+    -- cada item do mod: sprite próprio (chão/estoques) e desenho vestido/empunhado no boneco
+    local itens_raw = assert(arquivo_mod('objects/item_terra_media.txt'), 'itens do mod')
+    local itens_gr = assert(arquivo_mod('graphics/graphics_terra_media_itens.txt'), 'gráficos dos itens')
+    for tipo, id in itens_raw:gmatch('%[ITEM_(%u+):(ITEM_[%u_]+)%]') do
+        assert(itens_gr:find(':' .. id .. ']', 1, true) or itens_gr:find('[WEAPON_GRAPHICS:' .. id .. ']', 1, true),
+            'sprite de ' .. id)
+        if tipo ~= 'FOOD' then assert(cri:find(':' .. id .. '[:%]]'), 'vestido/empunhado: ' .. id) end
+    end
+    -- oficinas: RAW, gráfico, entidade do povo e receitas
+    local edif = assert(arquivo_mod('objects/building_terra_media.txt'), 'oficinas')
+    local ofi_gr = assert(arquivo_mod('graphics/graphics_terra_media_oficinas.txt'), 'gráfico das oficinas')
+    local ent = assert(arquivo_mod('objects/entity_terra_media.txt'), 'entidades')
+    local reac = assert(arquivo_mod('objects/reaction_terra_media.txt'), 'receitas')
+    for _, r in ipairs({'EREBOR', 'GONDOR', 'LOTHLORIEN', 'MORDOR'}) do
+        local tok = 'TM_OFICINA_' .. r
+        assert(edif:find('[BUILDING_WORKSHOP:' .. tok .. ']', 1, true), tok)
+        assert(ofi_gr:find(':WORKSHOP_CUSTOM:' .. tok .. ':3:', 1, true), tok .. ' pronta')
+        local bloco = ent:match('%[ENTITY:TM_' .. r .. '%](.-)%[ENTITY:') or ent:match('%[ENTITY:TM_' .. r .. '%](.*)$')
+        assert(bloco and bloco:find('[PERMITTED_BUILDING:' .. tok .. ']', 1, true), tok .. ' permitida ao reino')
+        assert(reac:find('[BUILDING:' .. tok .. ':NONE]', 1, true), tok .. ' faz receitas do povo')
+        for outro in ent:gmatch('%[PERMITTED_BUILDING:(TM_OFICINA_%u+)%]') do
+            assert(bloco:find(outro, 1, true) or outro ~= tok, 'cada reino só a sua')
+        end
+    end
+    assert(not edif:find(":'%['") and not edif:find(":'%]'"), 'colchete literal quebra o RAW')
+    assert(paginas:find('[TILE_PAGE:TM_OFICINAS]', 1, true) and paginas:find('[TILE_PAGE:TM_ITENS]', 1, true)
+        and paginas:find('[TILE_PAGE:TM_INSIGNIAS]', 1, true), 'páginas do mod')
+end)
+
+-- no mundo carregado: os conjuntos de camadas do mod ficam na frente dos do DF (D-45)
+if dfhack.isMapLoaded() then
+    teste('fortaleza: gráficos dos povos do mod na frente (D-45)', function()
+        local ad = reqscript('internal/terra-media/df_adaptador')
+        local feitos = ad.priorizar_graficos()
+        if not next(feitos) then return end   -- mundo criado sem os gráficos do mod (antes da v0.15)
+        for _, cr in ipairs(df.global.world.raws.creatures.all) do
+            if feitos[cr.creature_id] then
+                local v = cr.graphics.graphics_layer_set
+                for i = 0, feitos[cr.creature_id] - 1 do
+                    local meu = false
+                    for _, p in ipairs(v[i].palette_page) do
+                        if tostring(p.filename):find('^images/tm_') then meu = true end
+                    end
+                    assert(meu, cr.creature_id .. ': conjunto ' .. i .. ' não é do mod')
+                end
+            end
+        end
+        local d2 = ad.priorizar_graficos()   -- idempotente
+        for k, n in pairs(feitos) do igual(d2[k], n, 'de novo ' .. k) end
+    end)
+end
+
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
 teste('telas abrem em todos os idiomas', function()
     local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}

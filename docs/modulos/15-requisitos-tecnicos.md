@@ -63,6 +63,8 @@ Lista consolidada (detalhes no módulo indicado):
 | L-17 | Partes do DF não passam pelo dfint: abas das telas de informações ("Creatures", "Tasks"...) e plurais feitos por sufixo ("Armadilha para Animaiss", "Banco de Traçãoes"); o dfint só lê o dicionário ao abrir o DF | dicionário complementar corrige o que passa pelo dfint; o resto fica registrado em `docs/inventario/` | 09 |
 | L-18 | Nomes que vêm do RAW (cargos, itens) são guardados no mundo já traduzidos quando ele é gerado | o dicionário complementar vale para mundos gerados depois da instalação | 09, 10 |
 | L-16 | O DF 53 não tem pensamento de "árvore derrubada" | desmatamento élfico usa o pensamento `ArtDefacement` (tristeza) + estresse; tokens conferidos pelo adaptador (o que não existir vira só estresse) | 02 |
+| L-19 | Camadas de criatura não têm condição por civilização; móveis e construções do DF não têm por raça; a paleta de roupa por profissão não é usada nos colonos; o DF só anima os golpes do combate | identidade por **povo** (D-45), insígnia (D-46), oficina própria por povo (D-47), animações nas telas do mod (D-48) | 14 |
+| L-20 | O DF usa o primeiro conjunto de camadas de uma criatura e os mods vêm depois dos gráficos do DF | o mod reordena ao carregar o mapa (D-45); em mundos criados antes da v0.15 não há gráficos do mod (nada muda) | 14 |
 
 ## Pesquisas técnicas (Fase 2, versão 0.6) — respondidas em 2026-11-27, ver `pesquisa.md`
 | ID | Pergunta | Bloqueia |

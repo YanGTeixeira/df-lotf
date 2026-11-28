@@ -1240,6 +1240,43 @@ local function construido(b)
     return ok and pronto
 end
 
+-- v0.15 (ART-02, D-45): o DF junta os conjuntos de camadas de uma criatura vindos de vários mods e usa o
+-- PRIMEIRO que serve; os do mod (graphics/graphics_terra_media_criaturas.txt) vêm depois dos do DF. Põe os do
+-- mod na frente (sem apagar nada: só a ordem do vetor muda) e pede ao DF para redesenhar as unidades.
+-- Reconhece os do mod pela paleta (images/tm_*). Idempotente; vale até o mundo ser descarregado.
+-- Retorna {DWARF = n, ...} = quantos conjuntos do mod cada povo tem (vazio = jogo sem os gráficos do mod).
+POVOS_GRAFICOS = {'DWARF', 'HUMAN', 'ELF', 'GOBLIN'}
+function priorizar_graficos()
+    local feitos = {}
+    local alvo = {}
+    for _, id in ipairs(POVOS_GRAFICOS) do alvo[id] = true end
+    for _, cr in ipairs(df.global.world.raws.creatures.all) do
+        if alvo[cr.creature_id] then
+            local v = cr.graphics.graphics_layer_set
+            local nossos, outros = {}, {}
+            for i = 0, #v - 1 do
+                local s, meu = v[i], false
+                for _, p in ipairs(s.palette_page) do
+                    if tostring(p.filename):find('^images/tm_') then meu = true end
+                end
+                table.insert(meu and nossos or outros, s)
+            end
+            if #nossos > 0 then
+                local k = 0
+                for _, s in ipairs(nossos) do v[k] = s; k = k + 1 end
+                for _, s in ipairs(outros) do v[k] = s; k = k + 1 end
+                feitos[cr.creature_id] = #nossos
+            end
+        end
+    end
+    if next(feitos) then
+        for _, u in ipairs(df.global.world.units.all) do
+            pcall(function() u.flags4.any_texture_must_be_refreshed = true end)
+        end
+    end
+    return feitos
+end
+
 -- estruturas da fortaleza no formato de tecnologias.ESTRUTURAS ({fazenda = n, forja = n, ...}): prédios prontos
 function contar_estruturas()
     local c = {}
@@ -1254,7 +1291,11 @@ function contar_estruturas()
                 elseif t == BT.Workshop then
                     local w = b:getSubtype()
                     if w == WT.MetalsmithsForge or w == WT.MagmaForge then soma('forja')
-                    elseif oficinas[w] then soma('oficina') end
+                    elseif oficinas[w] then soma('oficina')
+                    elseif w == WT.Custom then   -- v0.15 (ART-03): a oficina do povo conta como oficina
+                        local raw = df.building_def.find(b:getCustomType())
+                        if raw and tostring(raw.code):match('^TM_OFICINA_') then soma('oficina') end
+                    end
                 elseif t == BT.Furnace then
                     local f = b:getSubtype()
                     if f == FT.Smelter or f == FT.MagmaSmelter then soma('fundicao') end

@@ -20,6 +20,7 @@ local idioma = reqscript('internal/terra-media/idioma')
 local partida = reqscript('internal/terra-media/partida')
 local estruturas = reqscript('internal/terra-media/estruturas')
 local itens_mod = reqscript('internal/terra-media/itens')
+local animacao = reqscript('internal/terra-media/animacao')
 
 local t, num = texto.t, texto.numero
 local L = idioma.L
@@ -247,7 +248,10 @@ function Desenho:onRenderBody(dc)
     end
     -- marcadores, rota e caravanas: peça combinada com a tinta da célula
     local topo = {}
-    for _, c in ipairs(self:rota_celulas(sel)) do topo[c[2] * self.w + c[1]] = 'rota' end
+    local ms = dfhack.getTickCount()
+    for i, c in ipairs(self:rota_celulas(sel)) do   -- v0.15 (ART-06): um ponto aceso corre pela rota
+        topo[c[2] * self.w + c[1]] = animacao.rota_acesa(i, ms) and 'rota_acesa' or 'rota'
+    end
     for k, nome in pairs(self.marcas) do topo[k] = nome end
     for _, cv in ipairs(caravanas_atuais()) do
         local x, y = self:posicao_caravana(cv)
@@ -260,12 +264,13 @@ function Desenho:onRenderBody(dc)
             topo[y * self.w + math.max(0, x - 1)] = ('est_%s_%d'):format(e.tipo, e.var or 2)
         end
     end
-    -- exército: o escudo do dono ao lado da região onde ele está
+    -- exército: a flâmula do dono tremulando ao lado da região onde ele está (v0.15, ART-06)
+    local q = animacao.quadro_marcha(ms)
     for _, ex in ipairs(exercitos_atuais()) do
         if mapa.regiao(ex.posicao) then
             local x, y = self:celula_regiao(ex.posicao)
             x = math.min(self.w - 1, x + 1)
-            topo[y * self.w + x] = 'escudo_' .. ex.reino
+            topo[y * self.w + x] = ('exercito_%s_%d'):format(ex.reino, q)
         end
     end
     for k, nome in pairs(topo) do
@@ -556,6 +561,8 @@ function JanelaMapa:texto_legenda()
     end
     tk[#tk + 1] = NEWLINE
     tk[#tk + 1] = {text = t(L('mapa.legenda_texto')), pen = COLOR_DARKGREY}
+    tk[#tk + 1] = NEWLINE
+    tk[#tk + 1] = {text = t(L('mapa.legenda_exercito')), pen = COLOR_DARKGREY}   -- v0.15: flâmula = exército
     return tk
 end
 

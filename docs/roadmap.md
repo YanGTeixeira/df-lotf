@@ -23,7 +23,8 @@
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
 e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II
-(batalha no DF) · v0.13 conteúdo e estruturas · v0.14 interface do DF e resoluções — detalhes em `historico.md`.
+(batalha no DF) · v0.13 conteúdo e estruturas · v0.14 interface do DF e resoluções · v0.15 arte das raças — detalhes em
+`historico.md`.
 
 ---
 
@@ -99,8 +100,11 @@ do dfint instalável e removível pelo mod, sem perder o dicionário do jogador;
 cortado ou fora do lugar em PT e EN nas grades de 1366×768, 1920×1080 e 2560×1080 (teste automático) e conferidas
 no DF com e sem gráficos.
 
-## v0.15 — Arte das raças
+## v0.15 — Arte das raças ✅ (2026-11-28)
 **Escopo:** ART-02..04, ART-06. Arte procedural no estilo atual (D-21).
+**Critérios:** cada povo reconhecível no DF com gráficos (insígnia do reino sobre os sprites do DF, sem copiá-los);
+itens do mod com sprite próprio e visíveis no boneco; oficina própria de cada povo, com e sem gráficos; animações
+onde o DF permite (telas do mod); conferido no DF com os 4 povos.
 
 ## v0.16 — Multiplayer online real (internet)
 **Objetivo:** jogar pela internet sem abrir portas, com código de convite.

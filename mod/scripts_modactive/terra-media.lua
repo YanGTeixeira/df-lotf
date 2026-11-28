@@ -175,6 +175,7 @@ local function carregar()
     if estado.ativo then ligar() end
     multiplayer.carregar()
     pcall(multiplayer.sincronizar_receitas, true)   -- os RAWs voltam ao original a cada carga do save (P-04)
+    pcall(adaptador.priorizar_graficos)              -- v0.15 (D-45): gráficos dos povos do mod na frente
 end
 
 dfhack.onStateChange[CHAVE] = function(sc)

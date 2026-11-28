@@ -5,7 +5,10 @@
 info.txt                                   metadados do mod (ID terra_media)
 dfint/complemento_pt.csv                   dicionário complementar do dfint (UTF-8; ver docs/inventario)
 arte/                                      PNGs gerados por ferramentas/gerar_arte.py (não edite à mão)
-objects/                                   RAWs (entity_terra_media.txt é GERADO por ferramentas/gerar_entidades.py)
+graphics/                                  GERADO por ferramentas/gerar_graficos.py (v0.15): camadas dos povos com a
+                                           insígnia, sprites dos itens e das oficinas, páginas e paletas
+objects/                                   RAWs (entity_terra_media.txt é GERADO por ferramentas/gerar_entidades.py;
+                                           building_terra_media.txt por ferramentas/gerar_graficos.py)
 scripts_modinstalled/                      disponível sempre (tela de título e dentro do mundo)
   terra-media/sala.lua                     tela da sala + overlays: indicador (fortaleza), botão (título),
                                            sugestão de embarque (tela de escolha do local)
@@ -60,6 +63,7 @@ scripts_modinstalled/                      disponível sempre (tela de título e
                                            botões sobrepostos (v0.14)
     dfint.lua                              CSV do dfint, regras automáticas, instalar/remover com registro (puro)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
+    animacao.lua                           quadro de cada animação das telas pelo tempo (puro, v0.15)
     tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
                                            diálogos (mensagem/confirmar/escolher)
 scripts_modactive/                         só em mundos com o mod ativo
@@ -86,6 +90,9 @@ Regras:
 - Nunca comparar textos exibidos (o dfint traduz em memória) — use ids/tokens.
 - RAW sempre em inglês (L-08); o nome em português vai para `mod/dfint/complemento_pt.csv`.
 - Antes de fechar uma versão: `terra-media/verificar-telas` sem problemas (também roda em `terra-media/testes`).
+- Arte: `python3 ferramentas/gerar_arte.py` (telas do mod) e `python3 ferramentas/gerar_graficos.py [--previa PASTA]`
+  (gráficos do DF; lê a instalação do DF). Mudou itens/oficinas/reinos? Rode os dois e `gerar_entidades.py`.
+  Gráficos em `graphics/` só valem em mundos novos (ou ao recarregar o mundo).
 
 ## Ciclo de trabalho
 1. Editar em `mod/`.

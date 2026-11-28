@@ -160,6 +160,7 @@ TEXTOS = {
     ['mapa.regiao'] = 'Region',
     ['mapa.legenda'] = 'Legend',
     ['mapa.legenda_texto'] = 'Shield: capital   red dot: route',
+    ['mapa.legenda_exercito'] = 'Pennant: army in the field',
     ['mapa.regioes_busca'] = 'Regions (type to search)',
     ['mapa.minha_capital'] = 'My capital',
     ['mapa.sem_reino_motivo'] = 'Choose a realm first (Realm button).',

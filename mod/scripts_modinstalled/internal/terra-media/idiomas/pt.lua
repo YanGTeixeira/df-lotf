@@ -161,6 +161,7 @@ TEXTOS = {
     ['mapa.regiao'] = 'Região',
     ['mapa.legenda'] = 'Legenda',
     ['mapa.legenda_texto'] = 'Escudo: capital   ponto vermelho: rota',
+    ['mapa.legenda_exercito'] = 'Flâmula: exército em campo',
     ['mapa.regioes_busca'] = 'Regiões (digite para buscar)',
     ['mapa.minha_capital'] = 'Minha capital',
     ['mapa.sem_reino_motivo'] = 'Escolha um reino primeiro (botão Reino).',

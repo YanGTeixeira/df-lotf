@@ -1,0 +1,20 @@
+tile_page_terra_media
+
+[OBJECT:TILE_PAGE]
+
+GERADO por ferramentas/gerar_graficos.py - não edite à mão.
+
+[TILE_PAGE:TM_INSIGNIAS]
+	[FILE:images/tm_insignias.png]
+	[TILE_DIM:32:32]
+	[PAGE_DIM_PIXELS:64:160]
+
+[TILE_PAGE:TM_ITENS]
+	[FILE:images/tm_itens.png]
+	[TILE_DIM:32:32]
+	[PAGE_DIM_PIXELS:64:224]
+
+[TILE_PAGE:TM_OFICINAS]
+	[FILE:images/tm_oficinas.png]
+	[TILE_DIM:32:32]
+	[PAGE_DIM_PIXELS:288:512]

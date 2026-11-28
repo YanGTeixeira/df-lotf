@@ -865,10 +865,27 @@ def gerar_marcadores():
         t = Image.new('RGBA', (CEL_W, CEL_H), (0, 0, 0, 0))
         return t, ImageDraw.Draw(t)
 
-    # ponto de rota
+    # ponto de rota (e o ponto aceso que corre pela rota — v0.15, ART-06)
     t, d = novo()
     d.ellipse([6, 12, 14, 20], fill=(150, 30, 20, 255), outline=(40, 10, 5, 255))
     tiles.append(t); nomes.append('rota')
+    t, d = novo()
+    d.ellipse([4, 10, 16, 22], fill=(240, 120, 40, 255), outline=(90, 20, 5, 255), width=2)
+    d.ellipse([8, 14, 12, 18], fill=(255, 230, 150, 255))
+    tiles.append(t); nomes.append('rota_acesa')
+    # exército em marcha (v0.15, ART-06): mastro com a flâmula do reino tremulando, 2 quadros
+    for r in ['erebor', 'gondor', 'lothlorien', 'mordor']:
+        campo, metal = CORES_REINO[r]
+        for q in (1, 2):
+            t, d = novo()
+            d.line([(5, 3), (5, 29)], fill=(70, 45, 25, 255), width=2)
+            d.ellipse([3, 1, 7, 5], fill=metal + (255,))
+            onda = 2 if q == 1 else -2
+            pts = [(6, 5), (12, 5 + onda), (19, 7), (13, 11 - onda), (19, 15), (12, 17 + onda), (6, 15)]
+            d.polygon(pts, fill=campo + (255,), outline=(20, 12, 6, 255))
+            d.line([(6, 10), (11, 10 + onda // 2)], fill=metal + (255,), width=2)
+            d.ellipse([2, 26, 10, 31], fill=(40, 25, 12, 160))
+            tiles.append(t); nomes.append(f'exercito_{r}_{q}')
     # caravana (carroça)
     t, d = novo()
     d.rectangle([2, 10, 18, 19], fill=(150, 100, 50, 255), outline=(40, 25, 10, 255))
@@ -925,7 +942,8 @@ def gerar_marcadores():
             tiles.append(desenhar_estrutura(tipo, var)); nomes.append(f'est_{tipo}_{var}')
     # combinações marcador + tinta (o DF só mistura uma peça sobre o fundo)
     por_nome = dict(zip(nomes, tiles))
-    marcas = [n for n in nomes if n.startswith('escudo_') or n.startswith('est_') or n in ('rota', 'caravana', 'local')]
+    marcas = [n for n in nomes if n.startswith('escudo_') or n.startswith('est_') or n.startswith('exercito_')
+              or n in ('rota', 'rota_acesa', 'caravana', 'local')]
     fundos = [n for n in nomes if n.startswith('tinta_')]
     for m in marcas:
         for f in fundos:
@@ -937,19 +955,39 @@ def gerar_marcadores():
     return nomes
 
 
+BRASAO_QUADROS = 8   # v0.15 (ART-06): quadro 0 = parado; 1..7 = faixa de brilho cruzando o escudo
+
+
 def gerar_brasoes():
-    """Brasões grandes (6x4 células, 120x128 px) para painel, sala e diplomacia."""
+    """Brasões grandes (6x4 células, 120x128 px) para painel, sala e diplomacia; uma linha por quadro de brilho."""
     w, h = 6 * CEL_W, 4 * CEL_H
     ordem = ['erebor', 'gondor', 'lothlorien', 'mordor', None]
-    atlas = Image.new('RGBA', (w * len(ordem), h), (0, 0, 0, 0))
+    atlas = Image.new('RGBA', (w * len(ordem), h * BRASAO_QUADROS), (0, 0, 0, 0))
     for i, r in enumerate(ordem):
         t = Image.new('RGBA', (w * SUPER, h * SUPER), (0, 0, 0, 0))
         d = ImageDraw.Draw(t)
         lado = h * SUPER * 0.95
         desenhar_escudo(d, (w * SUPER - lado * 0.85) / 2, h * SUPER * 0.02, lado * 0.85, lado, r)
-        atlas.paste(t.resize((w, h), Image.LANCZOS), (i * w, 0))
+        base = t.resize((w, h), Image.LANCZOS)
+        for q in range(BRASAO_QUADROS):
+            quadro = base.copy()
+            if q > 0:   # faixa diagonal clara, só onde há escudo
+                luz = Image.new('L', (w, h), 0)
+                dl = ImageDraw.Draw(luz)
+                x = -w * 0.6 + (q - 1) / (BRASAO_QUADROS - 2) * w * 1.6
+                dl.polygon([(x, 0), (x + w * 0.18, 0), (x + w * 0.18 - h * 0.5, h), (x - h * 0.5, h)], fill=200)
+                luz = luz.filter(ImageFilter.GaussianBlur(3))
+                luz = Image.fromarray((np.array(luz, np.float32) * (np.array(base.getchannel('A'), np.float32) / 255))
+                                      .astype(np.uint8))
+                branco = Image.new('RGBA', (w, h), (255, 250, 230, 255))
+                quadro = Image.composite(Image.blend(quadro, branco, 0.7), quadro, luz)
+                quadro.putalpha(base.getchannel('A'))
+            atlas.paste(quadro, (i * w, q * h))
     salvar(atlas, 'brasoes')
     return [f'{r or "neutro"}' for r in ordem]
+
+
+ESTANDARTE_QUADROS = 6   # v0.15 (ART-06): a faixa tremula (onda que corre da esquerda para a direita)
 
 
 def gerar_estandarte(fontes, idioma):
@@ -973,7 +1011,28 @@ def gerar_estandarte(fontes, idioma):
     d.line([(p * 2.2, H - p * 1.6), (W - p * 2.2, H - p * 1.6)], fill=TINTA_CLARA + (255,), width=SUPER)
     f = fontes.obter('negrito', H * 0.38)
     texto_espacado(d, W / 2, H / 2, tr('mod.nome', idioma), f, (120, 30, 20, 255), H * 0.03)
-    salvar(im.resize((wc * CEL_W, hc * CEL_H), Image.LANCZOS), f'estandarte_{idioma}')
+    plano = im.resize((wc * CEL_W, hc * CEL_H), Image.LANCZOS)
+    pw, ph = plano.size
+    atlas = Image.new('RGBA', (pw, ph * ESTANDARTE_QUADROS), (0, 0, 0, 0))
+    arr = np.array(plano)
+    for q in range(ESTANDARTE_QUADROS):
+        quadro = np.zeros_like(arr)
+        fase = 2 * math.pi * q / ESTANDARTE_QUADROS
+        for x in range(pw):
+            ang = 2 * math.pi * x / pw * 1.5 - fase
+            amp = 3.0 * (0.25 + 0.75 * x / pw)   # presa à esquerda, solta à direita
+            dy = int(round(amp * math.sin(ang)))
+            col = np.roll(arr[:, x], dy, axis=0)
+            if dy > 0:
+                col[:dy] = 0
+            elif dy < 0:
+                col[dy:] = 0
+            luz = 1 + 0.10 * math.cos(ang)   # dobra do pano: lado claro e lado escuro
+            col = col.astype(np.float32)
+            col[:, :3] = np.clip(col[:, :3] * luz, 0, 255)
+            quadro[:, x] = col.astype(np.uint8)
+        atlas.paste(Image.fromarray(quadro), (0, q * ph))
+    salvar(atlas, f'estandarte_{idioma}')
     return wc, hc
 
 
@@ -1005,8 +1064,10 @@ def escrever_lua(regioes, mascaras, marcadores, brasoes, estandarte):
     linhas.append('BRASOES = {' + ', '.join(f"'{b}'" for b in brasoes) + '}')
     linhas.append(f"ARQUIVO_BRASOES = '{ARQUIVOS['brasoes']}'")
     linhas.append('BRASAO_CELULAS = {w = 6, h = 4}')
+    linhas.append(f'BRASAO_QUADROS = {BRASAO_QUADROS}   -- linhas do atlas: quadro 0 parado, os outros = brilho')
     arqs = ', '.join(f"{i} = '{ARQUIVOS[f'estandarte_{i}']}'" for i in IDIOMAS)
-    linhas.append(f"ESTANDARTE = {{arquivos = {{{arqs}}}, w = {estandarte[0]}, h = {estandarte[1]}}}")
+    linhas.append(f"ESTANDARTE = {{arquivos = {{{arqs}}}, w = {estandarte[0]}, h = {estandarte[1]}, "
+                  f"quadros = {ESTANDARTE_QUADROS}}}")
     linhas.append(f"ARQUIVO_MOLDURA = '{ARQUIVOS['moldura']}'")
     linhas += [
         '',

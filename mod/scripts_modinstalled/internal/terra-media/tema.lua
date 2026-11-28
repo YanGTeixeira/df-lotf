@@ -7,6 +7,7 @@ local widgets = require('gui.widgets')
 local arte = reqscript('internal/terra-media/mapa_arte')
 local texto = reqscript('internal/terra-media/texto')
 local idioma = reqscript('internal/terra-media/idioma')
+local animacao = reqscript('internal/terra-media/animacao')
 
 local t = texto.t
 local L = idioma.L
@@ -294,7 +295,9 @@ function Brasao:origem_atual()
     local r = self.reino
     if type(r) == 'function' then r = r() end
     local i = INDICE_BRASAO[r or 'neutro'] or INDICE_BRASAO.neutro
-    return {x = (i - 1) * arte.BRASAO_CELULAS.w, y = 0}
+    -- v0.15 (ART-06): de tempos em tempos uma faixa de luz cruza o escudo
+    local q = animacao.quadro_brilho(dfhack.getTickCount(), arte.BRASAO_QUADROS or 1)
+    return {x = (i - 1) * arte.BRASAO_CELULAS.w, y = q * arte.BRASAO_CELULAS.h}
 end
 
 -- Estandarte com o nome do mod
@@ -305,6 +308,11 @@ function Estandarte:init()
     self.largura, self.altura, self.colunas = arte.ESTANDARTE.w, arte.ESTANDARTE.h, arte.ESTANDARTE.w
     self.frame = self.frame or {}
     self.frame.w, self.frame.h = self.largura, self.altura
+end
+
+-- v0.15 (ART-06): a faixa tremula (quadros um embaixo do outro no arquivo)
+function Estandarte:origem_atual()
+    return {x = 0, y = animacao.quadro_estandarte(dfhack.getTickCount(), arte.ESTANDARTE.quadros or 1) * self.altura}
 end
 
 function Estandarte:onRenderBody(dc)

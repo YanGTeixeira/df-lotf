@@ -24,6 +24,12 @@
 - Guerra: marcha (tempo por terreno), eventos com semente fixa, resolução determinística com semente.
 - Vitória: pontuação com casos de empate, conquista total.
 
+## Situação (v0.15)
+- **125 testes automáticos** com a fortaleza carregada (120 na tela de título). A v0.15 acrescentou: quadros das
+  animações, marcadores animados no atlas, gráficos dos povos/itens/oficinas conferidos nos arquivos do mod
+  instalado (paletas existentes, insígnias, cada item com sprite e desenho no boneco, oficina permitida só ao reino
+  e ligada às receitas, sem colchete literal no RAW) e, com a fortaleza, os gráficos do mod na frente dos do DF.
+
 ## Situação (v0.14)
 - **121 testes automáticos** com a fortaleza carregada (117 na tela de título). A v0.14 acrescentou: CSV do dfint
   (aspas, quebra de linha), regras automáticas do dicionário, instalar/remover com chaves repetidas e mudanças do

@@ -300,6 +300,18 @@ idioma empurrado no Painel e a área clicável gigante do "Ramo" em Tecnologias.
 com e sem gráficos. **Correção antiga:** a partida offline esquecia o mundo ao reiniciar o DF. **Testado:** 121
 testes.
 
+### v0.15 — Arte das raças ✅
+**Gráficos dos povos** (ART-02, D-45, D-46): `gerar_graficos.py` monta as camadas de anões, humanos, elfos e
+orcs a partir do DF do jogador (sem copiar sprites) e acrescenta a **insígnia do reino** — cinto nas cores do brasão
+com fivela de metal e o emblema no peito; na couraça de Gondor, a sobreveste negra com a Árvore Branca. O DF usa o
+primeiro conjunto de camadas e os do mod vêm depois: o mod os põe na frente ao carregar o mapa. **Itens** (ART-04):
+sprite próprio dos 7 itens do mod (o metal é recolorido pelo material) e os itens passam a aparecer vestidos e
+empunhados — antes ficavam invisíveis no boneco. **Oficinas** (ART-03, D-47): uma por povo, no estilo da raça, com
+3 estágios de construção, símbolos sem gráficos, receitas do povo e nome em PT. **Animações** (ART-06, D-48): o DF
+só anima golpes; nas telas do mod o estandarte tremula, os brasões brilham, a flâmula do exército tremula no mapa e
+uma luz corre pela rota. **Descartado:** uniformes por profissão nas cores do reino (o DF não usa essa paleta nos
+colonos). **Testado:** 125 testes; roteiro no DF com os 4 povos, com e sem gráficos.
+
 ### Próximas versões
 Ver `roadmap.md`.
 
@@ -312,6 +324,7 @@ mod/                          # pasta que vai para Dwarf Fortress/mods/
   scripts_modactive/          # Lua carregado quando o mod está ativo no save
   scripts_modinstalled/       # Lua disponível sempre (lobby, criar mundo)
   arte/                       # PNGs gerados (mapa, moldura, marcadores, brasões); nome leva hash do conteúdo
+  graphics/                   # gráficos do DF gerados por gerar_graficos.py (povos, itens, oficinas) — v0.15
 docs/
-ferramentas/                  # scripts de dev (deploy, jogador falso, gerar_arte.py, verificar_idiomas.py)
+ferramentas/                  # scripts de dev (deploy, jogador falso, gerar_arte.py, gerar_graficos.py, verificar_idiomas.py)
 ```
