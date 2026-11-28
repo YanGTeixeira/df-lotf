@@ -20,6 +20,9 @@ local mapa = reqscript('internal/terra-media/mapa')
 local guerra = reqscript('internal/terra-media/guerra')
 local racas = reqscript('internal/terra-media/racas')
 local eventos = reqscript('internal/terra-media/eventos')
+local tecnologias = reqscript('internal/terra-media/tecnologias')
+local censo = reqscript('internal/terra-media/censo')
+local reinos_mod = reqscript('internal/terra-media/reinos')
 
 local function M(k, p) return {k = k, p = p} end
 local function R(id) return '@reino.' .. tostring(id) end
@@ -29,18 +32,28 @@ MAX_DIAS_POR_PASSO = 5          -- dias estratégicos processados por mensagem d
 MAX_HISTORICO = 240             -- meses
 MAX_LOG = 300
 DIAS_CANCELAR_PROPOSTA = 56     -- a IA desiste de propostas sem resposta depois disso
+-- v0.11
+OCUPAR_CUSTO = {alimentos = 30, madeira = 20, pedra = 10}   -- colonos levam suprimentos para a região livre (IA-07)
+DIAS_OCUPAR_MIN = 3
+FRACAO_DOMINACAO = 0.5          -- dominação militar: metade das regiões do mapa...
+DIAS_DOMINACAO = 56             -- ...mantida por 2 meses (VIT-05)
+RAZAO_ECONOMICA = 2.5           -- superioridade econômica: riqueza 2,5× a do segundo...
+RIQUEZA_ECONOMICA = 150000      -- ...e acima deste valor...
+MESES_ECONOMICA = 6             -- ...por 6 meses seguidos
 
 function novo()
     return {inicio_tick = nil, tick = nil, dia = 0, modelos = {}, censos = {}, memorias = {}, historico = {},
             log = {}, renda_acum = {}, placar = nil, resultado = nil, guerra = guerra.nova(), semente = 1,
             -- v0.10: bem-estar por reino, efeitos temporários, memória de guerra, eventos e históricos feitos
-            bem = {}, efeitos = {}, memoria = {}, acontecimentos = {}, historicos = {}, semente_ev = 7}
+            bem = {}, efeitos = {}, memoria = {}, acontecimentos = {}, historicos = {}, semente_ev = 7,
+            -- v0.11: pesquisa por reino, ocupações em andamento, estatísticas, feitos e contagem das vitórias
+            tec = {}, ocupacoes = {}, estat = {}, feitos = {}, vitoria = {}}
 end
 
 function normalizar(E)
     E = type(E) == 'table' and E or novo()
     for _, k in ipairs({'modelos', 'censos', 'memorias', 'historico', 'renda_acum', 'bem', 'efeitos', 'memoria',
-                        'acontecimentos', 'historicos'}) do
+                        'acontecimentos', 'historicos', 'tec', 'ocupacoes', 'estat', 'feitos', 'vitoria'}) do
         E[k] = type(E[k]) == 'table' and E[k] or {}
     end
     E.log = type(E.log) == 'table' and E.log or {}
@@ -49,6 +62,7 @@ function normalizar(E)
     E.semente = tonumber(E.semente) or 1
     E.semente_ev = tonumber(E.semente_ev) or 7
     for r, m in pairs(E.modelos) do E.modelos[r] = simulacao.normalizar(m, r) end
+    for r, t in pairs(E.tec) do E.tec[r] = tecnologias.normalizar_estado(t) end
     return E
 end
 
@@ -114,6 +128,50 @@ function iniciar(S)
         S.est.modelos[r] = S.est.modelos[r] or simulacao.novo_ia(r)
         S.est.memorias[r] = S.est.memorias[r] or {}
     end
+    for _, r in ipairs(participantes(S)) do
+        S.est.tec[r] = S.est.tec[r] or tecnologias.novo_estado()
+        S.est.estat[r] = S.est.estat[r] or {}
+        S.est.feitos[r] = S.est.feitos[r] or {}
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Tecnologias e estruturas (v0.11)
+-------------------------------------------------------------------------------
+
+function tecnologias_ativas(S)
+    return not (S.regras and S.regras.tecnologias == false)
+end
+
+function estado_tec(S, reino)
+    S.est.tec[reino] = S.est.tec[reino] or tecnologias.novo_estado()
+    return S.est.tec[reino]
+end
+
+-- estruturas do reino: IA = obras do modelo; humano = prédios contados na fortaleza (censo)
+function estruturas_de(S, reino)
+    local m = S.est.modelos[reino]
+    if m then return m.estruturas or {} end
+    local c = S.est.censos[reino]
+    return (c and c.estruturas) or {}
+end
+
+-- bônus das tecnologias, da especialização e das estruturas (o MESMO cálculo para humano e IA)
+function bonus_de(S, reino)
+    if not (S.est and reino) then return {} end
+    local t = tecnologias_ativas(S) and S.est.tec[reino] or nil
+    return tecnologias.bonus(t, estruturas_de(S, reino))
+end
+
+local function estat(S, reino)
+    S.est.estat[reino] = S.est.estat[reino] or {}
+    return S.est.estat[reino]
+end
+
+local function somar_estat(S, reino, campo, n)
+    if not reino then return end
+    local e = estat(S, reino)
+    e[campo] = (e[campo] or 0) + (n or 1)
 end
 
 -- relógio estratégico: o menor tick entre os humanos conectados; nil se algum ainda não tem fortaleza
@@ -137,14 +195,31 @@ end
 function resumo_reino(S, reino)
     local m = S.est.modelos[reino]
     if m then return simulacao.resumo(m) end
-    return S.est.censos[reino] or {populacao = {total = 0}, recursos = {}, indices = {}, riqueza = 0}
+    local c = S.est.censos[reino]
+    if not c then return {populacao = {total = 0}, recursos = {}, indices = {}, riqueza = 0} end
+    -- humano: índices recalculados com os bônus de tecnologia (o cliente manda só os modificadores do povo)
+    if c.populacao and c.recursos then
+        c.indices = censo.calcular_indices(c.populacao, c.recursos, reinos_mod.obter(reino), bonus_de(S, reino))
+    end
+    return c
+end
+
+-- números de cada reino para a pontuação completa (VIT-03)
+function dados_placar(S, r)
+    local e = S.est.estat[r] or {}
+    local b = S.est.bem[r]
+    local c = S.est.censos[r] or {}
+    return {resumo = resumo_reino(S, r), territorios = simulacao.regioes_do_reino(r, S.territorios),
+            tecnologia = tecnologias.pontos(S.est.tec[r]),
+            estruturas = tecnologias.contar_estruturas(estruturas_de(S, r)),
+            conquistas = (e.regioes_conquistadas or 0) * 2 + (e.batalhas_v or 0) + (e.defesas_v or 0) + (e.ocupadas or 0),
+            artefatos = (e.artefatos or 0) + (tonumber(c.artefatos) or 0),
+            estabilidade = b and ((b.felicidade or 0) + (b.moral or 0)) / 2 or 0}
 end
 
 function calcular_placar(S)
     local por = {}
-    for _, r in ipairs(participantes(S)) do
-        por[r] = {resumo = resumo_reino(S, r), territorios = simulacao.regioes_do_reino(r, S.territorios)}
-    end
+    for _, r in ipairs(participantes(S)) do por[r] = dados_placar(S, r) end
     return pontuacao.calcular(por, S.regras and S.regras.pesos)
 end
 
@@ -159,13 +234,23 @@ local function visao_para(S, reino)
         if S.est.modelos[r] then mercados[r] = simulacao.mercado(S.est.modelos[r])
         else local j = jogador_do_reino(S, r) mercados[r] = j and j.mercado or {} end
     end
-    local resumos = {}
+    local resumos, poderes, bonus_outros = {}, {}, {}
     for _, r in ipairs(participantes(S)) do
-        if r ~= reino and not derrotado(S, r) then resumos[r] = resumo_reino(S, r) end
+        if not derrotado(S, r) then
+            local b = bonus_de(S, r)
+            if r ~= reino then resumos[r] = resumo_reino(S, r) bonus_outros[r] = b end
+            poderes[r] = guerra.poder(r, resumo_reino(S, r), b)
+        end
     end
+    local ocupando = 0
+    for _, o in pairs(S.est.ocupacoes) do if o.reino == reino then ocupando = ocupando + 1 end end
     return {eu = reino, dia = S.est.dia, modelo = S.est.modelos[reino], diplo = diplo.publico(S.diplo),
             reinos = reinos, mercados = mercados, territorios = S.territorios,
-            guerra = guerra.publico(S.est.guerra), resumos = resumos, derrotados = S.est.guerra.derrotados}
+            guerra = guerra.publico(S.est.guerra), resumos = resumos, derrotados = S.est.guerra.derrotados,
+            -- v0.11
+            tec = tecnologias_ativas(S) and estado_tec(S, reino) or nil, bonus = bonus_de(S, reino),
+            bonus_outros = bonus_outros, poderes = poderes, placar = S.est.placar,
+            ocupaveis = ocupaveis(S, reino), ocupando = ocupando, custo_ocupar = OCUPAR_CUSTO}
 end
 
 local function params(S)
@@ -208,6 +293,16 @@ local function agir(S, reino, acao, executar)
             return
         end
     end
+    if acao.tipo == 'pesquisar' or acao.tipo == 'ocupar' then
+        -- paga com itens de verdade, como um humano (os itens são consumidos pela pesquisa / pelos colonos)
+        local custo = acao.tipo == 'pesquisar' and tecnologias.custo(dados.tec, estado_tec(S, reino).esp) or OCUPAR_CUSTO
+        local itens = m and simulacao.itens_do_custo(m, custo)
+        if not itens then
+            registrar(S, {reino = reino, acao = 'falhou', alvo = acao.alvo, motivo = M('ia.motivo.sem_estoque')})
+            return
+        end
+        dados = {tec = dados.tec, regiao = dados.regiao, itens = itens}
+    end
     if acao.tipo == 'propor' and dados.oferta_selecao then
         local itens = m and simulacao.retirar(m, dados.oferta_selecao)
         if not itens then
@@ -222,6 +317,7 @@ local function agir(S, reino, acao, executar)
     for _, r in ipairs(respostas) do
         if r.tipo == 'erro' then
             registrar(S, {reino = reino, acao = 'erro', alvo = acao.alvo, motivo = r.dados and r.dados.mensagem})
+            if (acao.tipo == 'pesquisar' or acao.tipo == 'ocupar') and m then simulacao.receber(m, dados.itens) end
             if acao.tipo == 'formar_exercito' and m then
                 -- a sala recusou: soldados, equipamento e suprimentos voltam ao modelo
                 simulacao.devolver_soldados(m, #dados.tropas)
@@ -340,11 +436,15 @@ local function mensal(S, executar, avisos)
         E.historico[l.reino] = E.historico[l.reino] or {}
         local h = E.historico[l.reino]
         h[#h + 1] = {mes = E.dia // simulacao.DIAS_POR_MES, pontos = l.total, pop = l.brutos.populacao,
-                     riqueza = l.brutos.riqueza, territorio = l.brutos.territorio, militar = math.floor(l.brutos.militar)}
+                     riqueza = l.brutos.riqueza, territorio = l.brutos.territorio, militar = math.floor(l.brutos.militar),
+                     tec = l.brutos.tecnologia}
         while #h > MAX_HISTORICO do table.remove(h, 1) end
     end
     acordos_do_mes(S, executar, avisos)
     renda_humanos(S)
+    estatisticas_do_mes(S, avisos)
+    economica_do_mes(S, avisos)
+    if S.fase == 'fim' then return end
     politica_do_mes(S, avisos)
     eventos_do_mes(S, executar, avisos)
 end
@@ -366,6 +466,22 @@ local function baixas_no_censo(S, reino, n)
     local s = math.min(n, p.soldados or 0)
     p.soldados = (p.soldados or 0) - s
     p.total = math.max(0, (p.total or 0) - n)
+end
+
+-- defesa da região: guarnição do dono (com moral e tecnologia) + exércitos aliados guarnecendo (GUE-12)
+function defesa_com_reforcos(S, reino, regiao)
+    local d = guerra.defesa_da_regiao(reino, resumo_reino(S, reino), regiao, moral(S, reino), bonus_de(S, reino))
+    local rf = guerra.reforcos(S.est.guerra, regiao)
+    if #rf == 0 then return d end
+    local total = d.n * d.forca_media
+    d.reforcos = {}
+    for _, ex in ipairs(rf) do
+        total = total + guerra.forca_exercito(ex) * (tonumber(ex.tec) or 1) / math.max(0.01, d.mult)
+        d.n = d.n + #ex.tropas
+        d.reforcos[#d.reforcos + 1] = {id = ex.id, n = #ex.tropas}
+    end
+    d.forca_media = d.n > 0 and total / d.n or 0
+    return d
 end
 
 -- volta do exército: sobreviventes, saque e sobras de suprimento chegam ao dono
@@ -422,6 +538,19 @@ local function aplicar_guerra(S, a, avisos)
         lembrar(S, a.defensor, 'atacado')
         if not a.res.vitoria then lembrar(S, a.defensor, 'vitoria') end
         local kd = a.res.perdas_d
+        -- estatísticas (VIT-06) e feitos
+        somar_estat(S, a.ex.reino, a.res.vitoria and 'batalhas_v' or 'batalhas_d')
+        if not a.res.vitoria then somar_estat(S, a.defensor, 'defesas_v') end
+        -- reforços na defesa perdem a sua parte (proporcional)
+        for _, rf in ipairs((a.defesa or {}).reforcos or {}) do
+            local ex_r = Gu.exercitos[rf.id]
+            local k = math.min(kd, math.floor(kd * rf.n / math.max(1, a.defesa.n) + 0.5))
+            if ex_r and k > 0 then
+                guerra.baixas_exercito(ex_r, k, 'batalha')
+                kd = kd - k
+                if not a.res.vitoria then somar_estat(S, ex_r.reino, 'defesas_v') end
+            end
+        end
         local m = S.est.modelos[a.defensor]
         if kd > 0 then
             if m then
@@ -440,6 +569,10 @@ local function aplicar_guerra(S, a, avisos)
     elseif a.tipo == 'conquista' or a.tipo == 'eliminado' or a.tipo == 'devastada' then
         avisos[#avisos + 1] = a.msg
         S.territorios_mudaram = true
+        if a.tipo == 'conquista' then
+            somar_estat(S, a.ex.reino, 'regioes_conquistadas')
+            somar_estat(S, a.de, 'regioes_perdidas')
+        end
         if a.tipo == 'eliminado' then
             registrar(S, {reino = a.reino, acao = 'eliminado', alvo = a.por, motivo = a.msg})
         end
@@ -475,9 +608,7 @@ function guerra_dia(S, avisos)
     local E = S.est
     local Gu = E.guerra
     local ctx = {diplo = S.diplo, territorios = S.territorios, dia = E.dia,
-                 defesa = function(reino, regiao)
-                     return guerra.defesa_da_regiao(reino, resumo_reino(S, reino), regiao, moral(S, reino))
-                 end}
+                 defesa = function(reino, regiao) return defesa_com_reforcos(S, reino, regiao) end}
     local ids = {}
     for id in pairs(Gu.exercitos) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -561,7 +692,18 @@ function contexto_racial(S, reino)
             dias_comercio = uc and E.tick and math.max(0, (E.tick - uc) / TICKS_POR_DIA) or nil,
             guerra = {dias_atacado = desde(mem.atacado), dias_vitoria = desde(mem.vitoria),
                       dias_paz = E.dia - (mem.guerra or 0)},
-            efeitos = E.efeitos[reino], dia = E.dia}
+            efeitos = efeitos_com_tecnologia(S, reino), dia = E.dia}
+end
+
+-- efeitos temporários + o efeito permanente das tecnologias e estruturas no bem-estar (felicidade, moral, saúde)
+function efeitos_com_tecnologia(S, reino)
+    local l = {}
+    for _, e in ipairs(S.est.efeitos[reino] or {}) do l[#l + 1] = e end
+    local b = bonus_de(S, reino)
+    if (b.felicidade or 0) ~= 0 or (b.moral or 0) ~= 0 or (b.saude or 0) ~= 0 then
+        l[#l + 1] = {fonte = 'tec', nome = 'tec.efeito_nome', felicidade = b.felicidade, moral = b.moral, saude = b.saude}
+    end
+    return l
 end
 
 -- recalcula o bem-estar de todos os reinos (todo dia: efeitos vencem, estoques mudam)
@@ -586,7 +728,7 @@ end
 
 -- renda diária de território já com a produtividade do povo e a regra dos homens (adaptáveis)
 function renda_do_reino(S, reino)
-    local r = simulacao.renda_territorio(reino, territorios_produtivos(S))
+    local r = simulacao.renda_territorio(reino, territorios_produtivos(S), bonus_de(S, reino))
     local b = S.est.bem[reino]
     local f = (b and b.produtividade or 1) * racas.multiplicador_renda(reino)
     for k, v in pairs(r) do r[k] = v * f end
@@ -629,7 +771,8 @@ local function batalha_invasao(S, reino, inv)
     for i = 1, math.max(1, inv.n or 1) do tropas[i] = {forca = inv.forca or guerra.FORCA_BASE} end
     local ex = {tropas = tropas, postura = 'agressiva', recuo = 0.75, fome = 0,
                 rng = (E.semente_ev * 31 + E.dia * 7919) % 2147483648}
-    local defesa = guerra.defesa_da_regiao(reino, resumo_reino(S, reino), mapa.capital(reino), moral(S, reino))
+    local defesa = guerra.defesa_da_regiao(reino, resumo_reino(S, reino), mapa.capital(reino), moral(S, reino),
+                                           bonus_de(S, reino))
     return guerra.batalha(ex, defesa)
 end
 
@@ -696,6 +839,7 @@ function aplicar_evento(S, ev, avisos)
     end
     if perda then p.recurso = '@recurso.' .. perda.cat end
     if ev.migrantes then p.n = p.n or ev.migrantes end
+    if ev.tipo == 'artefato' and not ev.historico then somar_estat(S, r, 'artefatos') end
     if m then
         -- IA: o efeito vai direto no modelo
         for cat, q in pairs(ev.itens or {}) do
@@ -751,6 +895,196 @@ function historicos_do_dia(S, executar, avisos)
 end
 
 -------------------------------------------------------------------------------
+-- Tecnologias, ocupação, estatísticas e vitórias (v0.11)
+-------------------------------------------------------------------------------
+
+-- começa uma pesquisa (sala.H.pesquisar, humano ou IA). itens = pagamento já retirado (fortaleza / modelo)
+function pesquisar(S, reino, tec, itens)
+    if not tecnologias_ativas(S) then return nil, M('erro.tec.desligadas') end
+    if derrotado(S, reino) then return nil, M('erro.guerra.derrotado') end
+    local e = estado_tec(S, reino)
+    local ctx = {reino = reino, estado = e, estruturas = estruturas_de(S, reino),
+                 pop = (resumo_reino(S, reino).populacao or {})}
+    local ok, motivo = tecnologias.pode_pesquisar(tec, ctx)
+    if not ok then return nil, motivo end
+    local k = tecnologias.falta_recurso(tecnologias.custo(tec, e.esp), simulacao.somar_itens(itens))
+    if k then return nil, M('tec.motivo.recurso', {recurso = '@recurso.' .. k}) end
+    tecnologias.iniciar(e, tec)
+    return e.atual
+end
+
+function especializar(S, reino, ramo)
+    if not tecnologias_ativas(S) then return nil, M('erro.tec.desligadas') end
+    return tecnologias.especializar(estado_tec(S, reino), ramo)
+end
+
+-- pesquisas andam todo dia: velocidade = bônus de pesquisa × produtividade do povo
+function pesquisas_do_dia(S, avisos)
+    if not tecnologias_ativas(S) then return end
+    local E = S.est
+    for _, r in ipairs(participantes(S)) do
+        local e = E.tec[r]
+        if e and e.atual and not derrotado(S, r) then
+            local vel = tecnologias.velocidade(bonus_de(S, r), (E.bem[r] or {}).produtividade)
+            local feita = tecnologias.avancar(e, vel, E.dia)
+            if feita then
+                local t = tecnologias.obter(feita)
+                somar_estat(S, r, 'tecnologias')
+                if t.legado then estat(S, r).legado = E.dia end
+                avisos[#avisos + 1] = M('tec.noticia.concluiu', {reino = R(r), tec = '@tec.' .. feita .. '.nome'})
+                registrar_acontecimento(S, r, 'tec.noticia.concluiu', {reino = R(r), tec = '@tec.' .. feita .. '.nome'})
+                if E.modelos[r] then
+                    E.modelos[r].bonus = bonus_de(S, r)
+                    registrar(S, {reino = r, acao = 'tecnologia', motivo = M('tec.noticia.concluiu',
+                                                                             {reino = R(r), tec = '@tec.' .. feita .. '.nome'})})
+                else
+                    -- humano: receitas liberadas e treino dos especialistas no DF
+                    diplo.novo_evento(S.diplo, {tipo = 'tecnologia', de = r, para = r, chegada_tick = 0, tec = feita})
+                end
+                if t.legado and regras.condicao(S.regras, 'tecnologica') then
+                    avisos[#avisos + 1] = encerrar(S, 'tecnologica', r)
+                    return
+                end
+            end
+        end
+    end
+end
+
+-- regiões livres vizinhas do reino que ninguém está ocupando (IA-07)
+function ocupaveis(S, reino)
+    local l, visto = {}, {}
+    for regiao, dono in pairs(S.territorios or {}) do
+        if dono == reino then
+            for _, v in ipairs(mapa.VIZINHOS[regiao] or {}) do
+                if S.territorios[v] == nil and not S.est.ocupacoes[v] and not visto[v] then
+                    visto[v] = true
+                    l[#l + 1] = v
+                end
+            end
+        end
+    end
+    table.sort(l)
+    return l
+end
+
+-- manda colonos para uma região livre: em `dias` ela passa a ser do reino (se ninguém chegar antes)
+function ocupar(S, reino, regiao, itens)
+    if derrotado(S, reino) then return nil, M('erro.guerra.derrotado') end
+    if not mapa.regiao(regiao) then return nil, M('erro.ocupar.regiao') end
+    if S.territorios[regiao] ~= nil then return nil, M('erro.ocupar.tem_dono') end
+    if S.est.ocupacoes[regiao] then return nil, M('erro.ocupar.em_andamento') end
+    local vizinha = false
+    for _, v in ipairs(mapa.VIZINHOS[regiao] or {}) do if S.territorios[v] == reino then vizinha = true end end
+    if not vizinha then return nil, M('erro.ocupar.longe') end
+    local k = tecnologias.falta_recurso(OCUPAR_CUSTO, simulacao.somar_itens(itens))
+    if k then return nil, M('tec.motivo.recurso', {recurso = '@recurso.' .. k}) end
+    local dias = math.max(DIAS_OCUPAR_MIN, math.ceil(mapa.rota(mapa.capital(reino), regiao) or DIAS_OCUPAR_MIN))
+    S.est.ocupacoes[regiao] = {reino = reino, chega = S.est.dia + dias, inicio = S.est.dia}
+    return dias
+end
+
+function ocupacoes_do_dia(S, avisos)
+    local E = S.est
+    local ids = {}
+    for regiao in pairs(E.ocupacoes) do ids[#ids + 1] = regiao end
+    table.sort(ids)
+    for _, regiao in ipairs(ids) do
+        local o = E.ocupacoes[regiao]
+        if derrotado(S, o.reino) then
+            E.ocupacoes[regiao] = nil
+        elseif E.dia >= o.chega then
+            E.ocupacoes[regiao] = nil
+            if S.territorios[regiao] == nil then
+                S.territorios[regiao] = o.reino
+                S.territorios_mudaram = true
+                somar_estat(S, o.reino, 'ocupadas')
+                avisos[#avisos + 1] = M('ocupar.noticia', {reino = R(o.reino), regiao = '@regiao.' .. regiao})
+                registrar_acontecimento(S, o.reino, 'ocupar.noticia', {reino = R(o.reino), regiao = '@regiao.' .. regiao})
+            else
+                avisos[#avisos + 1] = {para = o.reino, msg = M('ocupar.falhou', {regiao = '@regiao.' .. regiao})}
+            end
+        end
+    end
+end
+
+-- ordem de recuo de um exército do próprio reino
+function recuar_exercito(S, reino, id)
+    local ex = S.est.guerra.exercitos[tonumber(id) or -1]
+    if not ex or ex.reino ~= reino then return nil, M('erro.guerra.exercito_alheio') end
+    if not guerra.recuar(S.est.guerra, ex, {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia}) then
+        return nil, M('erro.guerra.nao_recua')
+    end
+    return ex
+end
+
+-- dominação militar (VIT-05): metade das regiões do mapa por DIAS_DOMINACAO dias
+function dominacao_do_dia(S, avisos)
+    if not regras.condicao(S.regras, 'dominacao') then return end
+    local E = S.est
+    local minimo = math.ceil(#mapa.REGIOES * FRACAO_DOMINACAO)
+    local lider, n_lider = nil, 0
+    for _, r in ipairs(participantes(S)) do
+        local n = simulacao.regioes_do_reino(r, S.territorios)
+        if n > n_lider then lider, n_lider = r, n end
+    end
+    local d = E.vitoria.dominacao
+    if lider and n_lider >= minimo then
+        if not d or d.reino ~= lider then
+            E.vitoria.dominacao = {reino = lider, desde = E.dia}
+            avisos[#avisos + 1] = M('vitoria.aviso_dominacao', {reino = R(lider), n = math.ceil(DIAS_DOMINACAO / 28)})
+        elseif E.dia - d.desde >= DIAS_DOMINACAO then
+            avisos[#avisos + 1] = encerrar(S, 'dominacao', lider)
+        end
+    else
+        E.vitoria.dominacao = nil
+    end
+end
+
+-- superioridade econômica (VIT-05): riqueza muito acima do segundo por MESES_ECONOMICA meses seguidos
+function economica_do_mes(S, avisos)
+    if not regras.condicao(S.regras, 'economica') then return end
+    local E = S.est
+    local l = {}
+    for _, r in ipairs(participantes(S)) do
+        if not derrotado(S, r) then l[#l + 1] = {r = r, v = tonumber(resumo_reino(S, r).riqueza) or 0} end
+    end
+    table.sort(l, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.r < b.r end)
+    local e = E.vitoria.economica
+    if #l >= 2 and l[1].v >= RIQUEZA_ECONOMICA and l[1].v >= RAZAO_ECONOMICA * math.max(1, l[2].v) then
+        if not e or e.reino ~= l[1].r then
+            E.vitoria.economica = {reino = l[1].r, meses = 1}
+            avisos[#avisos + 1] = M('vitoria.aviso_economica', {reino = R(l[1].r), n = MESES_ECONOMICA})
+        else
+            e.meses = e.meses + 1
+            if e.meses >= MESES_ECONOMICA then avisos[#avisos + 1] = encerrar(S, 'economica', e.reino) end
+        end
+    else
+        E.vitoria.economica = nil
+    end
+end
+
+-- estatísticas do mês (picos) e feitos (VIT-06)
+function estatisticas_do_mes(S, avisos)
+    local E = S.est
+    for _, r in ipairs(participantes(S)) do
+        if not derrotado(S, r) then
+            local e = estat(S, r)
+            local res = resumo_reino(S, r)
+            e.pico_pop = math.max(e.pico_pop or 0, (res.populacao or {}).total or 0)
+            e.riqueza_max = math.max(e.riqueza_max or 0, tonumber(res.riqueza) or 0)
+            e.estruturas = tecnologias.contar_estruturas(estruturas_de(S, r))
+            e.regioes_max = math.max(e.regioes_max or 0, simulacao.regioes_do_reino(r, S.territorios))
+            E.feitos[r] = E.feitos[r] or {}
+            for _, f in ipairs(pontuacao.feitos_novos(e, E.feitos[r])) do
+                E.feitos[r][f] = E.dia
+                avisos[#avisos + 1] = {para = r, msg = M('feito.aviso', {feito = '@feito.' .. f .. '.nome'})}
+                registrar_acontecimento(S, r, 'feito.acontecimento', {reino = R(r), feito = '@feito.' .. f .. '.nome'})
+            end
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Dia estratégico
 -------------------------------------------------------------------------------
 
@@ -764,16 +1098,25 @@ local function dia(S, executar, avisos)
         local m = E.modelos[r]
         if m then
             local bem = E.bem[r] or {}
+            m.bonus = bonus_de(S, r)
             local oc = simulacao.passo_dia(m, {eficiencia = dif.eficiencia, renda = renda_do_reino(S, r),
                                                produtividade = bem.produtividade, natalidade = bem.natalidade})
             for _, o in ipairs(oc) do
                 if o.tipo == 'migrantes' or o.tipo == 'morte' then
                     registrar(S, {reino = r, acao = 'economia.' .. o.tipo, motivo = M('ia.motivo.' .. o.tipo, {n = o.n})})
+                elseif o.tipo == 'estrutura' then
+                    registrar(S, {reino = r, acao = 'estrutura', motivo = M('ia.motivo.estrutura_pronta',
+                                                                           {estrutura = '@estrutura.' .. o.id})})
                 end
             end
         end
     end
+    pesquisas_do_dia(S, avisos)
+    if S.fase == 'fim' then return end
+    ocupacoes_do_dia(S, avisos)
     guerra_dia(S, avisos)
+    if S.fase == 'fim' then return end
+    dominacao_do_dia(S, avisos)
     if S.fase == 'fim' then return end
     historicos_do_dia(S, executar, avisos)
     ultimatos_vencidos(S, avisos)
@@ -820,6 +1163,9 @@ function encerrar(S, motivo, vencedor)
     local vs = {}
     for _, v in ipairs(E.resultado.vencedores) do vs[#vs + 1] = R(v) end
     if motivo == 'conquista' then return M('aviso.fim_conquista', {reino = vs[1] or '?'}) end
+    local fim = ({dominacao = 'aviso.fim_dominacao', economica = 'aviso.fim_economica',
+                  tecnologica = 'aviso.fim_tecnologica'})[motivo]
+    if fim then return M(fim, {reino = vs[1] or '?'}) end
     return M('aviso.fim_partida', {reino = vs[1] or '?', n = #vs})
 end
 
@@ -878,9 +1224,17 @@ function publico(S)
     local ac = {}
     local lista = E.acontecimentos or {}
     for i = math.max(1, #lista - 29), #lista do ac[#ac + 1] = lista[i] end
+    local tec, ocup = {}, {}
+    for r, t in pairs(E.tec or {}) do tec[r] = tecnologias.publico(t) end
+    for regiao, o in pairs(E.ocupacoes or {}) do ocup[regiao] = {reino = o.reino, dias = math.max(0, o.chega - E.dia)} end
+    local estr = {}
+    for _, r in ipairs(participantes(S)) do estr[r] = estruturas_de(S, r) end
     return {inicio_tick = E.inicio_tick, tick = E.tick, fim_tick = fim_tick, dia = E.dia, placar = E.placar,
             resultado = E.resultado, guerra = guerra.publico(E.guerra), batedores = batedores(S),
-            bem = bem, efeitos = efeitos, acontecimentos = ac}
+            bem = bem, efeitos = efeitos, acontecimentos = ac,
+            -- v0.11
+            tec = tec, ocupacoes = ocup, estruturas = estr, estat = E.estat, feitos = E.feitos, vitoria = E.vitoria,
+            tecnologias = tecnologias_ativas(S)}
 end
 
 function para_salvar(E)

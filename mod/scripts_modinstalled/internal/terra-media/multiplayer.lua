@@ -21,6 +21,7 @@ local idioma = reqscript('internal/terra-media/idioma')
 local regras_mod = reqscript('internal/terra-media/regras')
 local guerra = reqscript('internal/terra-media/guerra')
 local simulacao = reqscript('internal/terra-media/simulacao')
+local tecnologias = reqscript('internal/terra-media/tecnologias')
 
 -- mensagens (chave + parâmetros); `M` neste arquivo é o estado do multiplayer
 local Msg = idioma.M
@@ -391,6 +392,38 @@ function EVENTO_GUERRA.acontecimento(ev)
     end
 end
 
+-- tecnologia concluída (v0.11, PRO-03): receitas liberadas no DF e treino dos especialistas
+function EVENTO_GUERRA.tecnologia(ev)
+    local t = tecnologias.obter(ev.tec)
+    if not t then return end
+    sincronizar_receitas(true)
+    local treinados = t.habilidade and adaptador.treinar(t.habilidade.grupo, t.habilidade.niveis) or 0
+    anunciar(Msg('tec.aviso.concluida', {tec = '@tec.' .. t.id .. '.nome', receitas = #(t.receitas or {}),
+                                         treinados = treinados}), COLOR_LIGHTGREEN)
+end
+
+-- receitas do DF que dependem de tecnologia (P-04): bloqueadas enquanto o reino não as pesquisou, numa partida
+-- com tecnologias. Fora de partida (ou sem a regra) tudo volta ao normal. forcar: refaz mesmo sem mudança
+function sincronizar_receitas(forcar)
+    M = RT.M
+    if not adaptador.jogo_carregado() then return end
+    local snap = M and M.snapshot
+    local eu = M and meu_jogador()
+    local bloqueadas = {}
+    local p = snap and snap.partida
+    if snap and (snap.fase == 'jogo' or snap.fase == 'fim') and p and p.tecnologias ~= false and eu and eu.reino then
+        local t = (p.tec or {})[eu.reino] or {}
+        if snap.fase == 'jogo' then bloqueadas = tecnologias.receitas_bloqueadas(t.feitas or {}) end
+    end
+    local assinatura = {}
+    for r in pairs(bloqueadas) do assinatura[#assinatura + 1] = r end
+    table.sort(assinatura)
+    local a = table.concat(assinatura, ',')
+    if not forcar and RT.receitas_assinatura == a then return end
+    RT.receitas_assinatura = a
+    pcall(adaptador.definir_receitas, bloqueadas)
+end
+
 -- partida acabou ou saímos da sala: todos os soldados que estavam fora voltam para casa
 function recuperar_soldados()
     if not adaptador.jogo_carregado() then return 0 end
@@ -503,6 +536,7 @@ function TRATAR.sala(d)
         if e and e.reino ~= eu.reino then ctl.escolher_reino(eu.reino) end
     end
     verificar_mundo_da_sala()
+    pcall(sincronizar_receitas)
 end
 function TRATAR.manifesto(d)
     if M.dl and M.dl.m.versao == d.versao then return end   -- manifesto repetido: download já em andamento
@@ -720,6 +754,8 @@ function sair()
     M = RT.M
     if not M then return end
     recuperar_soldados()
+    M.snapshot = nil
+    pcall(sincronizar_receitas)       -- sem partida: todas as receitas voltam
     cliente_enviar('sair', {})
     local era_host = M.papel == 'host'
     desligar()
@@ -786,13 +822,68 @@ function formar_exercito(o)
 end
 function cancelar_acordo(id) return enviar('cancelar_acordo', {id = id}) end
 
+-- tecnologias e expansão (v0.11) ---------------------------------------------------
+
+local function exige_partida()
+    M = RT.M
+    if not (M and M.con and M.con.viva and M.snapshot and M.snapshot.fase == 'jogo') then
+        return Msg('erro.sem_sala')
+    end
+    if not adaptador.jogo_carregado() then return Msg('erro.carregue_fortaleza') end
+    local eu = meu_jogador()
+    if not (eu and eu.reino) then return Msg('erro.sem_reino') end
+end
+
+-- paga um custo {cat = q} com itens da fortaleza e manda a mensagem; se não der, os itens voltam
+local function pagar_e_enviar(tipo, dados, custo)
+    local itens, falta = adaptador.retirar_por_categoria(custo, texto.para_utf8)
+    if not itens then return false, Msg('tec.motivo.recurso', {recurso = '@recurso.' .. tostring(falta)}) end
+    dados.itens = itens
+    if not cliente_enviar(tipo, dados) then
+        adaptador.criar_itens(itens)
+        return false, Msg('erro.sem_conexao')
+    end
+    return true
+end
+
+-- começa uma pesquisa: os recursos saem da fortaleza agora (se a sala recusar, voltam como devolução)
+function pesquisar(tec)
+    local e = exige_partida()
+    if e then return false, e end
+    local p = M.snapshot.partida or {}
+    local eu = meu_jogador()
+    local estado = (p.tec or {})[eu.reino] or {feitas = {}}
+    local ctl = controle()
+    local censo_atual = ctl and ctl.atualizar_censo() or {}
+    local ok, motivo = tecnologias.pode_pesquisar(tec, {reino = eu.reino, estado = estado,
+        estruturas = adaptador.contar_estruturas(), pop = censo_atual.populacao or {}, rec = censo_atual.recursos})
+    if not ok then return false, motivo end
+    return pagar_e_enviar('pesquisar', {tec = tec}, tecnologias.custo(tec, estado.esp))
+end
+
+function especializar(ramo)
+    local e = exige_partida()
+    if e then return false, e end
+    return enviar('especializar', {ramo = ramo})
+end
+
+-- colonos ocupam uma região livre vizinha (IA-07)
+function ocupar(regiao, custo)
+    local e = exige_partida()
+    if e then return false, e end
+    return pagar_e_enviar('ocupar', {regiao = regiao}, custo)
+end
+
+function recuar_exercito(id) return enviar('recuar_exercito', {id = id}) end
+
 -- resumo do censo desta fortaleza para a sala (IA, placar, histórico)
 function informar_censo(resumo)
     M = RT.M
     if not (M and M.snapshot and M.snapshot.fase ~= 'lobby' and resumo) then return false end
     return cliente_enviar('censo', {populacao = resumo.populacao, recursos = resumo.recursos, indices = resumo.indices,
                                     riqueza = resumo.riqueza, abastecimento_dias = resumo.abastecimento_dias,
-                                    camas = resumo.camas, arvores = resumo.arvores})
+                                    camas = resumo.camas, arvores = resumo.arvores,
+                                    estruturas = resumo.estruturas, artefatos = resumo.artefatos})
 end
 
 function reconectar_agora()

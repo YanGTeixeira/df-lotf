@@ -140,6 +140,8 @@ function atualizar_censo()
     resumo.camas = adaptador.contar_camas()
     resumo.arvores = cortes_recentes()
     resumo.estresse = adaptador.estresse_medio()
+    resumo.estruturas = adaptador.contar_estruturas()     -- v0.11: prédios que contam como estruturas
+    resumo.artefatos = adaptador.contar_artefatos()
     estado_mod.registrar_censo(estado, resumo, bruto.tick)
     salvar()
     pcall(multiplayer.informar_censo, resumo)    -- a sala usa para a IA, o placar e o histórico
@@ -172,6 +174,7 @@ local function carregar()
     registrar_local()
     if estado.ativo then ligar() end
     multiplayer.carregar()
+    pcall(multiplayer.sincronizar_receitas, true)   -- os RAWs voltam ao original a cada carga do save (P-04)
 end
 
 dfhack.onStateChange[CHAVE] = function(sc)

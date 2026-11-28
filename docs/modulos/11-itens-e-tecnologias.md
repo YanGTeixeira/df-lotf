@@ -14,7 +14,7 @@ integrados à economia e à progressão (nada decorativo sem função).
 | ITE-02 | Equipamentos: espadas e arcos élficos, machados anões, armaduras de Gondor, elmos de Rohan, armas orcs | ⏳ | 0.13 |
 | ITE-03 | Artefatos únicos: Um Anel, Palantíri, Silmarils, Frasco de Galadriel, Andúril, Glamdring — com efeitos, história e condição de obtenção | ⏳ | 0.13 |
 | ITE-04 | Novas categorias: forja avançada, alquimia, agricultura, culinária (lembas, miruvor), mineração, construção | ⏳ | 0.13 |
-| ITE-05 | Receitas ligadas a tecnologias (desbloqueio) e raças | ⏳ | 0.13 |
+| ITE-05 | Receitas ligadas a tecnologias (desbloqueio) e raças | 🟡 receitas vanilla liberadas pela árvore (v0.11); itens do mod na 0.13 | 0.11 / 0.13 |
 | ITE-06 | Itens com uso econômico/militar real (valor, comércio, bônus de batalha, pontuação) | ⏳ | 0.13 |
 | ITE-07 | Distribuição regional (mithril só em Moria/Erebor profundos etc.) | ⏳ | 0.13 |
 

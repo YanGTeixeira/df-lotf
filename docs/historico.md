@@ -240,6 +240,24 @@ históricos da Terceira Era. Regras novas da partida: frequência dos eventos e 
 (`acompanhamento.md`). **Correções:** invasões exterminavam um reino recém-criado (bando agora do tamanho da
 defesa, baixas até 25%, 2 meses de carência); textos longos cortados na tela Povo.
 
+### v0.11 — Tecnologias, IA completa e vitória completa ✅
+**`tecnologias.lua`** (puro): árvore de 28 tecnologias — 12 comuns e 4 por povo, a última de cada povo é o
+**legado** (vitória tecnológica). Pesquisa uma por vez, paga com itens de verdade (humano retira da fortaleza,
+IA tira do modelo; recusa devolve os itens), exige estruturas, especialistas e adultos; efeitos permanentes em
+bônus (agricultura, mineração, força, defesa, marcha, renda, pesquisa...), receitas do DF liberadas pela própria
+lista de reações da entidade (P-04: aço, ligas, papel, sabão) e treino de habilidade dos especialistas.
+**Especialização** (econômica, militar, cultural, científica). **Estruturas**: no humano, prédios do DF contados no
+censo; na IA, obras com custo e dias. **IA completa**: personalidade por povo e situação, objetivo do mês, obras,
+pesquisa, reação a exércitos inimigos (convoca, chama de volta, recua), reforço de aliados (objetivo "defender",
+guarnição de 2 meses), colonização de regiões livres e ambição de conquista. **Vitória**: dominação, econômica e
+tecnológica além de tempo e conquista (cada uma ligável); 10 categorias de pontuação com perfis de peso;
+estatísticas e feitos; **placar com abas** (classificação e motivo do fim, pontos por categoria, estatísticas e
+feitos, evolução, decisões da IA). Telas novas: **Tecnologias**; botão Colonizar no mapa; chamar de volta e
+objetivo defender no Exército; regras novas na Nova partida. **Testado:** 106 testes; roteiro no DF
+(`acompanhamento.md`). **Correções:** a IA chegava ao legado em 15 meses (dias ×3 e legado só com 14 tecnologias);
+a IA nunca começava guerras (ultimato exigia vantagem que reinos equilibrados não têm, e vinha depois do
+comércio).
+
 ### Próximas versões
 Ver `roadmap.md`.
 

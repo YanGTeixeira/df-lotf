@@ -10,7 +10,8 @@ scripts_modinstalled/                      disponível sempre (tela de título e
                                            sugestão de embarque (tela de escolha do local)
   terra-media/nova-partida.lua             tela "Nova partida": modo (sozinho / rede local) e regras; no lobby o
                                            host usa a mesma tela para alterar as regras
-  terra-media/placar.lua                   placar: ranking, categorias, evolução mensal; decisões da IA (host)
+  terra-media/placar.lua                   placar com abas: classificação e motivo do fim, pontos por categoria,
+                                           estatísticas e feitos, evolução mensal, decisões da IA (host)
   terra-media/inicio.lua                   início direto: tela de progresso + laço que executa o condutor
                                            (`terra-media/inicio <reino> [pasta]`, `gerar`, `parar`)
   terra-media/testes.lua                   testes automáticos (rodam dentro do DF)
@@ -44,6 +45,8 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     racas.lua                              regras de cada povo e necessidades -> felicidade, moral, produtividade
                                            (puro; mesmo cálculo para humano e IA)
     eventos.lua                            eventos aleatórios (9 tipos) e históricos da Terceira Era (puro)
+    tecnologias.lua                        árvore de tecnologias, especialização, estruturas, bônus e receitas
+                                           controladas (puro)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
     tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
                                            diálogos (mensagem/confirmar/escolher)
@@ -53,6 +56,7 @@ scripts_modactive/                         só em mundos com o mod ativo
   terra-media/mapa.lua                     tela do mapa estratégico
   terra-media/diplomacia.lua               tela de diplomacia/comércio + composição de carga (caravana/troca)
   terra-media/povo.lua                     povo e eventos: necessidades, regras da raça, efeitos, acontecimentos
+  terra-media/tecnologias.lua              árvore do reino, detalhes, pesquisar, especializar, estruturas
 ```
 
 Regras:
@@ -135,6 +139,19 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
   v0.10; em mundos antigos vira cansaço + estresse.
 - A tela de chegada do DF ("Você chegou...") segura o tempo até o jogador clicar "Okay" — lembre disso ao testar
   com o jogo despausado pelo WSL. `df.global.enabler.fps = 1000` acelera o jogo nos testes.
+
+## Tecnologias, IA e vitória (v0.11)
+- A pesquisa do humano: a tela Tecnologias retira o custo da fortaleza (`df_adaptador.retirar_por_categoria`, itens
+  marcados com `cat_pagamento`) e manda `pesquisar`; se a sala recusar, os itens voltam como `devolucao`. Colonizar
+  (mapa) funciona igual. A IA paga com `simulacao.itens_do_custo` dentro de `partida.agir`.
+- Ao concluir, o humano recebe o evento `tecnologia`: `multiplayer.sincronizar_receitas` reaplica a lista de reações
+  da entidade (`df_adaptador.definir_receitas`; a lista original fica em `package.loaded['terra-media/receitas-base']`)
+  e `df_adaptador.treinar` sobe a habilidade. As receitas são reaplicadas a cada carga e restauradas ao sair da sala.
+- Para testar dentro de uma fortaleza já carregada: `criar_sala(27016, 'Host', regras.padrao('offline'))`,
+  `escolher_reino('<reino da civ>')`, `iniciar_partida()` (no `multiplayer`), clique "Okay" na chegada e despause.
+  O tempo do DF anda ~2,5 dias por minuto mesmo com `fps = 1000`.
+- Balanceamento: `tecnologias.FATOR_DIAS` e `LEGADO_MINIMO`; `ia.FOLGA_AMBICAO` e `DESCONTO_AMBICAO`; limites das
+  vitórias no topo de `partida.lua`. O teste "10 anos com tecnologias" imprime quando cada coisa acontece.
 
 ## Testar o multiplayer sem um segundo DF
 1. No DF: botão **Sala** → criar sala (porta 27016). Ou via WSL:

@@ -86,6 +86,12 @@ end
 local formatar
 
 local function valor_parametro(v)
+    if type(v) == 'table' and v.k == nil and v[1] ~= nil then
+        -- lista de valores (cada um pode ser '@chave' ou mensagem): "a, b, c"
+        local l = {}
+        for i, x in ipairs(v) do l[i] = valor_parametro(x) end
+        return table.concat(l, ', ')
+    end
     if type(v) == 'table' then return ler(v) end
     if type(v) == 'string' and v:sub(1, 1) == '@' then return L(v:sub(2)) end
     if type(v) == 'number' and v == math.floor(v) then return ('%d'):format(v) end

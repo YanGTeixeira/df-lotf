@@ -16,12 +16,17 @@ IDIOMAS = os.path.join(RAIZ, 'scripts_modinstalled', 'internal', 'terra-media', 
 PREFIXOS = ('mod', 'idioma', 'geral', 'botao', 'console', 'reino', 'regiao', 'terreno', 'arte', 'tipo_regiao',
             'painel', 'pop', 'recurso', 'indice', 'modificador', 'barra', 'mapa', 'titulo', 'sala', 'sinc', 'aviso',
             'motivo', 'rede', 'mundo', 'evento', 'devolucao', 'embarque', 'proposta', 'tratado', 'relacao',
-            'noticia', 'ia', 'diplo', 'carga', 'erro', 'regras', 'placar', 'mercadoria')
+            'noticia', 'ia', 'diplo', 'carga', 'erro', 'regras', 'placar', 'mercadoria',
+            # v0.9..v0.11
+            'guerra', 'exercito', 'relatorio', 'acontecimento', 'raca', 'povo', 'historico', 'tecnologia',
+            'estrutura', 'tec', 'feito', 'ocupar', 'vitoria')
 # telas e widgets: onde texto visível não pode estar escrito direto
 TELAS = [
     os.path.join(RAIZ, 'scripts_modactive', 'terra-media', 'painel.lua'),
     os.path.join(RAIZ, 'scripts_modactive', 'terra-media', 'mapa.lua'),
     os.path.join(RAIZ, 'scripts_modactive', 'terra-media', 'diplomacia.lua'),
+    os.path.join(RAIZ, 'scripts_modactive', 'terra-media', 'tecnologias.lua'),
+    os.path.join(RAIZ, 'scripts_modactive', 'terra-media', 'exercito.lua'),
     os.path.join(RAIZ, 'scripts_modactive', 'terra-media.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'terra-media', 'sala.lua'),
     os.path.join(RAIZ, 'scripts_modinstalled', 'terra-media', 'nova-partida.lua'),

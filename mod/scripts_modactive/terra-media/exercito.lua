@@ -90,7 +90,15 @@ function JanelaExercito:init()
             function() self.destino = proximo(self:regioes_alvo(), self.destino) end),
         linha_escolha(3, 'CUSTOM_O', 'exercito.objetivo',
             function() return L('guerra.objetivo.' .. self.objetivo) end,
-            function() self.objetivo = proximo(guerra.OBJETIVOS, self.objetivo) end),
+            function()
+                local era_defesa = self.objetivo == 'defender'
+                self.objetivo = proximo(guerra.OBJETIVOS, self.objetivo)
+                -- defender (reforço, GUE-12) troca a lista de alvos: eu e os aliados em vez dos inimigos
+                if era_defesa ~= (self.objetivo == 'defender') then
+                    self.alvo = self:inimigos()[1]
+                    self.destino = self:regioes_alvo()[1]
+                end
+            end),
         linha_escolha(4, 'CUSTOM_P', 'exercito.postura',
             function() return L('exercito.postura.' .. self.postura) end,
             function() self.postura = proximo(guerra.ORDEM_POSTURAS, self.postura) end),
@@ -121,7 +129,11 @@ function JanelaExercito:init()
                    on_activate = function() TelaRelatorios{}:show() end},
         tema.Botao{frame = {b = 0, l = 44}, key = 'CUSTOM_A', label = L('exercito.todos'),
                    on_activate = function() self:marcar_todos() end},
-        tema.Botao{frame = {b = 0, l = 66}, key = 'LEAVESCREEN', label = L('geral.fechar'),
+        tema.Botao{frame = {b = 0, l = 62}, key = 'CUSTOM_CTRL_V', label = L('exercito.chamar_volta'),
+                   enabled = function() return self:exercito_para_recuar() ~= nil end,
+                   motivo = function() return L('exercito.nada_para_recuar') end,
+                   on_activate = function() self:recuar() end},
+        tema.Botao{frame = {b = 0, r = 0}, key = 'LEAVESCREEN', label = L('geral.fechar'),
                    on_activate = function() self.parent_view:dismiss() end},
     }
     self.alvo = self:inimigos()[1]
@@ -133,17 +145,44 @@ end
 function JanelaExercito:sala() return mp().estado().sala or {} end
 function JanelaExercito:eu() local e = mp().estado() return e.eu and e.eu.reino end
 
--- reinos em guerra comigo e ainda na partida
+-- reinos em guerra comigo e ainda na partida (objetivo "defender": eu e os meus aliados)
 function JanelaExercito:inimigos()
     local s, eu = self:sala(), self:eu()
     local derrotados = ((s.partida or {}).guerra or {}).derrotados or {}
     local l = {}
+    if self.objetivo == 'defender' then
+        if eu then l[1] = eu end
+        for _, r in ipairs(reinos.ORDEM) do
+            if r ~= eu and not derrotados[r] and diplo.relacao_publica(s.diplomacia, eu, r).alianca then l[#l + 1] = r end
+        end
+        return l
+    end
     for _, r in ipairs(reinos.ORDEM) do
         if r ~= eu and not derrotados[r] and diplo.relacao_publica(s.diplomacia, eu, r).estado == 'guerra' then
             l[#l + 1] = r
         end
     end
     return l
+end
+
+-- meu exército em campo mais recente que ainda pode voltar (marcha, cerco ou guarnição)
+function JanelaExercito:exercito_para_recuar()
+    local eu = self:eu()
+    local achado
+    for _, ex in ipairs(((self:sala().partida or {}).guerra or {}).exercitos or {}) do
+        if ex.reino == eu and (ex.fase == 'marcha' or ex.fase == 'cerco' or ex.fase == 'guarnicao') then achado = ex end
+    end
+    return achado
+end
+
+function JanelaExercito:recuar()
+    local ex = self:exercito_para_recuar()
+    if not ex then return end
+    tema.confirmar(L('exercito.titulo'), L('exercito.confirmar_volta', {n = ex.n, regiao = nome_regiao(ex.destino)}),
+        L('exercito.chamar_volta'), function()
+            mp().recuar_exercito(ex.id)
+            self:atualizar()
+        end, COLOR_YELLOW)
 end
 
 -- regiões do inimigo escolhido, a capital primeiro
@@ -154,6 +193,10 @@ function JanelaExercito:regioes_alvo()
         if dono == self.alvo then l[#l + 1] = regiao end
     end
     local cap = mapa.capital(self.alvo)
+    if self.objetivo == 'defender' and self.alvo == self:eu() then
+        -- reforçar a própria capital não faz sentido: os soldados já estão lá
+        for i = #l, 1, -1 do if l[i] == cap then table.remove(l, i) end end
+    end
     table.sort(l, function(a, b)
         if (a == cap) ~= (b == cap) then return a == cap end
         return nome_regiao(a) < nome_regiao(b)
@@ -189,7 +232,7 @@ end
 function JanelaExercito:motivo_bloqueio()
     local s = self:sala()
     if s.fase ~= 'jogo' then return L('erro.so_partida') end
-    if not self.alvo then return L('exercito.sem_inimigo') end
+    if not self.alvo then return L(self.objetivo == 'defender' and 'exercito.sem_aliado' or 'exercito.sem_inimigo') end
     if not self.destino then return L('erro.guerra.destino_invalido') end
     if #self:tropas() == 0 then return L('erro.guerra.sem_tropas') end
     if #self:tropas() >= adaptador.adultos_no_mapa() then return L('erro.guerra.fortaleza_vazia') end
@@ -223,7 +266,20 @@ function JanelaExercito:atualizar()
     local tk = {}
     self.plano = nil
     if not self.alvo then
-        tk[#tk + 1] = {text = t(L('exercito.sem_inimigo')), pen = COLOR_YELLOW}
+        tk[#tk + 1] = {text = t(L(self.objetivo == 'defender' and 'exercito.sem_aliado' or 'exercito.sem_inimigo')),
+                       pen = COLOR_YELLOW}
+    elseif self.destino and self.objetivo == 'defender' then
+        local dia = (s.partida and s.partida.dia) or 0
+        self.plano = guerra.suprimentos_necessarios(eu, math.max(1, #uids), self.destino, s.diplomacia or {},
+                                                    s.territorios, dia)
+        tk[#tk + 1] = {text = t(L('exercito.reforco_info', {n = #uids, regiao = nome_regiao(self.destino),
+                                                           dias = guerra.DIAS_REFORCO})), pen = COLOR_WHITE}
+        tk[#tk + 1] = NEWLINE
+        if self.plano then
+            tk[#tk + 1] = {text = t(L('exercito.marcha', {ida = self.plano.ida, total = self.plano.dias})), pen = COLOR_GREY}
+        else
+            tk[#tk + 1] = {text = t(L('erro.guerra.sem_rota')), pen = COLOR_LIGHTRED}
+        end
     elseif self.destino then
         local dia = (s.partida and s.partida.dia) or 0
         self.plano = guerra.suprimentos_necessarios(eu, math.max(1, #uids), self.destino, s.diplomacia or {},

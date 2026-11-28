@@ -25,7 +25,7 @@ não só a aparência.
 | RAC-05 | Homens: adaptáveis a vários biomas; agricultura, comércio, expansão, diplomacia, poder militar | ✅ adaptáveis (+15% renda), comércio, expansão | 0.10 |
 | RAC-06 | Orcs: força, hierarquia, conquista, intimidação; valorizam comida, armas, saque e demonstrações de força | ✅ hierarquia, sede de conquista, força e armas | 0.10 |
 | RAC-07 | Necessidades ajustadas por raça: comida, bebida, moradia, felicidade, moral, saúde, produtividade, organização social | ✅ 5 necessidades com peso por povo → felicidade, moral, produtividade | 0.10 |
-| RAC-08 | As diferenças pesam nas decisões da IA (personalidade por raça/cultura) | ⏳ | 0.11 |
+| RAC-08 | As diferenças pesam nas decisões da IA (personalidade por raça/cultura) | ✅ (v0.11) | 0.11 |
 | RAC-09 | Novos reinos (Rohan, Valfenda, Isengard, Condado, Dale…) sem mudar código, só dados — a 1.0 fica com os 4 atuais (D-22) | ⏳ | pós-1.0 |
 | RAC-10 | Unidades próprias por reino (ex.: arqueiros de Lórien, Guarda da Cidadela, uruk-hai) | ⏳ | 0.12 |
 

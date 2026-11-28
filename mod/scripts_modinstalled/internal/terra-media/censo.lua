@@ -3,6 +3,7 @@
 -- Funções puras: não tocam em df.* — podem ser testadas com dados inventados.
 
 local reinos = reqscript('internal/terra-media/reinos')
+local tecnologias = reqscript('internal/terra-media/tecnologias')
 
 -- profissões agrupadas (tokens de df.profession)
 local GRUPOS_PROFISSAO = {
@@ -66,9 +67,9 @@ function classificar_unidade(u)
 end
 
 -- índices estratégicos a partir de população e recursos. Usado pelo censo (humanos) E pela simulação (IA):
--- a mesma fórmula para todos garante a paridade (ECO-03).
-function calcular_indices(pop, rec, reino)
-    local function m(chave) return reinos.modificador(reino, chave) end
+-- a mesma fórmula para todos garante a paridade (ECO-03). bonus (opcional, v0.11) = tecnologias.bonus(...)
+function calcular_indices(pop, rec, reino, bonus)
+    local function m(chave) return reinos.modificador(reino, chave) * tecnologias.fator(bonus, chave) end
     local function r(k) return rec[k] or 0 end
     local adultos = (pop.total or 0) - (pop.criancas or 0)
     local indices = {

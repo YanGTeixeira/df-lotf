@@ -23,13 +23,13 @@ destruição, saque e efeitos políticos e econômicos.
 | GUE-03 | Exército percorre o mapa: tempo por terreno, clima/estação, consumo de suprimentos | ✅ | 0.9 |
 | GUE-04 | Eventos de jornada: emboscadas, criaturas, perda de suprimentos, deserções, atrasos | ✅ | 0.9 |
 | GUE-05 | Ordens antes de partir: objetivo (saquear, sitiar, conquistar, destruir) e condição de recuo | ✅ | 0.9 |
-| GUE-06 | Batalha considerando quantidade, qualidade, equipamento, habilidades, tecnologias, moral, terreno, fortificações e estratégia | 🟡 estratégica (sem tecnologias) | 0.9 / 0.12 (no DF) |
+| GUE-06 | Batalha considerando quantidade, qualidade, equipamento, habilidades, tecnologias, moral, terreno, fortificações e estratégia | 🟡 estratégica (com tecnologias e moral, v0.11) | 0.9 / 0.12 (no DF) |
 | GUE-07 | **Batalha real no DF do defensor humano**: os atacantes aparecem como um cerco e lutam com as unidades dele | 🔬 | 0.12 |
 | GUE-08 | Cercos, invasões, defesa de fortaleza | 🔬 | 0.12 |
 | GUE-09 | Conquista de territórios no mapa estratégico (ocupação de região) | ✅ | 0.9 |
 | GUE-10 | Destruição de estruturas e captura de recursos (saque real: itens saem do defensor e voltam ao atacante) | 🟡 saque real e região devastada (0.9); estruturas no DF (0.12) | 0.9 / 0.12 |
 | GUE-11 | Sobreviventes e saque voltam com a marcha de volta; relatório ao atacante | ✅ | 0.9 |
-| GUE-12 | Defesa automática: reino reage a ameaças (inclusive IA) — guarnição, reforço de aliados | ⏳ | 0.11 |
+| GUE-12 | Defesa automática: reino reage a ameaças (inclusive IA) — guarnição, reforço de aliados | ✅ (v0.11: defender/guarnição, reação da IA) | 0.11 |
 | GUE-13 | Consequências: reputação, economia (perdas), território, eliminação de reino (capital perdida) | ✅ | 0.9 |
 | GUE-14 | Passagem diplomática afeta rotas | ✅ | 0.9 |
 

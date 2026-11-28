@@ -1077,3 +1077,197 @@ function parar_cortes(chave)
     local ok, eventful = pcall(require, 'plugins.eventful')
     if ok then eventful.onJobCompleted[chave] = nil end
 end
+
+-------------------------------------------------------------------------------
+-- Tecnologias e estruturas (v0.11)
+-------------------------------------------------------------------------------
+
+local tecnologias_mod = reqscript('internal/terra-media/tecnologias')
+local censo_mod = reqscript('internal/terra-media/censo')
+
+local function construido(b)
+    local ok, pronto = pcall(function() return b:getBuildStage() >= b:getMaxBuildStage() end)
+    return ok and pronto
+end
+
+-- estruturas da fortaleza no formato de tecnologias.ESTRUTURAS ({fazenda = n, forja = n, ...}): prédios prontos
+function contar_estruturas()
+    local c = {}
+    local function soma(k) c[k] = (c[k] or 0) + 1 end
+    local BT, WT, FT = df.building_type, df.workshop_type, df.furnace_type
+    local oficinas = {[WT.Craftsdwarfs] = true, [WT.Masons] = true, [WT.Carpenters] = true}
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if construido(b) then
+            pcall(function()
+                local t = b:getType()
+                if t == BT.FarmPlot then soma('fazenda')
+                elseif t == BT.Workshop then
+                    local w = b:getSubtype()
+                    if w == WT.MetalsmithsForge or w == WT.MagmaForge then soma('forja')
+                    elseif oficinas[w] then soma('oficina') end
+                elseif t == BT.Furnace then
+                    local f = b:getSubtype()
+                    if f == FT.Smelter or f == FT.MagmaSmelter then soma('fundicao') end
+                elseif t == BT.TradeDepot then soma('mercado')
+                elseif t == BT.Bookcase then soma('biblioteca')
+                elseif t == BT.Weaponrack or t == BT.Armorstand then soma('quartel')
+                elseif t == BT.Statue then soma('templo') end
+            end)
+        end
+    end
+    local ok, n = pcall(function() return #df.global.world.event.constructions end)
+    if not ok then ok, n = pcall(function() return #df.global.world.constructions end) end
+    if ok and n >= tecnologias_mod.MURALHA_CONSTRUCOES then c.muralha = 1 end
+    return c
+end
+
+-- artefatos que são da fortaleza (obras lendárias dos humores estranhos, artefatos de eventos)
+function contar_artefatos()
+    local n = 0
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        if it.flags.artifact and item_disponivel(it) then n = n + 1 end
+    end
+    return n
+end
+
+-- categoria estratégica de um item do DF (a mesma do censo)
+local function categoria_item(it)
+    local tipo = df.item_type[it:getType()]
+    local d = {tipo = tipo}
+    if ARMADURA_COM_NIVEL[tipo] then
+        local def = dfhack.items.getSubtypeDef(it:getType(), it:getSubtype())
+        d.nivel_armadura = def and def.armorlevel or 0
+    end
+    if tipo == 'BOULDER' or tipo == 'BAR' or tipo == 'COIN' then
+        local mi = dfhack.matinfo.decode(it)
+        if mi then
+            if mi.inorganic then d.material, d.minerio = mi.inorganic.id, mi.inorganic.flags.METAL_ORE end
+            d.metal = mi.material and mi.material.flags.IS_METAL or false
+        end
+    end
+    return censo_mod.categoria_do_item(d)
+end
+
+-- paga um custo {cat = q} com itens da fortaleza (unidades = tamanho da pilha, como no censo). Confere antes:
+-- se faltar algo, nada sai e volta nil, categoria. Senão retira e devolve os itens serializados (cada um com a
+-- categoria do pagamento, para a sala conferir)
+function retirar_por_categoria(custo, nome_utf8)
+    local cand, tem = {}, {}
+    for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+        local f = it.flags
+        if item_disponivel(it) and not f.in_building and not f.artifact and not f.in_job and not f.forbid
+                and not f.owned and not (f.in_inventory and dfhack.items.getHolderUnit(it)) then
+            local cat = categoria_item(it)
+            if cat and custo[cat] then
+                cand[cat] = cand[cat] or {}
+                table.insert(cand[cat], it)
+                tem[cat] = (tem[cat] or 0) + it:getStackSize()
+            end
+        end
+    end
+    for cat, q in pairs(custo) do
+        if (tem[cat] or 0) < q then return nil, cat end
+    end
+    local itens, remover = {}, {}
+    for cat, q in pairs(custo) do
+        local falta = q
+        for _, it in ipairs(cand[cat] or {}) do
+            if falta <= 0 then break end
+            local s = serializar(it)
+            s.conteudo = nil
+            local n = it:getStackSize()
+            local tira = math.min(n, falta)
+            s.valor = math.floor((s.valor or 0) * tira / math.max(1, n))
+            s.pilha, s.cat_pagamento = tira, cat
+            if nome_utf8 then s.nome = nome_utf8(descricao(it)) end
+            if tira >= n then remover[#remover + 1] = it else it.stack_size = n - tira end
+            falta = falta - tira
+            itens[#itens + 1] = s
+        end
+    end
+    for _, it in ipairs(remover) do dfhack.items.remove(it) end
+    return itens
+end
+
+-- receitas da entidade do jogador (P-04): tira da lista de reações das oficinas as bloqueadas ({codigo = true}) e
+-- devolve as liberadas. A lista original vem do RAW e fica guardada por mundo + entidade (a mudança vive só na
+-- memória: o DF recarrega os RAWs ao abrir o save). Retorna quantas ficaram bloqueadas
+function definir_receitas(bloqueadas)
+    local civ = df.historical_entity.find(df.global.plotinfo.civ_id)
+    if not (civ and civ.entity_raw) then return 0 end
+    local raw = civ.entity_raw
+    local lista = raw.workshops.permitted_reaction_id
+    local guardadas = package.loaded['terra-media/receitas-base'] or {}
+    package.loaded['terra-media/receitas-base'] = guardadas
+    local chave = tostring(id_mundo()) .. ':' .. tostring(raw.code)
+    if not guardadas[chave] then
+        local b = {}
+        for i = 0, #lista - 1 do b[#b + 1] = lista[i] end
+        guardadas[chave] = b
+    end
+    local reacoes = df.global.world.raws.reactions.reactions
+    local nova, n = {}, 0
+    for _, id in ipairs(guardadas[chave]) do
+        local r = reacoes[id]
+        if r and (bloqueadas or {})[r.code] then n = n + 1 else nova[#nova + 1] = id end
+    end
+    lista:resize(0)
+    for _, id in ipairs(nova) do lista:insert('#', id) end
+    return n
+end
+
+-- reações que a entidade do jogador permite agora (para testes e para a tela)
+function receitas_permitidas()
+    local civ = df.historical_entity.find(df.global.plotinfo.civ_id)
+    local l = {}
+    if not (civ and civ.entity_raw) then return l end
+    local reacoes = df.global.world.raws.reactions.reactions
+    for _, id in ipairs(civ.entity_raw.workshops.permitted_reaction_id) do
+        local r = reacoes[id]
+        if r then l[r.code] = true end
+    end
+    return l
+end
+
+local HABILIDADES_GRUPO = {
+    mineiros = {'MINING'},
+    metalurgicos = {'SMELT', 'FORGE_WEAPON', 'FORGE_ARMOR', 'FORGE_FURNITURE', 'METALCRAFT'},
+    artesaos = {'MASONRY', 'CARPENTRY', 'STONECRAFT', 'WOODCRAFT', 'WEAVING', 'CLOTHESMAKING'},
+    trabalhadores = {'PLANT', 'BREWING', 'COOK', 'WOOD_CUTTING'},
+}
+
+-- treino dos especialistas (PRO-03): +niveis na melhor habilidade do grupo de cada cidadão do grupo
+-- (soldados: a melhor habilidade de combate). Retorna quantos foram treinados
+function treinar(grupo, niveis)
+    local utils = require('utils')
+    niveis = math.max(1, math.floor(niveis or 1))
+    local lista = grupo == 'soldados' and HABILIDADES_COMBATE or HABILIDADES_GRUPO[grupo]
+    if not lista then return 0 end
+    local n = 0
+    for _, u in ipairs(cidadaos_vivos()) do
+        local alma = u.status and u.status.current_soul
+        local c = censo_mod.classificar_unidade({profissao = df.profession[u.profession], militar = u.military.squad_id ~= -1,
+            crianca = dfhack.units.isChild(u) or dfhack.units.isBaby(u),
+            nobre = (dfhack.units.getNoblePositions(u) or nil) ~= nil})
+        if alma and c == grupo then
+            local melhor, nivel = nil, -1
+            for _, nome_hab in ipairs(lista) do
+                local s = df.job_skill[nome_hab]
+                if s then
+                    local v = dfhack.units.getNominalSkill(u, s, false) or 0
+                    if v > nivel then melhor, nivel = s, v end
+                end
+            end
+            if melhor then
+                local achou = false
+                for _, sk in ipairs(alma.skills) do
+                    if sk.id == melhor then sk.rating = math.min(20, sk.rating + niveis) achou = true end
+                end
+                local ok = achou or pcall(utils.insert_sorted, alma.skills,
+                                          {new = true, id = melhor, rating = math.min(20, niveis)}, 'id')
+                if ok then n = n + 1 end
+            end
+        end
+    end
+    return n
+end

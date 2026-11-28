@@ -24,6 +24,14 @@
 - Guerra: marcha (tempo por terreno), eventos com semente fixa, resolução determinística com semente.
 - Vitória: pontuação com casos de empate, conquista total.
 
+## Situação (v0.11)
+- **106 testes automáticos** com a fortaleza carregada (102 sem fortaleza). A v0.11 acrescentou: árvore por povo,
+  requisitos, custo, especialização, receitas e estruturas; obras da IA; pesquisa do humano paga com itens e
+  devolução na recusa; especialização e pesquisa da IA pela personalidade; colonização; reforço (guarnição, recuo,
+  fim da aliança); personalidades; vitórias por dominação, riqueza e tecnologia (e condição desligada); 10
+  categorias, perfis e feitos; partida de 10 anos com tecnologias, obras, colonização e guerra sem valores
+  inválidos; chaves geradas do catálogo; tela Tecnologias nos 2 idiomas.
+
 ## Situação (v0.10)
 - **97 testes automáticos** com a fortaleza carregada (93 sem fortaleza). A v0.10 acrescentou: necessidades →
   felicidade/moral/produtividade para os 4 povos; 3–4 regras por povo, cada uma com efeito medido (anões sem

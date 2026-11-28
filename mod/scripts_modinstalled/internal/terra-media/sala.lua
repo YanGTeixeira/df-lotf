@@ -338,7 +338,8 @@ function H.censo(S, con, d, agora, saidas, j)
     S.est.censos[j.reino] = {populacao = numeros(d.populacao), recursos = numeros(d.recursos),
                              indices = numeros(d.indices), riqueza = tonumber(d.riqueza) or 0,
                              abastecimento_dias = tonumber(d.abastecimento_dias), tick = j.tick,
-                             camas = tonumber(d.camas), arvores = tonumber(d.arvores)}
+                             camas = tonumber(d.camas), arvores = tonumber(d.arvores),
+                             estruturas = numeros(d.estruturas, 20), artefatos = tonumber(d.artefatos)}
     -- o placar mostra logo os números do censo (sem esperar o fim do mês); o histórico continua mensal
     if S.fase == 'jogo' then S.est.placar = partida.calcular_placar(S) end
 end
@@ -449,7 +450,8 @@ end
 -------------------------------------------------------------------------------
 
 ACOES_IA = {propor = true, responder_proposta = true, cancelar_proposta = true, enviar_caravana = true,
-            declarar_guerra = true, romper_tratado = true, cancelar_acordo = true, formar_exercito = true}
+            declarar_guerra = true, romper_tratado = true, cancelar_acordo = true, formar_exercito = true,
+            pesquisar = true, especializar = true, ocupar = true, recuar_exercito = true}
 
 -- executa uma ação em nome de um reino da IA. As saídas endereçadas à "conexão" da IA voltam como resposta;
 -- as demais (avisos para todos, para humanos) seguem em `saidas`.
@@ -594,8 +596,9 @@ function H.formar_exercito(S, con, d, agora, saidas, j)
     local ex, err
     if not e then
         S.est = S.est or partida.novo()
+        local b = partida.bonus_de(S, j.reino)
         ex, err = guerra.formar(S.est.guerra, {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia,
-                                               tick = j.tick}, j.reino, d, not j.ia)
+                                               tick = j.tick, marcha = b.marcha}, j.reino, d, not j.ia)
         if not ex then e = erro(con, 'guerra', err) end
     end
     if e then
@@ -610,13 +613,89 @@ function H.formar_exercito(S, con, d, agora, saidas, j)
         return saidas, e
     end
     ex.moral = partida.moral(S, j.reino)       -- v0.10: o bem-estar do reino pesa na batalha
+    ex.tec = 1 + (tonumber(partida.bonus_de(S, j.reino).forca) or 0)   -- v0.11: tecnologias militares
     if j.ia and type(d.equip) == 'table' then ex.equip = {armas = tonumber(d.equip.armas) or 0,
                                                           armaduras = tonumber(d.equip.armaduras) or 0} end
-    aviso(saidas, M('guerra.noticia.partiu', {a = R(j.reino), b = R(d.alvo), regiao = '@regiao.' .. ex.destino,
-                                              n = #ex.tropas}))
-    avisar_reino(S, saidas, d.alvo, M('guerra.aviso.batedores', {de = R(j.reino), regiao = '@regiao.' .. ex.destino,
-                                                                n = ex.dias_ida, tropas = #ex.tropas}))
+    if ex.objetivo == 'defender' then
+        aviso(saidas, M('guerra.noticia.reforco', {a = R(j.reino), b = R(d.alvo), regiao = '@regiao.' .. ex.destino,
+                                                   n = #ex.tropas}))
+    else
+        aviso(saidas, M('guerra.noticia.partiu', {a = R(j.reino), b = R(d.alvo), regiao = '@regiao.' .. ex.destino,
+                                                  n = #ex.tropas}))
+        avisar_reino(S, saidas, d.alvo, M('guerra.aviso.batedores', {de = R(j.reino), regiao = '@regiao.' .. ex.destino,
+                                                                    n = ex.dias_ida, tropas = #ex.tropas}))
+    end
     saidas[#saidas + 1] = {para = con, tipo = 'exercito_formado', dados = {id = ex.id, ref = d.ref, dias = ex.dias_ida}}
+    difusao_sala(S, saidas)
+end
+
+-- ordem de recuo de um exército em campo (humano ou IA)
+function H.recuar_exercito(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    if e then return saidas, e end
+    local ex, err = partida.recuar_exercito(S, j.reino, d.id)
+    if not ex then return saidas, erro(con, 'guerra', err) end
+    avisar_reino(S, saidas, j.reino, M('guerra.aviso.recuou', {regiao = '@regiao.' .. ex.destino, n = ex.dias_volta}))
+    difusao_sala(S, saidas)
+end
+
+-- Tecnologias e expansão (v0.11) ---------------------------------------------------
+
+-- pagamento recusado: os itens voltam à fortaleza do humano
+local function devolver_pagamento(S, j, d, motivo)
+    if not j.ia and j.reino and type(d.itens) == 'table' and #d.itens > 0 then
+        diplo.novo_evento(S.diplo, {tipo = 'devolucao', de = j.reino, para = j.reino, chegada_tick = 0,
+                                    itens = d.itens, motivo = motivo})
+    end
+end
+
+local function itens_validos(d)
+    local l = {}
+    if type(d.itens) ~= 'table' then return l end
+    for i = 1, math.min(#d.itens, diplo.MAX_ITENS) do
+        if type(d.itens[i]) == 'table' then l[#l + 1] = d.itens[i] end
+    end
+    return l
+end
+
+-- começa uma pesquisa. Humano: os itens do custo JÁ saíram da fortaleza; IA: saíram do modelo (partida.agir)
+function H.pesquisar(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    local atual, err
+    if not e then
+        atual, err = partida.pesquisar(S, j.reino, d.tec, itens_validos(d))
+        if not atual then e = erro(con, 'tecnologia', err) end
+    end
+    if e then
+        devolver_pagamento(S, j, d, 'pesquisa_recusada')
+        return saidas, e
+    end
+    avisar_reino(S, saidas, j.reino, M('tec.aviso.iniciou', {tec = '@tec.' .. atual.id .. '.nome', n = atual.total}))
+    difusao_sala(S, saidas)
+end
+
+function H.especializar(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    if e then return saidas, e end
+    local ok, err = partida.especializar(S, j.reino, d.ramo)
+    if not ok then return saidas, erro(con, 'tecnologia', err) end
+    aviso(saidas, M('tec.noticia.especializou', {reino = R(j.reino), ramo = '@tec.ramo.' .. tostring(d.ramo)}))
+    difusao_sala(S, saidas)
+end
+
+-- manda colonos ocupar uma região livre vizinha (IA-07; humanos também)
+function H.ocupar(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    local dias, err
+    if not e then
+        dias, err = partida.ocupar(S, j.reino, d.regiao, itens_validos(d))
+        if not dias then e = erro(con, 'ocupar', err) end
+    end
+    if e then
+        devolver_pagamento(S, j, d, 'ocupacao_recusada')
+        return saidas, e
+    end
+    aviso(saidas, M('ocupar.partiram', {reino = R(j.reino), regiao = '@regiao.' .. d.regiao, n = dias}))
     difusao_sala(S, saidas)
 end
 

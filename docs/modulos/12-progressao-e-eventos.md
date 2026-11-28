@@ -7,11 +7,11 @@ conhecimento, população, especialistas e tempo; e eventos aleatórios/históri
 ## Requisitos
 | ID | Requisito | Estado | Versão |
 |---|---|---|---|
-| PRO-01 | Árvore de tecnologias em dados (por raça + ramo comum) | ⏳ | 0.11 |
-| PRO-02 | Pesquisa consome recursos reais, exige infraestrutura (ex.: biblioteca/forja), especialistas (habilidade no DF) e tempo | ⏳ | 0.11 |
-| PRO-03 | Tecnologia desbloqueia estruturas, equipamentos, habilidades, métodos de produção, bônus estratégicos | ⏳ | 0.11 |
-| PRO-04 | Especializações: econômica, militar, cultural, científica | ⏳ | 0.11 |
-| PRO-05 | Exemplos: metalurgia avançada (anões), saber e artesanato élfico, engenharia militar (homens), forja e combate orc | ⏳ | 0.11 |
+| PRO-01 | Árvore de tecnologias em dados (por raça + ramo comum) | ✅ (v0.11) | 0.11 |
+| PRO-02 | Pesquisa consome recursos reais, exige infraestrutura (ex.: biblioteca/forja), especialistas (habilidade no DF) e tempo | ✅ (v0.11) | 0.11 |
+| PRO-03 | Tecnologia desbloqueia estruturas, equipamentos, habilidades, métodos de produção, bônus estratégicos | ✅ (v0.11) | 0.11 |
+| PRO-04 | Especializações: econômica, militar, cultural, científica | ✅ (v0.11) | 0.11 |
+| PRO-05 | Exemplos: metalurgia avançada (anões), saber e artesanato élfico, engenharia militar (homens), forja e combate orc | ✅ (v0.11) | 0.11 |
 | PRO-06 | Eventos: mina rara, epidemia, invasão de criaturas, disputa interna, migração, desastre, descoberta arqueológica, revolta, artefato lendário | ✅ os 9 (`eventos.lua`) | 0.10 |
 | PRO-07 | Eventos com efeito real no DF (humano) e no modelo (IA) | ✅ | 0.10 |
 | PRO-08 | Eventos históricos da Terceira Era (opcionais por regra da partida) | ✅ 7 eventos, regra "Eventos da Terceira Era" | 0.10 |
@@ -37,6 +37,20 @@ partida, própria dos eventos). O mesmo evento vale para os dois lados:
 em Dol Guldur (6%), o Conselho Branco (18%), o retorno a Mordor (32%), o Monte da Perdição arde (46%), um
 mensageiro em Erebor (60%), o Conselho de Elrond (72%), o cerco de Gondor (85%). Cada um é uma notícia para todos e
 aplica efeitos (moral, migrantes, armas, invasões) nos reinos citados.
+
+## Tecnologias (v0.11, `tecnologias.lua`)
+- 28 tecnologias: 12 comuns (agricultura avançada, mineração aprimorada, ligas, metalurgia avançada, comércio
+  organizado, treinamento militar, fortificações, logística, escrita, medicina, festivais, arquitetura) e 4 por
+  povo; a última de cada povo é o **legado** (Legado de Durin, Árvore Branca, Espelho de Galadriel, Olho sem
+  Pálpebra), que exige 14 tecnologias concluídas e dá a vitória tecnológica.
+- Uma pesquisa por vez; custo em itens (humano retira da fortaleza; IA tira do modelo); requisitos de
+  tecnologias, estruturas, especialistas e adultos; dias da tabela × 3 (`FATOR_DIAS`), acelerados pelo bônus de
+  pesquisa e pela produtividade do povo.
+- Efeitos permanentes: bônus estratégicos (mesma conta para humano e IA), receitas do DF liberadas (P-04: aço,
+  ligas, papel, sabão), +1 nível de habilidade nos especialistas.
+- Especialização (uma vez): −25% de custo e dias no ramo + bônus do ramo.
+- Estruturas: fazenda, oficina, fundição, forja, mercado, biblioteca, quartel, templo, muralha. No humano são
+  prédios do DF contados pelo censo; na IA são obras com custo e dias.
 
 ## Reusar / adaptar / criar
 | Necessidade | Do DF | Como |

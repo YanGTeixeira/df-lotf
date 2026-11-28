@@ -122,6 +122,9 @@ function PainelReino:init()
                 -- povo e eventos (v0.10): necessidades, regras da raça, acontecimentos
                 tema.Botao{frame = {t = 1, r = 0}, key = 'CUSTOM_V', label = L('botao.povo'), cor = COLOR_YELLOW,
                            on_activate = function() dfhack.run_script('terra-media/povo') end},
+                -- tecnologias (v0.11): árvore, pesquisa, estruturas e especialização
+                tema.Botao{frame = {t = 2, r = 0}, key = 'CUSTOM_T', label = L('botao.tecnologias'), cor = COLOR_LIGHTCYAN,
+                           on_activate = function() dfhack.run_script('terra-media/tecnologias') end},
                 tema.Secao{frame = {t = 5, l = 0, w = 34}, texto = function() return self.titulo_pop or L('painel.populacao') end},
                 widgets.Label{view_id = 'pop', frame = {t = 6, l = 0, w = 34, h = 8}, auto_height = false},
                 tema.Secao{frame = {t = 5, l = 37, r = 0}, texto = L('painel.recursos')},

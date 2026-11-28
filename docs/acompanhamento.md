@@ -3,29 +3,29 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-27.
 
 ## Onde estamos
-- **Versão estável:** v0.10 — Raças e eventos (regras por povo, necessidades, eventos aleatórios e da Terceira Era).
-- **Próxima:** v0.11 — Tecnologias, IA completa e vitória completa.
+- **Versão estável:** v0.11 — Tecnologias, IA completa e vitória completa.
+- **Próxima:** v0.12 — Guerra II: batalha dentro do DF.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
 | Módulo | Estado | Observação |
 |---|---|---|
 | 01 Visão geral | ✅ documentado | |
-| 02 Raças e reinos | 🟡 | ficha completa (RAC-01); cada reino joga com a própria raça (RAC-02, v0.8); regras e necessidades por povo (RAC-03..07, v0.10); personalidade da IA por raça na v0.11 |
+| 02 Raças e reinos | 🟡 | ficha completa (RAC-01); cada reino joga com a própria raça (RAC-02, v0.8); regras e necessidades por povo (RAC-03..07, v0.10); personalidade da IA por povo (RAC-08, v0.11); tropas no DF na v0.12 |
 | 03 Geração do mundo / início | 🟡 | início direto offline e LAN (v0.8); estruturas procedurais na v0.13 |
 | 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio, recipientes, renda de território; saque e abastecimento dos exércitos (v0.9); bem-estar muda produtividade e moral (ECO-07, v0.10) |
-| 05 IA | 🟡 | economia, trocas/tratados/acordos, responde pelo ausente, log; ataca, chama aliados, faz ultimatos (v0.9) |
+| 05 IA | ✅ (v0.11) | economia, diplomacia, guerra (v0.9); personalidade, objetivos, obras, pesquisa, reação a ameaças, reforço, recuo, colonização e ambição de conquista (v0.11) |
 | 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) + tratados de guerra (v0.9) | ultimato, tributo, vassalagem, cessão, chamado |
-| 07 Guerras | 🟡 | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); batalha no DF na v0.12 |
+| 07 Guerras | 🟡 | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); reforço de aliados e recuo (v0.11); batalha no DF na v0.12 |
 | 08 Multiplayer / offline | 🟡 | offline (sem rede) e LAN com regras e IAs (v0.7); internet real na v0.16 |
 | 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
-| 10 Localização | ✅ (v0.5) | PT/EN, 978 chaves; falta só LOC-09 (itens do mod, v0.13) |
+| 10 Localização | ✅ (v0.5) | PT/EN, 1278 chaves; falta só LOC-09 (itens do mod, v0.13) |
 | 11 Itens | ⏳ | só mithril de teste |
-| 12 Progressão e eventos | 🟡 | 9 eventos aleatórios + 7 da Terceira Era (v0.10); tecnologias na v0.11 |
-| 13 Vitória | 🟡 | fim por tempo, placar e histórico (v0.7); conquista total (v0.9) |
+| 12 Progressão e eventos | ✅ (v0.11) | 9 eventos aleatórios + 7 da Terceira Era (v0.10); árvore de 28 tecnologias, especialização, estruturas (v0.11) |
+| 13 Vitória | ✅ (v0.11) | tempo, conquista, dominação, econômica e tecnológica; 10 categorias com perfis de peso; feitos; placar com abas |
 | 14 Arte | 🟡 | mapa, brasões, moldura; sem sprites de criaturas |
 | 15 Requisitos técnicos | ✅ documentado | 16 limitações (L-15: migrantes forçados; L-16: sem pensamento de corte de árvore) |
-| 16 Testes | 🟡 | 97 testes automáticos (fumaça das telas nos 2 idiomas, simulação de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
+| 16 Testes | 🟡 | 106 testes automáticos (fumaça das telas nos 2 idiomas, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -155,6 +155,36 @@
 - [x] Correções do roteiro: invasões exterminavam um reino recém-criado (bando do tamanho da defesa, baixas até
       25%, 2 meses sem eventos); textos longos cortados na tela Povo; tokens de pensamento inexistentes no DF 53.
 
+## v0.11 — progresso
+- [x] `tecnologias.lua`: 28 tecnologias (12 comuns + 4 por povo, legado = vitória tecnológica), requisitos
+      (tecnologias, estruturas, especialistas, adultos), custo em itens, efeitos, receitas e treino (PRO-01..03, PRO-05)
+- [x] Especialização econômica/militar/cultural/científica (PRO-04, D-31); 9 estruturas (humano: prédios do DF no
+      censo; IA: obras do modelo) (D-32)
+- [x] DF: receitas da entidade bloqueadas/liberadas pela árvore (P-04), reaplicadas a cada carga e ao sair da sala;
+      treino de habilidade; pagamento com itens da fortaleza por categoria; contagem de prédios e artefatos
+- [x] IA: personalidade por povo e situação, objetivo do mês, obras, pesquisa, especialização, percepção de exércitos
+      inimigos (convoca, chama de volta), reforço de aliados, recuo, colonização, ambição de conquista
+      (IA-04..10, RAC-08, D-34)
+- [x] Guerra: objetivo "defender" (guarnição de 2 meses, luta junto e divide as baixas), chamar de volta (GUE-12, D-33)
+- [x] Vitória: dominação, econômica e tecnológica, cada condição ligável; 10 categorias com perfis de peso;
+      estatísticas e 11 feitos; placar com abas (VIT-03..06, D-35)
+- [x] Telas: Tecnologias (botão no painel), Colonizar no mapa, defender/chamar de volta no Exército, regras novas
+      na Nova partida (tecnologias, pesos, condições), placar com 5 abas
+- [x] Testes: 106 automáticos (com fortaleza)
+- [x] Roteiro no DF (2026-11-27, `terra-media/inicio erebor region3` → civ de Gondor, mundo de teste, nada salvo):
+  1. Receitas: 126 permitidas; com tudo bloqueado 95 (sem aço, ligas, papel); com metalurgia avançada 99 (aço
+     volta); restaurado 126.
+  2. Treino: mineiro com MINING 5 → 6. Pagamento: 3 de carne e 2 de bebida retirados por categoria; madeira e
+     pedra recusadas (a fortaleza recém-chegada não tem) sem tirar nada.
+  3. Contagem: `world.event.constructions` existe no DF 53; prédios por tipo.
+  4. Sala offline na própria fortaleza (Gondor, 33 dias de partida): receitas bloqueadas na hora (95), pesquisa de
+     Festivais pelo `multiplayer.pesquisar` (bebida e comida saíram da fortaleza, 84 dias); placar com as 4 abas,
+     decisões da IA (constrói, pesquisa, estrutura pronta, objetivo); ao sair da sala as 126 receitas voltam.
+  5. Telas em PT e EN: Tecnologias, Nova partida (tecnologias, pesos, condições), mapa (Colonizar), Exército.
+- [x] Correções do roteiro: título "Estruturas do reino" desenhado no topo da tela; linha de pesos cortada com 10
+      categorias (agora quebra em 2 linhas); acentos virando "?" no placar (texto convertido duas vezes); botões
+      "Chamar de volta" e "Fechar" sobrepostos no Exército.
+
 ## Problemas conhecidos
 - A onda de migrantes forçada pode trazer ninguém (o DF decide) — L-15.
 - Mordor (IA) fica pequeno e com moral baixa em partidas longas só com IAs (agricultura fraca + regras dos orcs) —
@@ -167,7 +197,11 @@
 - O local de cada reino segue o terreno, não a geografia da Terra-média (Mordor pode cair no "Harad" do mapa
   estratégico) — MUN-09, pós-1.0.
 - O host de rede local precisa descobrir o próprio IP com `ipconfig` (L-13).
-- Pesos da pontuação não são editáveis na tela (padrão fixo) — v0.12.
+- Pesos da pontuação: na tela só os perfis prontos; o perfil "personalizado" vem só de regras salvas — v0.17.
+- A IA só começa guerras depois que cresce (reinos começam com ~7 anões e passam o 1º ano crescendo); numa
+  simulação de 10 anos com IA agressiva as primeiras batalhas vêm no 2º ano — balanceamento na v0.17.
+- A barra de atalhos do mod (Reino, Sala, Mapa...) só troca de idioma ao recarregar a fortaleza — v0.14.
+- `terra-media/inicio <reino> <pasta>` num mundo sem a civilização do reino usa outra civ (avisa na tela).
 
 ## Decisões pendentes do autor
 Nenhuma. Respondidas em 2026-11-27: online no PC do host ou serviço gratuito (D-20), arte procedural (D-21), 4 reinos na 1.0 (D-22).

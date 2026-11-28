@@ -140,6 +140,8 @@ end)
 
 -- sala (servidor) ------------------------------------------------------------
 local REINOS_IDS = {'erebor', 'gondor', 'lothlorien', 'mordor'}
+-- v0.11: testes de partida longa que não são sobre vitória antecipada
+local SO_TEMPO = {tempo = true, conquista = false, dominacao = false, economica = false, tecnologica = false}
 local function nova_sala()
     local n = 0
     return sala.nova{mundo_id = 'M1', versao_mod = 'v', segredo_host = 'S', reinos_validos = REINOS_IDS,
@@ -1075,7 +1077,7 @@ end)
 
 teste('simulação longa: 10 anos só com IAs', function()
     local S = sala.nova{mundo_id = 'M1', versao_mod = 'v', reinos_validos = REINOS_IDS,
-                        gerar_token = function() return 'tk' end, regras = regras.normalizar({modo = 'lan', anos = 10})}
+                        gerar_token = function() return 'tk' end, regras = regras.normalizar({modo = 'lan', anos = 10, condicoes = SO_TEMPO})}
     S.fase = 'jogo'
     S.territorios = partida.territorios_iniciais(S)
     local exec = sala.executor(S, 0, {})
@@ -1835,7 +1837,7 @@ teste('eventos: partida de 2 anos com eventos e a Terceira Era (PRO-06..08)', fu
         end
         return S
     end
-    local S = rodar_partida({anos = 2, eventos = 'frequentes', historicos = true})
+    local S = rodar_partida({anos = 2, eventos = 'frequentes', historicos = true, condicoes = SO_TEMPO})
     igual(S.fase, 'fim')
     local hist, alea, tipos = 0, 0, {}
     for _ in pairs(S.est.historicos) do hist = hist + 1 end
@@ -1852,7 +1854,11 @@ teste('eventos: partida de 2 anos com eventos e a Terceira Era (PRO-06..08)', fu
         S.est.bem.lothlorien and S.est.bem.lothlorien.moral or -1, S.est.bem.mordor and S.est.bem.mordor.moral or -1))
     -- regras desligadas: nada acontece
     local S2 = rodar_partida({anos = 1, eventos = 'nenhum', historicos = false})
-    igual(#S2.est.acontecimentos, 0, 'sem eventos quando a regra desliga')
+    local aleatorios2 = 0
+    for _, a in ipairs(S2.est.acontecimentos) do
+        if a.k:find('^acontecimento%.') or a.k:find('^historico%.') then aleatorios2 = aleatorios2 + 1 end
+    end
+    igual(aleatorios2, 0, 'sem eventos quando a regra desliga (v0.11: tecnologias e feitos também são acontecimentos)')
     -- salvar e restaurar mantém efeitos, históricos feitos e acontecimentos
     local json = require('json')
     local S3 = sala.restaurar(json.decode(json.encode(sala.para_salvar(S))),
@@ -1868,7 +1874,7 @@ teste('regras: eventos e Terceira Era', function()
     igual(n.eventos, 'raros'); igual(n.historicos, false)
     igual(regras.normalizar({eventos = 'x'}).eventos, 'normais')
     for _, e in ipairs(regras.EVENTOS) do assert(eventos.FREQUENCIA[e], e) end
-    igual(#regras.descricao(r), 4)
+    igual(#regras.descricao(r), 5, 'v0.11: + condições de vitória e perfil')
 end)
 
 -- no DF (só com uma fortaleza carregada): humor, camas, perdas — sem deixar marcas
@@ -1886,6 +1892,354 @@ teste('DF: humor, camas e perdas (adaptador v0.10)', function()
     igual(a.perder_itens('alimentos', 0), 0, 'fração zero não destrói nada')
     igual(a.perder_itens('xyz', 1), 0, 'categoria desconhecida')
     assert(type(df.job_type.FellTree) == 'number', 'trabalho de corte existe')
+end)
+
+-------------------------------------------------------------------------------
+-- v0.11: tecnologias, IA completa e vitória completa
+-------------------------------------------------------------------------------
+local tecnologias = reqscript('internal/terra-media/tecnologias')
+
+-- itens que um humano retirou da fortaleza para pagar (o adaptador marca a categoria)
+local function pagamento(t)
+    local l = {}
+    for cat, n in pairs(t) do
+        for _ = 1, n do l[#l + 1] = {tipo = 'BLOCKS', material = 'INORGANIC:X', cat_pagamento = cat, pilha = 1} end
+    end
+    return l
+end
+local function partida_iniciada(extra)
+    local S = sala_offline(extra)
+    sala.processar(S, 1, msg('iniciar'), 0)
+    local tick = 30 * P.TICKS_POR_DIA
+    sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    return S, tick
+end
+-- avança `dias` dias confirmando os eventos do humano; devolve os eventos recebidos
+local function avancar_dias(S, tick, dias, censo_humano)
+    local recebidos = {}
+    for _ = 1, dias do
+        tick = tick + P.TICKS_POR_DIA
+        if censo_humano then sala.processar(S, 1, msg('censo', censo_humano), 0) end
+        for _, x in ipairs(sala.processar(S, 1, msg('relogio', {tick = tick}), 0)) do
+            if x.tipo == 'eventos' then
+                for _, ev in ipairs(x.dados.lista) do
+                    recebidos[#recebidos + 1] = ev
+                    sala.processar(S, 1, msg('evento_ok', {id = ev.id}), 0)
+                end
+            end
+        end
+        if S.fase == 'fim' then break end
+    end
+    return tick, recebidos
+end
+
+teste('tecnologias: árvore por povo, requisitos, custo e especialização (PRO-01..03)', function()
+    for _, id in ipairs(reinos.ORDEM) do
+        igual(#tecnologias.do_reino(id), 16, id .. ': 12 comuns + 4 do povo')
+        local leg = tecnologias.legado_de(id)
+        assert(leg and leg.raca == id, id .. ': tem legado')
+    end
+    for _, t in ipairs(tecnologias.TECNOLOGIAS) do
+        for _, r in ipairs(t.requer or {}) do assert(tecnologias.obter(r), t.id .. ' requer ' .. r) end
+        for _, s in ipairs(t.estruturas or {}) do assert(tecnologias.ESTRUTURA[s], t.id .. ' estrutura ' .. s) end
+    end
+    local e = tecnologias.novo_estado()
+    local ctx = {reino = 'gondor', estado = e, estruturas = {}, pop = {trabalhadores = 10, total = 20}}
+    local ok, m = tecnologias.pode_pesquisar('agricultura_avancada', ctx)
+    igual(ok, false); igual(m.k, 'tec.motivo.estrutura')
+    ctx.estruturas.fazenda = 1
+    assert(tecnologias.pode_pesquisar('agricultura_avancada', ctx), 'com a fazenda pode')
+    igual(select(2, tecnologias.pode_pesquisar('forja_negra', ctx)).k, 'tec.motivo.outro_povo')
+    igual(select(2, tecnologias.pode_pesquisar('agricultura_de_rio', ctx)).k, 'tec.motivo.requer')
+    igual(select(2, tecnologias.pode_pesquisar('x', ctx)).k, 'tec.motivo.desconhecida')
+    tecnologias.iniciar(e, 'agricultura_avancada')
+    igual(select(2, tecnologias.pode_pesquisar('agricultura_avancada', ctx)).k, 'tec.motivo.em_andamento')
+    igual(select(2, tecnologias.pode_pesquisar('escrita', ctx)).k, 'tec.motivo.ocupado', 'uma pesquisa por vez')
+    local feita
+    local total = tecnologias.dias('agricultura_avancada')
+    igual(total, 28 * tecnologias.FATOR_DIAS)
+    for d = 1, total + 10 do feita = feita or tecnologias.avancar(e, 1, d) end
+    igual(feita, 'agricultura_avancada'); igual(e.feitas.agricultura_avancada, total)
+    igual(tecnologias.quantas(e), 1); igual(tecnologias.pontos(e), 1)
+    assert(math.abs(tecnologias.fator(tecnologias.bonus(e, {}), 'agricultura') - 1.10) < 1e-9, '+10% agricultura')
+    -- especialização: 25% mais barata e rápida no ramo; definitiva
+    local custo0, dias0 = tecnologias.custo('fortificacoes'), tecnologias.dias('fortificacoes')
+    assert(tecnologias.especializar(e, 'militar'))
+    igual(select(2, tecnologias.especializar(e, 'cultural')).k, 'tec.motivo.ja_especializado')
+    igual(tecnologias.custo('fortificacoes', e.esp).pedra, math.ceil(custo0.pedra * 0.75))
+    igual(tecnologias.dias('fortificacoes', e.esp), math.ceil(dias0 * 0.75))
+    igual(tecnologias.custo('escrita', e.esp).madeira, 10, 'outro ramo: preço cheio')
+    assert(math.abs(tecnologias.bonus(e, {}).forca - 0.10) < 1e-9, 'especialização militar dá força')
+    -- receitas do DF controladas pela árvore (P-04)
+    local bl = tecnologias.receitas_bloqueadas({})
+    assert(bl.STEEL_MAKING and bl.MAKE_PARCHMENT, 'sem tecnologia: bloqueadas')
+    local bl2 = tecnologias.receitas_bloqueadas({metalurgia_avancada = 1})
+    igual(bl2.STEEL_MAKING, nil, 'metalurgia libera o aço'); assert(bl2.MAKE_PARCHMENT)
+    -- estruturas (PRO-04)
+    igual(select(2, tecnologias.pode_construir('templo', {templo = 1})).k, 'tec.motivo.ja_tem')
+    igual(select(2, tecnologias.pode_construir('templo', {}, {id = 'fazenda'})).k, 'tec.motivo.obra')
+    igual(select(2, tecnologias.pode_construir('templo', {}, nil, {pedra = 1})).k, 'tec.motivo.recurso')
+    igual(tecnologias.contar_estruturas({templo = 1, fazenda = 2, x = 1}), 2)
+    -- estado salvo: normalizar descarta lixo
+    local n = tecnologias.normalizar_estado({feitas = {escrita = 3, inexistente = 1}, esp = 'militar'})
+    igual(n.feitas.escrita, 3); igual(n.feitas.inexistente, nil)
+end)
+
+teste('simulação: obras da IA levam dias, pagam o custo e dão bônus (PRO-04)', function()
+    local m = simulacao.novo_ia('gondor')
+    m.rec.pedra, m.rec.madeira = 200, 200
+    local p0 = m.rec.pedra
+    assert(simulacao.construir(m, 'templo'))
+    igual(m.rec.pedra, p0 - 30, 'pagou a pedra')
+    igual((simulacao.construir(m, 'mercado')), false, 'uma obra por vez')
+    local pronta
+    for _ = 1, 60 do
+        for _, o in ipairs(simulacao.passo_dia(m, {})) do if o.tipo == 'estrutura' then pronta = o.id end end
+        if pronta then break end
+    end
+    igual(pronta, 'templo'); igual(m.estruturas.templo, 1); igual(m.obra, nil)
+    -- itens do custo saem inteiros do estoque, como um humano paga
+    local itens = assert(simulacao.itens_do_custo(m, {madeira = 3}))
+    local s = simulacao.somar_itens(itens)
+    assert((s.madeira or 0) >= 3, 'itens cobrem o custo')
+    igual(simulacao.somar_itens(pagamento({pedra = 4})).pedra, 4, 'pagamento do humano pela categoria marcada')
+    -- convocação de emergência
+    local sold = m.pop.soldados
+    local k = simulacao.convocar(m, 3)
+    igual(m.pop.soldados, sold + k); assert(k > 0)
+    modelo_valido(m, 'obra')
+end)
+
+teste('sala: pesquisa do humano paga com itens, recusa devolve, IA especializa e pesquisa (PRO-02, IA-04)', function()
+    local S, tick = partida_iniciada()
+    local censo_h = {populacao = {total = 30, trabalhadores = 10, soldados = 4}, recursos = {}, indices = {},
+                     estruturas = {fazenda = 1}}
+    sala.processar(S, 1, msg('censo', censo_h), 0)
+    -- pagamento incompleto: recusa e devolve os itens
+    local r = sala.processar(S, 1, msg('pesquisar', {tec = 'agricultura_avancada', itens = pagamento({madeira = 5})}), 0)
+    assert(tem(r, 'erro'), 'faltou madeira')
+    local dev
+    for _, ev in pairs(S.diplo.eventos) do if ev.tipo == 'devolucao' and ev.motivo == 'pesquisa_recusada' then dev = ev end end
+    assert(dev and #dev.itens == 5, 'os itens voltam para a fortaleza')
+    r = sala.processar(S, 1, msg('pesquisar', {tec = 'agricultura_avancada', itens = pagamento({madeira = 20, pedra = 10})}), 0)
+    igual(tem(r, 'erro'), nil)
+    igual(S.est.tec.gondor.atual.id, 'agricultura_avancada')
+    local _, evs = avancar_dias(S, tick, tecnologias.dias('agricultura_avancada') + 10, censo_h)
+    assert(S.est.tec.gondor.feitas.agricultura_avancada, 'concluída')
+    local chegou
+    for _, ev in ipairs(evs) do if ev.tipo == 'tecnologia' and ev.tec == 'agricultura_avancada' then chegou = true end end
+    assert(chegou, 'o DF do humano recebe a tecnologia (receitas e treino)')
+    igual(S.est.estat.gondor.tecnologias, 1)
+    -- especialização do humano
+    assert(not tem(sala.processar(S, 1, msg('especializar', {ramo = 'militar'}), 0), 'erro'))
+    assert(tem(sala.processar(S, 1, msg('especializar', {ramo = 'cultural'}), 0), 'erro'), 'definitiva')
+    -- a IA especializou-se pela personalidade e pesquisa pagando do próprio modelo
+    local algum = false
+    for _, id in ipairs(sala.reinos_livres(S)) do
+        local e = S.est.tec[id]
+        assert(e and e.esp == ia.PERSONALIDADES[id].especializacao, id .. ': especialização da personalidade')
+        if e.atual or next(e.feitas) then algum = true end
+    end
+    assert(algum, 'a IA pesquisa')
+    -- regra desligada: não há pesquisa
+    local S2 = partida_iniciada({tecnologias = false})
+    assert(tem(sala.processar(S2, 1, msg('pesquisar', {tec = 'escrita', itens = {}}), 0), 'erro'))
+    avancar_dias(S2, 30 * P.TICKS_POR_DIA, 30)
+    for _, e in pairs(S2.est.tec or {}) do
+        assert(not (e.atual or next(e.feitas or {})), 'a IA também não pesquisa')
+    end
+end)
+
+teste('partida: colonizar uma região livre vizinha (IA-07)', function()
+    local S, tick = partida_iniciada()
+    for _, mem in pairs(S.est.memorias) do mem.proxima = 1e9 end
+    local livres = partida.ocupaveis(S, 'gondor')
+    assert(#livres > 0, 'Gondor tem vizinhas livres')
+    local alvo = livres[1]
+    assert(tem(sala.processar(S, 1, msg('ocupar', {regiao = alvo, itens = pagamento({alimentos = 10})}), 0), 'erro'),
+        'custo incompleto')
+    igual(tem(sala.processar(S, 1, msg('ocupar', {regiao = alvo, itens = pagamento(partida.OCUPAR_CUSTO)}), 0), 'erro'), nil)
+    assert(S.est.ocupacoes[alvo], 'colonos a caminho')
+    igual(select(2, partida.ocupar(S, 'gondor', alvo, pagamento(partida.OCUPAR_CUSTO))).k, 'erro.ocupar.em_andamento')
+    igual(select(2, partida.ocupar(S, 'gondor', mapa.capital('mordor'), {})).k, 'erro.ocupar.tem_dono')
+    avancar_dias(S, tick, 60)
+    igual(S.territorios[alvo], 'gondor', 'a região passou a ser de Gondor')
+    igual(S.est.estat.gondor.ocupadas, 1)
+end)
+
+teste('guerra: reforço guarnece região do aliado e o exército recua (GUE-12, IA-06)', function()
+    local Gu, D = guerra.nova(), diplo.nova()
+    local T = {minas_tirith = 'gondor', osgiliath = 'gondor', erebor = 'erebor', valle = 'erebor'}
+    local ctx = {diplo = D, territorios = T, dia = 0}
+    local dados = {alvo = 'gondor', destino = 'osgiliath', objetivo = 'defender', tropas = tropas(6),
+                   suprimentos = {alimentos = 200, bebida = 200}}
+    igual(select(2, guerra.formar(Gu, ctx, 'erebor', dados)).k, 'erro.guerra.nao_aliado')
+    D.relacoes['erebor|gondor'] = {estado = 'paz', alianca = true}
+    igual(select(2, guerra.formar(Gu, ctx, 'gondor', {alvo = 'gondor', destino = 'minas_tirith', objetivo = 'defender',
+        tropas = tropas(2)})).k, 'erro.guerra.destino_invalido', 'a própria capital já se defende')
+    local ex = assert(guerra.formar(Gu, ctx, 'erebor', dados))
+    for _ = 1, 200 do
+        ctx.dia = ctx.dia + 1
+        guerra.passo_dia(Gu, ex, ctx)
+        if ex.fase == 'guarnicao' then break end
+    end
+    igual(ex.fase, 'guarnicao')
+    igual(#guerra.reforcos(Gu, 'osgiliath'), 1)
+    -- perdas na defesa são divididas com o reforço
+    guerra.baixas_exercito(ex, 2, 'batalha')
+    igual(#ex.tropas, 4)
+    assert(guerra.recuar(Gu, ex, ctx), 'recua')
+    igual(ex.fase, 'volta'); igual(#guerra.reforcos(Gu, 'osgiliath'), 0)
+    igual(guerra.recuar(Gu, ex, ctx), false, 'voltando não recua de novo')
+    -- a aliança acabou: a guarnição volta sozinha
+    local ex2 = assert(guerra.formar(Gu, ctx, 'erebor', dados))
+    for _ = 1, 200 do
+        ctx.dia = ctx.dia + 1
+        guerra.passo_dia(Gu, ex2, ctx)
+        if ex2.fase == 'guarnicao' then break end
+    end
+    D.relacoes['erebor|gondor'] = {estado = 'paz'}
+    for _ = 1, 3 do ctx.dia = ctx.dia + 1 guerra.passo_dia(Gu, ex2, ctx) end
+    igual(ex2.fase, 'volta', 'sem aliança não fica')
+end)
+
+teste('IA: personalidades diferentes por povo (IA-08)', function()
+    local tipos = {}
+    for _, id in ipairs(reinos.ORDEM) do
+        local p = ia.personalidade(id, {})
+        assert(not tipos[p.tipo], 'personalidade repetida: ' .. p.tipo)
+        tipos[p.tipo] = true
+        igual(p.situacao, 'normal')
+    end
+    -- o mais fraco fica acuado (ataca antes e recruta mais); o líder destacado ataca um pouco mais
+    local p = ia.personalidade('lothlorien', {poderes = {lothlorien = 10, mordor = 50, gondor = 40}})
+    igual(p.situacao, 'acuado'); assert(p.soldados > ia.PERSONALIDADES.lothlorien.soldados)
+    local l = ia.personalidade('mordor', {placar = {{reino = 'mordor', total = 70}, {reino = 'gondor', total = 40}}})
+    igual(l.situacao, 'lider')
+    assert(ia.PERSONALIDADES.mordor.expansao > ia.PERSONALIDADES.lothlorien.expansao, 'Mordor expande mais')
+    assert(ia.PERSONALIDADES.gondor.defesa_aliados > ia.PERSONALIDADES.mordor.defesa_aliados, 'Gondor socorre aliados')
+end)
+
+teste('partida: vitórias por dominação, riqueza e tecnologia (VIT-03..05)', function()
+    -- dominação: metade das regiões por 2 meses
+    local S = partida_iniciada()
+    local meta = math.ceil(#mapa.REGIOES * partida.FRACAO_DOMINACAO)
+    local caps = {}
+    for _, id in ipairs(reinos.ORDEM) do caps[mapa.capital(id)] = true end
+    local n = simulacao.regioes_do_reino('gondor', S.territorios)
+    for _, r in ipairs(mapa.REGIOES) do
+        if n >= meta then break end
+        if S.territorios[r.id] ~= 'gondor' and not caps[r.id] then S.territorios[r.id] = 'gondor' n = n + 1 end
+    end
+    local av = {}
+    partida.dominacao_do_dia(S, av)
+    igual(av[1] and av[1].k, 'vitoria.aviso_dominacao', 'todos são avisados')
+    igual(S.fase, 'jogo')
+    S.est.dia = S.est.dia + partida.DIAS_DOMINACAO
+    partida.dominacao_do_dia(S, av)
+    igual(S.fase, 'fim'); igual(S.est.resultado.motivo, 'dominacao'); igual(S.est.resultado.vencedores[1], 'gondor')
+    -- condição desligada: nada acontece
+    local Sd = partida_iniciada({condicoes = {dominacao = false}})
+    for id, dono in pairs(S.territorios) do Sd.territorios[id] = dono end
+    local av2 = {}
+    partida.dominacao_do_dia(Sd, av2)
+    igual(#av2, 0, 'dominação desligada')
+    -- riqueza: muito acima do segundo por 6 meses
+    local Se = partida_iniciada()
+    Se.est.censos.gondor = {populacao = {total = 60, soldados = 5}, recursos = {}, indices = {},
+                            riqueza = partida.RIQUEZA_ECONOMICA * 2}
+    for _, id in ipairs(sala.reinos_livres(Se)) do
+        local m = Se.est.modelos[id]
+        for k in pairs(m.rec) do m.rec[k] = 0 end
+        m.tesouro = 0
+    end
+    for i = 1, partida.MESES_ECONOMICA do
+        igual(Se.fase, 'jogo', 'ainda não no mês ' .. i)
+        partida.economica_do_mes(Se, {})
+    end
+    igual(Se.fase, 'fim'); igual(Se.est.resultado.motivo, 'economica')
+    -- tecnologia: concluir o legado do povo
+    local St = partida_iniciada()
+    local leg = tecnologias.legado_de('gondor')
+    local e = partida.estado_tec(St, 'gondor')
+    for _, r in ipairs(leg.requer) do e.feitas[r] = 1 end
+    local ctx_leg = {reino = 'gondor', estado = e, estruturas = {biblioteca = 1, templo = 1}, pop = {total = 50}}
+    igual(select(2, tecnologias.pode_pesquisar(leg.id, ctx_leg)).k, 'tec.motivo.minimo', 'o legado exige saber acumulado')
+    for _, t in ipairs(tecnologias.do_reino('gondor')) do
+        if tecnologias.quantas(e) < tecnologias.LEGADO_MINIMO and not t.legado then e.feitas[t.id] = 1 end
+    end
+    assert(tecnologias.pode_pesquisar(leg.id, ctx_leg))
+    e.atual = {id = leg.id, progresso = leg.dias - 0.5, total = leg.dias}
+    local av3 = {}
+    partida.pesquisas_do_dia(St, av3)
+    igual(St.fase, 'fim'); igual(St.est.resultado.motivo, 'tecnologica'); igual(St.est.resultado.vencedores[1], 'gondor')
+    igual(av3[#av3].k, 'aviso.fim_tecnologica')
+end)
+
+teste('pontuação: 10 categorias, perfis de peso, condições e feitos (VIT-04, VIT-06)', function()
+    igual(#regras.CATEGORIAS, 10)
+    for p, pesos in pairs(regras.PESOS_PERFIL) do
+        local s = 0
+        for _, c in ipairs(regras.CATEGORIAS) do s = s + (pesos[c] or 0) end
+        igual(s, 100, 'perfil ' .. p)
+    end
+    local n = regras.normalizar({perfil = 'conquista'})
+    igual(n.perfil, 'conquista'); igual(n.pesos.conquistas, regras.PESOS_PERFIL.conquista.conquistas)
+    local p = regras.normalizar({perfil = 'personalizado', pesos = {riqueza = 100}})
+    igual(p.perfil, 'personalizado'); igual(p.pesos.riqueza, 100)
+    igual(regras.normalizar({perfil = 'x'}).perfil, 'equilibrado')
+    local c = regras.normalizar({condicoes = {tempo = false}})
+    igual(regras.condicao(c, 'tempo'), false); igual(regras.condicao(c, 'conquista'), true)
+    igual(regras.condicao({}, 'dominacao'), true, 'regras antigas: tudo ligado')
+    local l = pontuacao.calcular({a = {resumo = {}, tecnologia = 10, estruturas = 2},
+                                  b = {resumo = {}, tecnologia = 5, estruturas = 4}}, regras.PESOS_PADRAO)
+    local por = {}
+    for _, x in ipairs(l) do por[x.reino] = x end
+    igual(por.a.categorias.tecnologia, 100); igual(por.b.categorias.tecnologia, 50); igual(por.b.categorias.estruturas, 100)
+    local f = {}
+    for _, id in ipairs(pontuacao.feitos_novos({tecnologias = 8, batalhas_v = 3, batalhas_d = 0}, {})) do f[id] = true end
+    assert(f.primeira_tecnologia and f.sabios and f.invicto, 'feitos alcançados')
+    igual(f.conquistador, nil)
+    igual(#pontuacao.feitos_novos({tecnologias = 8}, {primeira_tecnologia = 1, sabios = 1}), 0, 'não repete')
+end)
+
+teste('partida: 10 anos com tecnologias, obras, colonização e guerra sem valores inválidos', function()
+    local S, tick = partida_iniciada({anos = 10, agressividade = 'agressiva'})
+    local censo_h = {populacao = {total = 30, soldados = 6, trabalhadores = 14, nobres = 1},
+                     recursos = {alimentos = 300, bebida = 400}, indices = {}, camas = 30, estruturas = {fazenda = 1}}
+    avancar_dias(S, tick, 10 * 336 + 20, censo_h)
+    igual(S.fase, 'fim', 'a partida termina')
+    local motivo = S.est.resultado.motivo
+    assert(({tempo = 1, conquista = 1, dominacao = 1, economica = 1, tecnologica = 1})[motivo], 'motivo ' .. tostring(motivo))
+    local acoes = {}
+    for _, x in ipairs(S.est.log) do acoes[x.acao] = (acoes[x.acao] or 0) + 1 end
+    for _, a in ipairs({'objetivo', 'construir', 'pesquisar'}) do   -- o log guarda só os mais recentes
+        assert(acoes[a], 'a IA registrou ' .. a)
+    end
+    local resumo = {}
+    for _, id in ipairs(sala.reinos_livres(S)) do
+        local m = S.est.modelos[id]
+        modelo_valido(m, id)
+        local e = S.est.tec[id]
+        local ne = tecnologias.contar_estruturas(m.estruturas)
+        assert(tecnologias.quantas(e) >= 3 or partida.derrotado(S, id), id .. ': pesquisou (' .. tecnologias.quantas(e) .. ')')
+        assert(ne >= 2 or partida.derrotado(S, id), id .. ': construiu (' .. ne .. ')')
+        local st = S.est.estat[id] or {}
+        resumo[#resumo + 1] = ('%s %d tec %d estr %d ocup %d/%d bat'):format(id, tecnologias.quantas(e), ne,
+            st.ocupadas or 0, st.batalhas_v or 0, st.batalhas_d or 0)
+    end
+    local batalhas, ultimatos = 0, 0
+    for _, st in pairs(S.est.estat) do batalhas = batalhas + (st.batalhas_v or 0) + (st.batalhas_d or 0) end
+    for _, x in ipairs(S.est.log) do if x.acao == 'propor.ultimato' then ultimatos = ultimatos + 1 end end
+    assert(batalhas > 0 or ultimatos > 0, 'IA agressiva faz guerra (ultimatos ou batalhas)')
+    resumo[#resumo + 1] = ('%d batalhas, %d ultimatos no log'):format(batalhas, ultimatos)
+    for _, l in ipairs(S.est.placar) do
+        for _, c in ipairs(regras.CATEGORIAS) do
+            local v = l.categorias[c]
+            assert(type(v) == 'number' and v == v and v >= 0 and v <= 100, l.reino .. ': categoria ' .. c)
+        end
+    end
+    print(('    10 anos: fim no dia %d (%s); %s'):format(S.est.dia, motivo, table.concat(resumo, '; ')))
 end)
 
 teste('catálogos: mesmas chaves e parâmetros', function()
@@ -1955,6 +2309,39 @@ teste('catálogos: chaves geradas pelo código existem', function()
     end
     for v in pairs(eventos.DESASTRES) do existe('acontecimento.desastre.' .. v) end
     existe('acontecimento.revolta.capital')
+    -- v0.11
+    for _, t in ipairs(tecnologias.TECNOLOGIAS) do existe('tec.' .. t.id .. '.nome') existe('tec.' .. t.id .. '.texto') end
+    for _, r in ipairs(tecnologias.RAMOS) do existe('tec.ramo.' .. r) existe('tec.ramo_curto.' .. r) end
+    for _, g in ipairs({'comum', 'povo'}) do existe('tec.grupo.' .. g) end
+    local efeitos = {}
+    for _, t in ipairs(tecnologias.TECNOLOGIAS) do for k in pairs(t.efeitos or {}) do efeitos[k] = true end end
+    for _, e in ipairs(tecnologias.ESTRUTURAS) do
+        existe('estrutura.' .. e.id) existe('estrutura.' .. e.id .. '.df')
+        for k in pairs(e.efeitos or {}) do efeitos[k] = true end
+    end
+    for _, ef in pairs(tecnologias.EFEITO_ESPECIALIZACAO) do for k in pairs(ef) do efeitos[k] = true end end
+    for k in pairs(efeitos) do existe('tec.efeito.' .. k) end
+    for _, f in ipairs(pontuacao.FEITOS) do existe('feito.' .. f.id .. '.nome') end
+    for _, p in ipairs(regras.PERFIS) do existe('regras.perfil.' .. p) end
+    existe('regras.perfil.personalizado')
+    for _, c in ipairs(regras.CONDICOES) do
+        existe('regras.cond.' .. c) existe('placar.cond_explica.' .. c) existe('placar.motivo.' .. c)
+    end
+    for _, o in ipairs(guerra.OBJETIVOS) do existe('guerra.objetivo.' .. o) existe('exercito.explica.' .. o) end
+    existe('exercito.fase.guarnicao')
+    for _, o in ipairs(ia.OBJETIVOS) do existe('ia.objetivo.' .. o) end
+    for _, s in ipairs({'acuado', 'lider', 'normal'}) do existe('ia.situacao.' .. s) end
+    for _, p in pairs(ia.PERSONALIDADES) do existe('ia.pers.' .. p.tipo) end
+    existe('ia.pers.neutra')
+    for _, a in ipairs({'construir', 'ameaca', 'objetivo', 'tecnologia', 'estrutura', 'pesquisar', 'ocupar',
+                        'especializar', 'recuar_exercito', 'formar_exercito', 'eliminado', 'declarar_guerra',
+                        'romper_tratado', 'cancelar_acordo', 'enviar_caravana', 'sem_parceiro'}) do
+        existe('ia.acao.' .. a)
+    end
+    local tela_placar = reqscript('terra-media/placar')
+    for _, a in ipairs(tela_placar.ABAS) do existe('placar.aba.' .. a.id) end
+    for _, c in ipairs(tela_placar.ESTATISTICAS) do existe('placar.est.' .. c) end
+    for _, m in ipairs({'pesquisa_recusada', 'ocupacao_recusada'}) do existe('devolucao.' .. m) end
 end)
 teste('idioma: parâmetros, plural, chaves aninhadas e troca', function()
     local antes = idioma.atual()
@@ -2203,6 +2590,7 @@ end)
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
 teste('telas abrem em todos os idiomas', function()
     local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar'}
+    if dfhack.isMapLoaded() then telas[#telas + 1] = 'terra-media/tecnologias' end
     if dfhack.isMapLoaded() then
         for _, s in ipairs({'terra-media/painel', 'terra-media/mapa', 'terra-media/diplomacia', 'terra-media/exercito',
                             {'terra-media/tratados', 'mordor'}, 'terra-media/povo'}) do

@@ -15,6 +15,7 @@ local censo = reqscript('internal/terra-media/censo')
 local reinos = reqscript('internal/terra-media/reinos')
 local mapa = reqscript('internal/terra-media/mapa')
 local racas = reqscript('internal/terra-media/racas')
+local tecnologias = reqscript('internal/terra-media/tecnologias')
 
 DIAS_POR_MES = 28
 DIAS_POR_ESTACAO = 84
@@ -122,7 +123,9 @@ function novo_ia(reino_id)
     -- tesouro inicial: carroça, ferramentas e bens da expedição; numa fortaleza recém-embarcada do DF
     -- a soma de getValue fica em torno de 7 mil (medido em 53.10), então a IA começa parecida
     return {reino = reino_id, origem = 'ia', pop = pop, rec = rec, tesouro = TESOURO_INICIAL, frac = {}, fome = 0,
-            dia = 0, foco = copiar(FOCO_PADRAO), moradia = 0, cortes = 0}
+            dia = 0, foco = copiar(FOCO_PADRAO), moradia = 0, cortes = 0,
+            -- v0.11: estruturas prontas, obra em andamento ({id, faltam}) e bônus das tecnologias (posto pela partida)
+            estruturas = {}, obra = nil, bonus = {}}
 end
 
 -- modelo de um reino humano a partir do censo (só leitura: a economia dele roda no DF)
@@ -155,6 +158,9 @@ function normalizar(m, reino_id)
     m.foco = type(m.foco) == 'table' and m.foco or copiar(FOCO_PADRAO)
     m.moradia = math.max(0, tonumber(m.moradia) or 0)
     m.cortes = math.max(0, tonumber(m.cortes) or 0)
+    m.estruturas = type(m.estruturas) == 'table' and m.estruturas or {}
+    if type(m.obra) ~= 'table' or not tecnologias.ESTRUTURA[m.obra.id] then m.obra = nil end
+    m.bonus = type(m.bonus) == 'table' and m.bonus or {}
     return m
 end
 
@@ -178,7 +184,7 @@ function resumo(m)
     local rec = {}
     for k, v in pairs(m.rec) do rec[k] = math.floor(v) end
     return {populacao = copiar(m.pop), recursos = rec,
-            indices = censo.calcular_indices(m.pop, m.rec, reinos.obter(m.reino)),
+            indices = censo.calcular_indices(m.pop, m.rec, reinos.obter(m.reino), m.bonus),
             abastecimento_dias = abastecimento(m), riqueza = riqueza(m)}
 end
 
@@ -192,15 +198,17 @@ end
 -- Território (ECO-08)
 -------------------------------------------------------------------------------
 
--- renda diária das regiões do reino (sem a capital), já com os modificadores do reino
-function renda_territorio(reino_id, territorios)
+-- renda diária das regiões do reino (sem a capital), já com os modificadores do reino e os bônus (v0.11)
+function renda_territorio(reino_id, territorios, bonus)
     local r, def = {}, reinos.obter(reino_id)
     local capital = mapa.capital(reino_id)
     for regiao, dono in pairs(territorios or {}) do
         if dono == reino_id and regiao ~= capital then
             local reg = mapa.regiao(regiao)
             for cat, q in pairs((reg and RENDA_TERRENO[reg.terreno]) or {}) do
-                r[cat] = (r[cat] or 0) + q * reinos.modificador(def, MOD_RECURSO[cat] or '')
+                local k = MOD_RECURSO[cat] or ''
+                r[cat] = (r[cat] or 0) + q * reinos.modificador(def, k) * tecnologias.fator(bonus, k)
+                         * (1 + (tonumber((bonus or {}).renda) or 0))
             end
         end
     end
@@ -222,7 +230,7 @@ end
 function producao(m, eficiencia)
     local e = eficiencia or 1
     local def = reinos.obter(m.reino)
-    local function mod(k) return reinos.modificador(def, k) end
+    local function mod(k) return reinos.modificador(def, k) * tecnologias.fator(m.bonus, k) end
     local p, rec = m.pop, m.rec
     local ganho, gasto = {}, {}
     local function soma(t, k, v) if v > 0 then t[k] = (t[k] or 0) + v end end
@@ -379,7 +387,8 @@ function passo_dia(m, ctx)
     local e = (ctx.eficiencia or 1) * (ctx.produtividade or 1)
     local prod = producao(m, e)
     -- árvores derrubadas no último mês (média móvel): a madeira dos trabalhadores
-    local toras = m.pop.trabalhadores * TAXAS.trabalhadores.madeira * reinos.modificador(reinos.obter(m.reino), 'floresta') * e
+    local toras = m.pop.trabalhadores * TAXAS.trabalhadores.madeira * reinos.modificador(reinos.obter(m.reino), 'floresta')
+                  * tecnologias.fator(m.bonus, 'floresta') * e
     m.cortes = m.cortes * (DIAS_POR_MES - 1) / DIAS_POR_MES + toras * racas.fracao_corte(m.reino) * racas.ARVORES_POR_TORA
     -- moradia
     if m.moradia < POP_MAX then
@@ -389,6 +398,16 @@ function passo_dia(m, ctx)
             prod.gasto.pedra = (prod.gasto.pedra or 0) + vagas
         end
         m.moradia = math.min(POP_MAX, m.moradia + vagas)
+    end
+    -- obra (v0.11): avança com o trabalho dos artesãos e trabalhadores
+    if m.obra then
+        local braco = math.max(0.25, math.min(1.5, (m.pop.artesaos + m.pop.trabalhadores * 0.25) / 4))
+        m.obra.faltam = m.obra.faltam - braco * e
+        if m.obra.faltam <= 0 then
+            m.estruturas[m.obra.id] = 1
+            ocorrencias[#ocorrencias + 1] = {tipo = 'estrutura', id = m.obra.id}
+            m.obra = nil
+        end
     end
     for k, v in pairs(prod.gasto) do m.rec[k] = m.rec[k] - v end
     for k, v in pairs(prod.ganho) do m.rec[k] = m.rec[k] + v end
@@ -441,6 +460,85 @@ function passo_dia(m, ctx)
         end
     end
     return ocorrencias
+end
+
+-------------------------------------------------------------------------------
+-- Estruturas e custos (v0.11, IA-04)
+-------------------------------------------------------------------------------
+
+-- o que o modelo pode gastar de cada categoria (sem a reserva de comida/bebida e o equipamento dos soldados)
+function gastavel(m)
+    local r = {}
+    for _, k in ipairs(censo.RECURSOS) do r[k] = disponivel(m, k) end
+    return r
+end
+
+-- paga um custo {cat = q} do estoque; false se faltar algo (nada é tirado)
+function pagar(m, custo)
+    for k, q in pairs(custo or {}) do
+        if disponivel(m, k) + 1e-9 < q then return false end
+    end
+    for k, q in pairs(custo or {}) do m.rec[k] = m.rec[k] - q end
+    return true
+end
+
+-- começa uma obra (estrutura do modelo): paga o custo e conta os dias. Retorna true | false, motivo
+function construir(m, id)
+    local ok, motivo = tecnologias.pode_construir(id, m.estruturas, m.obra, gastavel(m))
+    if not ok then return false, motivo end
+    local d = tecnologias.ESTRUTURA[id]
+    pagar(m, d.custo)
+    m.obra = {id = id, faltam = d.dias}
+    return true
+end
+
+-- emergência (IA-06): trabalhadores e artesãos pegam em armas na hora (como um humano convocando um esquadrão)
+function convocar(m, n)
+    local k = 0
+    for _, f in ipairs({'trabalhadores', 'artesaos', 'mineiros'}) do
+        while k < n and m.pop[f] > 1 do
+            m.pop[f] = m.pop[f] - 1
+            m.pop.soldados = m.pop.soldados + 1
+            k = k + 1
+        end
+    end
+    recontar(m.pop)
+    return k
+end
+
+-- itens que representam um custo {cat = q} (o modelo paga com itens de verdade, como um humano). Paga itens
+-- inteiros: um barril de bebida vale 10 doses, mesmo que o custo seja menor
+function itens_do_custo(m, custo)
+    local inteiro = {}
+    for cat, q in pairs(custo or {}) do
+        local d = CATALOGO[cat]
+        if not d then return nil end
+        inteiro[cat] = math.ceil(q / d.unidades) * d.unidades
+    end
+    if not pagar(m, inteiro) then return nil end
+    local itens = {}
+    for cat, q in pairs(inteiro) do
+        for _ = 1, q // CATALOGO[cat].unidades do itens[#itens + 1] = item_de(cat) end
+    end
+    return itens
+end
+
+-- soma por categoria de uma lista de itens (para conferir um pagamento)
+function somar_itens(itens)
+    local s = {}
+    local function um(it)
+        if type(it) ~= 'table' then return end
+        if it.conteudo then for _, c in ipairs(it.conteudo) do um(c) end if it.categoria then return end end
+        if it.cat_pagamento and CATALOGO[it.cat_pagamento] then
+            -- item da fortaleza de um humano: o adaptador já disse a categoria (a mesma do censo)
+            s[it.cat_pagamento] = (s[it.cat_pagamento] or 0) + math.max(0, tonumber(it.pilha) or 1)
+            return
+        end
+        local cat, n = classificar(it)
+        if cat then s[cat] = (s[cat] or 0) + (n or 1) end
+    end
+    for _, it in ipairs(itens or {}) do um(it) end
+    return s
 end
 
 -------------------------------------------------------------------------------

@@ -22,7 +22,8 @@
 ## Versões concluídas
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
-e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos — detalhes em `historico.md`.
+e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória — detalhes em
+`historico.md`.
 
 ---
 
@@ -77,7 +78,7 @@ região, voltam com saque; baixas aplicadas de verdade; IA também ataca e defen
 **Critérios:** cada raça tem pelo menos 3 regras próprias com efeito medido (ex.: elfos perdem humor ao
 desmatar); eventos aleatórios afetam humano (no DF) e IA (no modelo).
 
-## v0.11 — Tecnologias, IA completa e vitória completa
+## v0.11 — Tecnologias, IA completa e vitória completa ✅ (2026-11-27)
 **Escopo:** PRO-01..05, IA-04..10, GUE-12, VIT-03..06, RAC-08. **Depende de:** P-04.
 **Critérios:** árvore jogável por raça; IA pesquisa, constrói, arma e guerreia com personalidade e dificuldade;
 todas as condições de vitória e a tela de encerramento completa.

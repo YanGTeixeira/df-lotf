@@ -17,6 +17,7 @@ local arte = reqscript('internal/terra-media/mapa_arte')
 local tema = reqscript('internal/terra-media/tema')
 local adaptador = reqscript('internal/terra-media/df_adaptador')
 local idioma = reqscript('internal/terra-media/idioma')
+local partida = reqscript('internal/terra-media/partida')
 
 local t, num = texto.t, texto.numero
 local L = idioma.L
@@ -350,7 +351,7 @@ function JanelaMapa:init()
         lateral(tema.Secao{frame = {t = 31}, texto = L('mapa.regioes_busca')}),
         lateral(widgets.FilteredList{
             view_id = 'lista',
-            frame = {t = 32, b = 2},
+            frame = {t = 32, b = 3},
             choices = itens,
             on_select = function(_, c) if c then self:selecionar(c.id, true) end end,
         }),
@@ -358,9 +359,44 @@ function JanelaMapa:init()
             enabled = function() return mapa.capital(self.reino) ~= nil end,
             motivo = function() return L('mapa.sem_reino_motivo') end,
             on_activate = function() self:selecionar(mapa.capital(self.reino)) end},
+        -- expansão (v0.11, IA-07): colonos ocupam uma região livre vizinha
+        tema.Botao{frame = {b = 1, l = X0, h = 1}, key = 'CUSTOM_O', label = L('mapa.ocupar'), cor = COLOR_YELLOW,
+            enabled = function() return self:motivo_ocupar() == nil end,
+            motivo = function() return self:motivo_ocupar() end,
+            on_activate = function() self:ocupar() end},
     }
     self:selecionar(inicial)
     self.contador = 0
+end
+
+-- motivo (texto) de não poder ocupar a região selecionada, ou nil
+function JanelaMapa:motivo_ocupar()
+    local e = estado_sala()
+    local sala = e and e.sala
+    if not (sala and sala.fase == 'jogo') then return L('erro.so_partida') end
+    local id = self.atual
+    if not id then return L('mapa.clique') end
+    local terr = sala.territorios or {}
+    if terr[id] ~= nil then return L('erro.ocupar.tem_dono') end
+    if ((sala.partida or {}).ocupacoes or {})[id] then return L('erro.ocupar.em_andamento') end
+    for _, v in ipairs(mapa.VIZINHOS[id] or {}) do
+        if terr[v] == self.reino then return nil end
+    end
+    return L('erro.ocupar.longe')
+end
+
+function JanelaMapa:ocupar()
+    local id = self.atual
+    local partes = {}
+    for _, k in ipairs({'alimentos', 'madeira', 'pedra'}) do
+        partes[#partes + 1] = L('mapa.custo_item', {n = partida.OCUPAR_CUSTO[k], recurso = L('recurso.' .. k)})
+    end
+    local dias = math.max(partida.DIAS_OCUPAR_MIN, math.ceil(mapa.rota(mapa.capital(self.reino), id) or 0))
+    tema.confirmar(L('mapa.ocupar'), L('mapa.confirmar_ocupar', {regiao = mapa.regiao(id).nome, custo = table.concat(partes, ', '),
+        dias = dias}), L('mapa.ocupar'), function()
+        local ok, err = reqscript('internal/terra-media/multiplayer').ocupar(id, partida.OCUPAR_CUSTO)
+        if not ok then tema.mensagem(L('mapa.ocupar'), idioma.ler(err), COLOR_LIGHTRED) end
+    end, COLOR_YELLOW)
 end
 
 function JanelaMapa:texto_cabecalho()
@@ -432,6 +468,12 @@ function JanelaMapa:selecionar(id, da_lista)
     }
     if CAPITAIS[id] then tk[#tk + 1] = {text = t(' ' .. L('mapa.capital')), pen = COLOR_GREY} end
     tk[#tk + 1] = NEWLINE
+    local es = estado_sala()
+    local oc = es and es.sala and ((es.sala.partida or {}).ocupacoes or {})[id]
+    if oc then
+        tk[#tk + 1] = {text = t(L('mapa.ocupando', {reino = nome_reino(oc.reino), dias = oc.dias})), pen = COLOR_YELLOW}
+        tk[#tk + 1] = NEWLINE
+    end
     local viz = {}
     for _, v in ipairs(mapa.VIZINHOS[id]) do viz[#viz + 1] = mapa.regiao(v).nome end
     quebrar(tk, L('mapa.fronteiras') .. ' ', viz, ', ', COLOR_WHITE)

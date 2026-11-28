@@ -31,7 +31,7 @@ local LARGURA = 92
 
 JanelaRegras = defclass(JanelaRegras, tema.Janela)
 JanelaRegras.ATTRS{
-    frame = {w = LARGURA, h = 40},
+    frame = {w = LARGURA, h = 47},
     modo = 'offline',
     editar = false,             -- true: alterando as regras de uma sala já criada (lobby)
     regras_iniciais = DEFAULT_NIL,
@@ -90,15 +90,29 @@ function JanelaRegras:init()
                   if n > math.min(regras.MAX_JOGADORES, #self.r.reinos) then n = 2 end
                   self.r.max_jogadores = n
               end, lan),
-        widgets.Label{view_id = 'vitoria', frame = {t = 16, l = 0, r = 0, h = 2}, auto_height = false, text = ''},
-        tema.Secao{frame = {t = 18, l = 0, r = 0}, texto = L('regras.secao_reinos')},
-        widgets.Panel{frame = {t = 19, l = 6, r = 0, h = 8}, subviews = cartoes},
-        widgets.Label{view_id = 'ia_info', frame = {t = 27, l = 0, r = 0, h = 2}, auto_height = false, text = ''},
+        -- v0.11: tecnologias, perfil dos pesos (VIT-04) e condições de vitória (VIT-05)
+        linha(16, 'regras.rotulo_tecnologias', 'CUSTOM_T',
+              function() return L(self.r.tecnologias and 'regras.tecnologias_sim' or 'regras.tecnologias_nao') end,
+              function() self.r.tecnologias = not self.r.tecnologias end),
+        linha(17, 'regras.rotulo_perfil', 'CUSTOM_W',
+              function() return L('regras.perfil.' .. self.r.perfil) end,
+              function()
+                  local atual = regras.PESOS_PERFIL[self.r.perfil] and self.r.perfil or regras.PERFIS[#regras.PERFIS]
+                  self.r.perfil = regras.proximo(regras.PERFIS, atual)
+                  self.r = regras.normalizar(self.r)
+                  if self.modo == 'offline' then self.r.max_jogadores = 1 end
+              end),
+        widgets.Label{frame = {t = 18, l = 0, w = 30}, text = {{text = t(L('regras.rotulo_condicoes')), pen = COLOR_GREY}}},
+        widgets.Panel{frame = {t = 18, l = 30, r = 0, h = 2}, subviews = self:botoes_condicoes()},
+        widgets.Label{view_id = 'vitoria', frame = {t = 20, l = 0, r = 0, h = 3}, auto_height = false, text = ''},
+        tema.Secao{frame = {t = 24, l = 0, r = 0}, texto = L('regras.secao_reinos')},
+        widgets.Panel{frame = {t = 25, l = 6, r = 0, h = 8}, subviews = cartoes},
+        widgets.Label{view_id = 'ia_info', frame = {t = 33, l = 0, r = 0, h = 2}, auto_height = false, text = ''},
         -- só ao criar uma partida em rede: porta
-        widgets.EditField{view_id = 'porta', frame = {t = 30, l = 0, w = 30}, key = 'CUSTOM_ALT_P',
+        widgets.EditField{view_id = 'porta', frame = {t = 36, l = 0, w = 30}, key = 'CUSTOM_ALT_P',
                           visible = lan and not self.editar,
                           label_text = t(L('sala.campo_porta')), text = tostring(P.PORTA_PADRAO)},
-        widgets.Label{view_id = 'erro', frame = {t = 32, l = 0, r = 0, h = 1}, auto_height = false, text = ''},
+        widgets.Label{view_id = 'erro', frame = {t = 38, l = 0, r = 0, h = 1}, auto_height = false, text = ''},
         tema.Botao{frame = {b = 0, l = 0}, key = 'SELECT', cor = COLOR_YELLOW,
                    label = L(self.editar and 'regras.salvar' or (lan and 'regras.criar_lan' or 'regras.criar_offline')),
                    on_activate = function() self:confirmar() end},
@@ -106,6 +120,27 @@ function JanelaRegras:init()
                    on_activate = function() self.parent_view:dismiss() end},
     }
     self:atualizar()
+end
+
+-- um botão por condição de vitória ("[x] Tempo"), lado a lado, quebrando a linha quando não cabe
+function JanelaRegras:botoes_condicoes()
+    local l, x, y = {}, 0, 0
+    for _, c in ipairs(regras.CONDICOES) do
+        local rot = L('regras.cond.' .. c)
+        local w = #t(rot) + 6
+        if x + w > LARGURA - 36 then x, y = 0, y + 1 end
+        l[#l + 1] = tema.Botao{frame = {t = y, l = x, w = w},
+            label = function() return (self.r.condicoes[c] and '[x] ' or '[ ] ') .. rot end,
+            cor = function() return self.r.condicoes[c] and COLOR_WHITE or COLOR_DARKGREY end,
+            on_activate = function()
+                self.r.condicoes[c] = not self.r.condicoes[c]
+                self.r = regras.normalizar(self.r)
+                if self.modo == 'offline' then self.r.max_jogadores = 1 end
+                self:atualizar()
+            end}
+        x = x + w + 1
+    end
+    return l
 end
 
 function JanelaRegras:alternar_reino(id)
@@ -128,9 +163,21 @@ function JanelaRegras:atualizar()
     for _, c in ipairs(regras.CATEGORIAS) do
         pesos[#pesos + 1] = L('placar.cat.' .. c) .. ' ' .. self.r.pesos[c] .. '%'
     end
-    self.subviews.vitoria:setText(tema.tokens({
-        {L('regras.vitoria_tempo', {n = self.r.anos}), COLOR_WHITE}, NEWLINE,
-        {L('regras.pesos', {lista = table.concat(pesos, ', ')}), COLOR_DARKGREY}}))
+    local tk = {}
+    if self.r.condicoes.tempo then tk[#tk + 1] = {L('regras.vitoria_tempo', {n = self.r.anos}), COLOR_WHITE} tk[#tk + 1] = NEWLINE end
+    -- 10 categorias não cabem numa linha: quebra por palavra na largura da janela
+    local largura, linha_atual = LARGURA - 6, ''
+    for palavra in L('regras.pesos', {lista = table.concat(pesos, ', ')}):gmatch('%S+') do
+        if #linha_atual > 0 and #t(linha_atual) + 1 + #t(palavra) > largura then
+            tk[#tk + 1] = {linha_atual, COLOR_DARKGREY}
+            tk[#tk + 1] = NEWLINE
+            linha_atual = palavra
+        else
+            linha_atual = #linha_atual > 0 and (linha_atual .. ' ' .. palavra) or palavra
+        end
+    end
+    if #linha_atual > 0 then tk[#tk + 1] = {linha_atual, COLOR_DARKGREY} end
+    self.subviews.vitoria:setText(tema.tokens(tk))
     local n = self.modo == 'offline' and (#self.r.reinos - 1) or self.r.max_jogadores
     self.subviews.ia_info:setText(tema.tokens({
         {L(self.modo == 'offline' and 'regras.ia_offline' or 'regras.ia_lan', {n = n}), COLOR_GREY}}))

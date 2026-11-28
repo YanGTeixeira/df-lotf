@@ -1,22 +1,29 @@
 --@ module = true
--- Pontuação e classificação (VIT-03 parcial, VIT-06 básica). PURO.
+-- Pontuação e classificação (VIT-03, VIT-04, VIT-06). PURO.
 -- Cada categoria é normalizada pelo maior valor entre os reinos (0–100) e somada com os pesos das regras;
 -- o total fica em 0–100. Empate = mesma posição (1, 1, 3).
 
 local regras = reqscript('internal/terra-media/regras')
 
 -- valores brutos de um reino a partir do resumo (formato censo.resumir / simulacao.resumo)
--- dados = {resumo, territorios = n}
+-- dados = {resumo, territorios = n, tecnologia = pontos, estruturas = n, conquistas = n, artefatos = n,
+--          estabilidade = 0..100}
 function brutos(dados)
     local r = dados.resumo or {}
     local pop = (r.populacao or {}).total or 0
     local ind = r.indices or {}
+    local function n(x) return math.max(0, tonumber(x) or 0) end
     return {
         populacao = pop,
-        riqueza = tonumber(r.riqueza) or 0,
+        riqueza = n(r.riqueza),
         territorio = dados.territorios or 0,
-        militar = tonumber(ind.militar) or 0,
-        economia = tonumber(ind.economia) or 0,
+        militar = n(ind.militar),
+        economia = n(ind.economia),
+        tecnologia = n(dados.tecnologia),
+        estruturas = n(dados.estruturas),
+        conquistas = n(dados.conquistas),
+        artefatos = n(dados.artefatos),
+        estabilidade = n(dados.estabilidade),
     }
 end
 
@@ -58,4 +65,30 @@ function vencedores(ranking)
     local v = {}
     for _, l in ipairs(ranking or {}) do if l.posicao == 1 then v[#v + 1] = l.reino end end
     return v
+end
+
+-- Feitos (VIT-06): marcos de cada reino, guardados com o dia em que foram alcançados. e = estatísticas do reino
+-- (partida.estat): tecnologias, legado, regioes_conquistadas, batalhas_v, batalhas_d, defesas_v, ocupadas,
+-- estruturas, riqueza_max, pico_pop, artefatos
+FEITOS = {
+    {id = 'primeira_tecnologia', ok = function(e) return (e.tecnologias or 0) >= 1 end},
+    {id = 'sabios', ok = function(e) return (e.tecnologias or 0) >= 8 end},
+    {id = 'legado', ok = function(e) return e.legado ~= nil end},
+    {id = 'conquistador', ok = function(e) return (e.regioes_conquistadas or 0) >= 3 end},
+    {id = 'invicto', ok = function(e) return (e.batalhas_v or 0) >= 3 and (e.batalhas_d or 0) == 0 end},
+    {id = 'muralha_viva', ok = function(e) return (e.defesas_v or 0) >= 3 end},
+    {id = 'colonizador', ok = function(e) return (e.ocupadas or 0) >= 3 end},
+    {id = 'construtor', ok = function(e) return (e.estruturas or 0) >= 6 end},
+    {id = 'prospero', ok = function(e) return (e.riqueza_max or 0) >= 100000 end},
+    {id = 'populoso', ok = function(e) return (e.pico_pop or 0) >= 80 end},
+    {id = 'lendario', ok = function(e) return (e.artefatos or 0) >= 1 end},
+}
+
+-- feitos alcançados agora (que ainda não estão em `ja`)
+function feitos_novos(e, ja)
+    local l = {}
+    for _, f in ipairs(FEITOS) do
+        if not (ja or {})[f.id] and f.ok(e or {}) then l[#l + 1] = f.id end
+    end
+    return l
 end
