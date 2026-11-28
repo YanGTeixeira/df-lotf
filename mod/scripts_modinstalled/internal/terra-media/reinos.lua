@@ -39,7 +39,7 @@ REINOS = {
             {tipo = 'WOOD', material = 'PLANT:OAK:WOOD', n = 10},
         },
         modificadores = {mineracao = 1.00, metalurgia = 1.05, equipamento = 1.05, agricultura = 1.15,
-                         militar = 1.25, comercio = 1.15, recrutamento = 1.10},
+                         militar = 1.10, comercio = 1.15, recrutamento = 1.10},   -- v0.17: militar era 1.25
     },
     lothlorien = {
         id = 'lothlorien',
@@ -55,8 +55,9 @@ REINOS = {
             {tipo = 'AMMO', subtipo = 'ITEM_AMMO_ARROWS', material = 'PLANT:OAK:WOOD', pilha = 25, n = 2},
             {tipo = 'WEAPON', subtipo = 'ITEM_WEAPON_AXE_BATTLE', material = 'INORGANIC:IRON', n = 1},
         },
+        -- v0.17: comércio 1.05 -> 1.15 (Lórien ficava em último em 4 de 5 cenários do balanceamento)
         modificadores = {mineracao = 0.70, metalurgia = 0.90, equipamento = 1.10, agricultura = 1.30,
-                         militar = 1.05, comercio = 1.05, recrutamento = 0.80, floresta = 1.40},
+                         militar = 1.05, comercio = 1.15, recrutamento = 0.80, floresta = 1.40},
     },
     mordor = {
         id = 'mordor',
@@ -139,6 +140,13 @@ end
 
 function obter(id)
     return REINOS[id]
+end
+
+-- povo que não come nem bebe (goblins do DF): sem consumo de comida/bebida no modelo, nas necessidades e no
+-- abastecimento (v0.17: antes a IA de Mordor passava fome e não recebia migrantes). Aceita o id ou a tabela.
+function nao_come(reino)
+    if type(reino) == 'string' then reino = REINOS[reino] end
+    return reino ~= nil and reino.nao_come == true
 end
 
 function modificador(reino, chave)

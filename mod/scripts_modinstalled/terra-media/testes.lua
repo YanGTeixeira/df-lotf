@@ -771,16 +771,26 @@ teste('simulação: paridade humano x IA e consumo', function()
     local r2 = censo.calcular_indices(ia_m.pop, ia_m.rec, reinos.obter('gondor'))
     igual(math.floor(r1.indices.economia), math.floor(r2.economia))
     -- sem comida nem bebida: fome e mortes, nunca negativo
-    local f = simulacao.novo_ia('mordor')
+    local f = simulacao.novo_ia('erebor')
     f.rec.alimentos, f.rec.bebida = 0, 0
     f.pop.trabalhadores = 0
     local antes = f.pop.total
     for _ = 1, 60 do simulacao.passo_dia(f, {}) end
     modelo_valido(f, 'fome')
     assert(f.pop.total < antes, 'a fome mata')
-    -- território: só regiões além da capital rendem; Lothlórien (1 região) não tem renda
+    -- v0.17: orcs/goblins não comem nem bebem — sem estoque, ninguém morre de fome
+    local o = simulacao.novo_ia('mordor')
+    o.rec.alimentos, o.rec.bebida = 0, 0
+    o.pop.trabalhadores = 0
+    local antes_o = o.pop.total
+    for _ = 1, 60 do simulacao.passo_dia(o, {}) end
+    igual(o.fome, 0, 'Mordor não passa fome')
+    assert(o.pop.total >= antes_o, 'ninguém morre de fome em Mordor')
+    igual(simulacao.abastecimento(o), censo.DIAS_SEM_FOME)
+    -- território: só regiões além da capital rendem (v0.17: Lothlórien começa com o Vale do Anduin)
     local terr = mapa.territorios_iniciais()
-    igual(next(simulacao.renda_territorio('lothlorien', terr)), nil)
+    igual(next(simulacao.renda_territorio('lothlorien', {lothlorien = 'lothlorien'})), nil, 'só a capital: sem renda')
+    assert((simulacao.renda_territorio('lothlorien', terr).alimentos or 0) > 0, 'o Vale do Anduin rende')
     assert((simulacao.renda_territorio('gondor', terr).alimentos or 0) > 0, 'planícies de Gondor dão comida')
 end)
 
@@ -1779,7 +1789,8 @@ teste('raças: necessidades viram felicidade, moral e produtividade (RAC-07, ECO
         for _, k in ipairs(racas.NECESSIDADES) do
             assert(bom.necessidades[k] >= 0 and bom.necessidades[k] <= 100, id .. ': necessidade fora da faixa ' .. k)
         end
-        assert(bom.felicidade > ruim.felicidade + 15, id .. ': fome e falta de casa entristecem')
+        -- v0.17: quem não come (Mordor) só sente a falta de casa e de armas
+        assert(bom.felicidade > ruim.felicidade + (reinos.nao_come(id) and 3 or 15), id .. ': fome e falta de casa entristecem')
         assert(bom.produtividade > ruim.produtividade, id .. ': povo infeliz produz menos')
         assert(bom.moral > ruim.moral, id .. ': moral acompanha')
         assert(#bom.regras >= 3, id .. ': pelo menos 3 regras próprias')
@@ -2003,7 +2014,8 @@ teste('eventos: efeito no modelo da IA e no DF do humano (PRO-07)', function()
     -- registro público dos acontecimentos e bem-estar no snapshot
     local snap = sala.snapshot(S).partida
     assert(#snap.acontecimentos >= 7, 'acontecimentos no snapshot')
-    assert(snap.bem.gondor and snap.bem.gondor.felicidade and #snap.bem.gondor.regras == 3, 'bem-estar no snapshot')
+    assert(snap.bem.gondor and snap.bem.gondor.felicidade and #snap.bem.gondor.regras == 3 + #racas.REGRAS_COMUNS,
+           'bem-estar no snapshot')
     assert(#snap.efeitos.gondor >= 1, 'efeitos no snapshot')
 end)
 
@@ -2026,7 +2038,10 @@ teste('eventos: partida de 2 anos com eventos e a Terceira Era (PRO-06..08)', fu
         end
         return S
     end
-    local S = rodar_partida({anos = 2, eventos = 'frequentes', historicos = true, condicoes = SO_TEMPO})
+    -- pacífica: o humano do teste fica parado em 25 habitantes e, desde a v0.17 (Mordor não passa mais fome), uma
+    -- IA normal o conquista em 2 anos — o teste é sobre eventos, não guerra
+    local S = rodar_partida({anos = 2, eventos = 'frequentes', historicos = true, condicoes = SO_TEMPO,
+                             agressividade = 'pacifica'})
     igual(S.fase, 'fim')
     local hist, alea, tipos = 0, 0, {}
     for _ in pairs(S.est.historicos) do hist = hist + 1 end
@@ -2427,9 +2442,9 @@ teste('partida: 10 anos com tecnologias, obras, colonização e guerra sem valor
     assert(({tempo = 1, conquista = 1, dominacao = 1, economica = 1, tecnologica = 1})[motivo], 'motivo ' .. tostring(motivo))
     local acoes = {}
     for _, x in ipairs(S.est.log) do acoes[x.acao] = (acoes[x.acao] or 0) + 1 end
-    for _, a in ipairs({'objetivo', 'construir', 'pesquisar'}) do   -- o log guarda só os mais recentes
-        assert(acoes[a], 'a IA registrou ' .. a)
-    end
+    -- o log guarda só os mais recentes: obras e pesquisas são conferidas pelas contagens abaixo (v0.17: a partida
+    -- vai mais longe e as obras já acabaram quando ela termina)
+    assert(acoes.objetivo, 'a IA registrou objetivo')
     local resumo = {}
     for _, id in ipairs(sala.reinos_livres(S)) do
         local m = S.est.modelos[id]
@@ -3467,6 +3482,123 @@ teste('migração de host: cópia sem tokens, assumir, voltar pelo token e sala 
 end)
 
 -- fumaça: cada tela abre (sem erro de Lua) nos dois idiomas e é fechada em seguida
+-- v0.17: balanceamento -----------------------------------------------------------------------------------------
+local balanco = reqscript('internal/terra-media/balanco')
+
+teste('balanceamento: quem não come, fronteiras e estoque útil (D-53, D-56)', function()
+    -- Mordor não come: abastecimento "sem fome", comida e bebida não pesam, nada some do estoque
+    igual(reinos.nao_come('mordor'), true); igual(reinos.nao_come('erebor'), false); igual(reinos.nao_come(nil), false)
+    igual(censo.calcular_abastecimento({total = 10}, {}, reinos.obter('mordor')), censo.DIAS_SEM_FOME)
+    igual(censo.calcular_abastecimento({total = 10}, {}, reinos.obter('gondor')), 0)
+    local b = racas.avaliar({reino = 'mordor', pop = {total = 20, soldados = 4}, rec = {}, moradia = 20, fome = 5})
+    igual(b.necessidades.comida, 100); igual(b.necessidades.bebida, 100); igual(b.necessidades.saude, 100)
+    local c = simulacao.consumo(simulacao.novo_ia('mordor'))
+    igual(c.alimentos, 0); igual(c.bebida, 0)
+    -- fronteiras: limite do povo + tecnologias; cada região a mais pesa, até o máximo
+    igual(racas.limite_regioes('erebor'), racas.LIMITE_REGIOES)
+    igual(racas.limite_regioes('gondor'), racas.LIMITE_REGIOES + 1)
+    igual(racas.limite_regioes('erebor', 2), racas.LIMITE_REGIOES + 2)
+    local function bem(regioes, extra)
+        return racas.avaliar({reino = 'erebor', pop = {total = 30, nobres = 2}, rec = {alimentos = 600, bebida = 900},
+                              moradia = 30, regioes = regioes, limite_extra = extra})
+    end
+    local dentro, fora, muito = bem(5), bem(7), bem(20)
+    local function rf(x) for _, r in ipairs(x.regras) do if r.id == 'fronteiras' then return r end end end
+    igual(rf(dentro).ativa, false); igual(rf(fora).ativa, true); igual(rf(fora).limite, 5); igual(rf(fora).valor, 7)
+    igual(dentro.felicidade - fora.felicidade, -2 * racas.FRONTEIRA_POR_REGIAO.felicidade)
+    igual(dentro.felicidade - muito.felicidade, -racas.FRONTEIRA_MAX.felicidade, 'penalidade tem teto')
+    igual(rf(bem(7, 2)).ativa, false, 'logística e arquitetura aumentam o limite')
+    local efeito = 0
+    for _, t in ipairs(tecnologias.TECNOLOGIAS) do efeito = efeito + ((t.efeitos or {}).regioes or 0) end
+    igual(efeito, 2, 'duas tecnologias comuns dão +1 região cada')
+    -- estoque útil: guardar barras além do razoável não infla os índices (mesma conta para humano e IA)
+    local pop = {total = 20, metalurgicos = 2}
+    local i1 = censo.calcular_indices(pop, {ferro = 60}, nil)
+    local i2 = censo.calcular_indices(pop, {ferro = 60000}, nil)
+    igual(i1.metalurgia, i2.metalurgia)
+    assert(censo.calcular_indices(pop, {ferro = 30}, nil).metalurgia < i1.metalurgia, 'até o teto o estoque conta')
+    -- legado: mesma duração para todos, sem desconto da especialização, depois da árvore inteira
+    for _, id in ipairs(reinos.ORDEM) do
+        local l = tecnologias.legado_de(id)
+        igual(tecnologias.dias(l.id, l.ramo), tecnologias.DIAS_LEGADO * tecnologias.FATOR_DIAS, id .. ': legado sem desconto')
+        igual(#tecnologias.do_reino(id) - 1, tecnologias.LEGADO_MINIMO, id .. ': legado exige a árvore inteira')
+        local soma = 0
+        for _, t in ipairs(tecnologias.do_reino(id)) do if t.raca and not t.legado then soma = soma + t.dias end end
+        igual(soma, 3 * 42 * tecnologias.FATOR_DIAS, id .. ': tecnologias do povo com a mesma duração')
+    end
+    -- colonizar conta em território, não em conquistas
+    local S = sala_em_jogo()
+    S.est.estat.gondor = {ocupadas = 5}
+    igual(partida.dados_placar(S, 'gondor').conquistas, 0)
+end)
+
+teste('balanceamento: IA respeita fronteiras, reage a quem vai vencer e revoltas (D-53, D-55)', function()
+    local pers = ia.personalidade('gondor', {})
+    igual(ia.cabe_regiao({regioes = 5, ocupando = 0, limite_regioes = 6}, pers), true)
+    igual(ia.cabe_regiao({regioes = 5, ocupando = 1, limite_regioes = 6}, pers), false, 'colonos a caminho contam')
+    igual(ia.cabe_regiao({regioes = 6, ocupando = 0, limite_regioes = 6}, ia.personalidade('mordor', {})), true,
+          'expansionista aceita uma a mais')
+    -- quem está perto de vencer: dominação, riqueza por meses, legado (pesquisa é pública)
+    local S = partida_iniciada({anos = 5})
+    igual(partida.ameaca_vitoria(S), nil)
+    S.est.vitoria.dominacao = {reino = 'mordor', desde = S.est.dia}
+    igual(partida.ameaca_vitoria(S), 'mordor')
+    S.est.vitoria.dominacao = nil
+    local l = tecnologias.legado_de('erebor')
+    S.est.tec.erebor.atual = {id = l.id, progresso = 10, total = 100}
+    igual(partida.ameaca_vitoria(S), 'erebor')
+    S.regras.condicoes.tecnologica = false
+    igual(partida.ameaca_vitoria(S), nil, 'sem vitória tecnológica o legado não ameaça')
+    S.regras.condicoes.tecnologica = true
+    -- o aviso do legado vai para todos
+    local S2 = partida_iniciada({anos = 5})
+    local e = S2.est.tec.gondor
+    for _, t in ipairs(tecnologias.do_reino('gondor')) do if not t.legado then e.feitas[t.id] = 1 end end
+    sala.processar(S2, 1, msg('censo', {populacao = {total = 60, soldados = 8, trabalhadores = 30, nobres = 2},
+        recursos = {alimentos = 600, bebida = 900}, indices = {}, camas = 60, estruturas = {biblioteca = 1, templo = 1}}), 0)
+    local lg = tecnologias.legado_de('gondor').id
+    local saidas = sala.processar(S2, 1, msg('pesquisar', {tec = lg, itens = pagamento(tecnologias.custo(lg))}), 0)
+    igual(S2.est.tec.gondor.atual and S2.est.tec.gondor.atual.id, lg, 'legado começou')
+    local legado_avisado = false
+    for _, x in ipairs(saidas) do
+        if x.tipo == 'aviso' and x.dados and x.dados.msg and x.dados.msg.k == 'vitoria.aviso_legado' then legado_avisado = true end
+    end
+    assert(legado_avisado, 'todos ficam sabendo do legado')
+    igual(partida.ameaca_vitoria(S2), 'gondor')
+    -- revoltas: sobre-estendido, a região conquistada continua arriscada depois dos 3 meses
+    local Gu = guerra.nova()
+    local D = diplo.nova()
+    local terr = {rohan = 'mordor'}
+    Gu.conquistas.rohan = {por = 'mordor', de = 'gondor', dia = 0}
+    local nunca = function() return 0.999 end
+    igual(#guerra.revoltas(Gu, D, terr, 200, nunca), 0)
+    igual(Gu.conquistas.rohan, nil, 'sem sobre-extensão o registro vence')
+    Gu.conquistas.rohan = {por = 'mordor', de = 'gondor', dia = 0}
+    guerra.revoltas(Gu, D, terr, 200, nunca, function() return 3 end)
+    assert(Gu.conquistas.rohan, 'sobre-estendido: a região segue arriscada')
+    local r = guerra.revoltas(Gu, D, terr, 200, function() return guerra.CHANCE_REVOLTA + 0.01 end, function() return 3 end)
+    igual(#r, 1, 'excesso aumenta a chance')
+    igual(terr.rohan, 'gondor')
+end)
+
+teste('balanceamento: partidas só com IAs equilibradas e válidas', function()
+    local res = balanco.rodar{partidas = 3, anos = 3, agressividade = 'normal'}
+    igual(#res.invalidos, 0, 'modelos válidos')
+    local soma = 0
+    for _, v in pairs(res.motivos) do soma = soma + v end
+    igual(soma, 3)
+    igual(res.motivos.incompleta, nil, 'toda partida termina')
+    local maior, menor = 0, 100
+    for _, id in ipairs(balanco.REINOS) do
+        local p = res.por[id].pontos
+        maior, menor = math.max(maior, p), math.min(menor, p)
+        igual(res.por[id].derrotas, 0, id .. ': ninguém perde a capital no modo normal em 3 anos')
+    end
+    assert(menor >= maior * 0.8, ('pontos médios próximos (%.1f .. %.1f)'):format(menor, maior))
+    local l = balanco.relatorio(res)
+    assert(#l >= 6, 'relatório')
+end)
+
 teste('telas abrem em todos os idiomas', function()
     local telas = {'terra-media/sala', 'terra-media/nova-partida', 'terra-media/placar', 'terra-media/conexao'}
     if dfhack.isMapLoaded() then telas[#telas + 1] = 'terra-media/tecnologias' end

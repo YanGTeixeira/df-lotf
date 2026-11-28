@@ -24,6 +24,7 @@ scripts_modinstalled/                      disponível sempre (tela de título e
   terra-media/verificar-telas.lua          layout das telas do mod nas grades das resoluções-alvo, PT/EN (v0.14)
   terra-media/traducao-df.lua              tela/comando "Tradução do DF": dicionário complementar do dfint (v0.14)
   terra-media/conexao.lua                  tela "Conexão" (v0.16): convite, UPnP/túnel/porta à mão, assumir a sala
+  terra-media/balanceamento.lua            partidas só com IAs e resumo (ferramenta de desenvolvimento, v0.17)
   internal/terra-media/
     df_adaptador.lua                       ÚNICO arquivo que lê df.* (e arquivos) — tudo sai como tabela Lua simples
     censo.lua                              resumo da fortaleza (puro: população, recursos, índices)
@@ -70,6 +71,8 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     dfint.lua                              CSV do dfint, regras automáticas, instalar/remover com registro (puro)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
     animacao.lua                           quadro de cada animação das telas pelo tempo (puro, v0.15)
+    balanco.lua                            partidas só com IAs com sementes diferentes, estatísticas e relatório
+                                           (puro, v0.17; usado por ferramentas/balanceamento.sh e pelos testes)
     tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
                                            diálogos (mensagem/confirmar/escolher)
 scripts_modactive/                         só em mundos com o mod ativo
@@ -99,6 +102,15 @@ Regras:
 - Arte: `python3 ferramentas/gerar_arte.py` (telas do mod) e `python3 ferramentas/gerar_graficos.py [--previa PASTA]`
   (gráficos do DF; lê a instalação do DF). Mudou itens/oficinas/reinos? Rode os dois e `gerar_entidades.py`.
   Gráficos em `graphics/` só valem em mundos novos (ou ao recarregar o mundo).
+
+## Balanceamento (v0.17)
+- `ferramentas/balanceamento.sh [partidas=40] [anos=10] [pacifica|normal|agressiva|todas] [todas|tempo] [perfil]`
+  roda os módulos puros num **Lua 5.3 fora do DF** (`$LUA`, `lua5.3`, `lua` ou `~/.cache/terra-media/lua53`). Sem Lua
+  instalado: baixe `lua-5.3.6.tar.gz` de lua.org, `make posix` e copie `src/lua` para `~/.cache/terra-media/lua53`.
+- `ferramentas/balanceamento.sh trajetoria [semente] [anos] [agressividade]` mostra uma partida ano a ano.
+- Números do balanceamento: `reinos.lua` (modificadores), `racas.lua` (povos, Fronteiras, produtividade),
+  `ia.lua` (personalidades), `tecnologias.lua` (`FATOR_DIAS`, `LEGADO_MINIMO`, `DIAS_LEGADO`), `partida.lua`
+  (vitórias), `censo.ESTOQUE_UTIL`. Compare com 40 partidas por cenário — 16 têm ruído de ±11 pontos percentuais.
 
 ## Ciclo de trabalho
 1. Editar em `mod/`.

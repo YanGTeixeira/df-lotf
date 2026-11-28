@@ -762,6 +762,11 @@ function H.pesquisar(S, con, d, agora, saidas, j)
         return saidas, e
     end
     avisar_reino(S, saidas, j.reino, M('tec.aviso.iniciou', {tec = '@tec.' .. atual.id .. '.nome', n = atual.total}))
+    -- v0.17: o legado é público — todos ficam sabendo (e a IA reage, D-55)
+    if partida.eh_legado(atual.id) then
+        aviso(saidas, M('vitoria.aviso_legado', {reino = R(j.reino), tec = '@tec.' .. atual.id .. '.nome',
+                                                  n = math.ceil(atual.total / 28)}))
+    end
     difusao_sala(S, saidas)
 end
 

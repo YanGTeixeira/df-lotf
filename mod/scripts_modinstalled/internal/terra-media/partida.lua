@@ -40,7 +40,7 @@ DIAS_CANCELAR_PROPOSTA = 56     -- a IA desiste de propostas sem resposta depois
 OCUPAR_CUSTO = {alimentos = 30, madeira = 20, pedra = 10}   -- colonos levam suprimentos para a região livre (IA-07)
 DIAS_OCUPAR_MIN = 3
 FRACAO_DOMINACAO = 0.5          -- dominação militar: metade das regiões do mapa...
-DIAS_DOMINACAO = 56             -- ...mantida por 2 meses (VIT-05)
+DIAS_DOMINACAO = 84             -- ...mantida por 3 meses (VIT-05; v0.17: eram 2, dá tempo de reagir)
 RAZAO_ECONOMICA = 2.5           -- superioridade econômica: riqueza 2,5× a do segundo...
 RIQUEZA_ECONOMICA = 150000      -- ...e acima deste valor...
 MESES_ECONOMICA = 6             -- ...por 6 meses seguidos
@@ -239,7 +239,8 @@ function dados_placar(S, r)
             tecnologia = tecnologias.pontos(S.est.tec[r]),
             estruturas = tecnologias.contar_estruturas(estruturas_de(S, r))
                          + (S.est.estruturas and estruturas.contar(S.est.estruturas, r) or 0),
-            conquistas = (e.regioes_conquistadas or 0) * 2 + (e.batalhas_v or 0) + (e.defesas_v or 0) + (e.ocupadas or 0),
+            -- v0.17: colonizar (ocupadas) já conta em território; aqui só o que se ganha lutando
+            conquistas = (e.regioes_conquistadas or 0) * 2 + (e.batalhas_v or 0) + (e.defesas_v or 0),
             artefatos = (e.artefatos or 0) + (tonumber(c.artefatos) or 0) + itens.pontos(S.est.artefatos, r),
             estabilidade = b and ((b.felicidade or 0) + (b.moral or 0)) / 2 or 0}
 end
@@ -277,7 +278,10 @@ local function visao_para(S, reino)
             -- v0.11
             tec = tecnologias_ativas(S) and estado_tec(S, reino) or nil, bonus = bonus_de(S, reino),
             bonus_outros = bonus_outros, poderes = poderes, placar = S.est.placar,
-            ocupaveis = ocupaveis(S, reino), ocupando = ocupando, custo_ocupar = OCUPAR_CUSTO}
+            ocupaveis = ocupaveis(S, reino), ocupando = ocupando, custo_ocupar = OCUPAR_CUSTO,
+            -- v0.17: fronteiras (D-53)
+            regioes = simulacao.regioes_do_reino(reino, S.territorios), limite_regioes = limite_regioes(S, reino),
+            ameaca = ameaca_vitoria(S)}
 end
 
 local function params(S)
@@ -981,7 +985,10 @@ end
 -- consequências políticas (DIP-10): revoltas em regiões recém-conquistadas; aliados abandonam quem tem má fama
 function politica_do_mes(S, avisos)
     local E = S.est
-    for _, r in ipairs(guerra.revoltas(E.guerra, S.diplo, S.territorios, E.dia, function() return sorte(E) end)) do
+    local function excesso(reino)
+        return simulacao.regioes_do_reino(reino, S.territorios) - limite_regioes(S, reino)
+    end
+    for _, r in ipairs(guerra.revoltas(E.guerra, S.diplo, S.territorios, E.dia, function() return sorte(E) end, excesso)) do
         S.territorios_mudaram = true
         avisos[#avisos + 1] = M('guerra.noticia.revolta', {regiao = '@regiao.' .. r.regiao, de = R(r.de),
             para = r.volta_para and R(r.volta_para) or '@guerra.livre'})
@@ -1038,7 +1045,12 @@ function contexto_racial(S, reino)
             dias_comercio = uc and E.tick and math.max(0, (E.tick - uc) / TICKS_POR_DIA) or nil,
             guerra = {dias_atacado = desde(mem.atacado), dias_vitoria = desde(mem.vitoria),
                       dias_paz = E.dia - (mem.guerra or 0)},
-            efeitos = efeitos_com_tecnologia(S, reino), dia = E.dia}
+            efeitos = efeitos_com_tecnologia(S, reino), dia = E.dia, limite_extra = bonus_de(S, reino).regioes}
+end
+
+-- regiões que o reino administra sem sobre-extensão (D-53)
+function limite_regioes(S, reino)
+    return racas.limite_regioes(reino, bonus_de(S, reino).regioes)
 end
 
 -- efeitos temporários + o efeito permanente das tecnologias e estruturas no bem-estar (felicidade, moral, saúde)
@@ -1274,6 +1286,31 @@ function pesquisar(S, reino, tec, itens)
     if k then return nil, M('tec.motivo.recurso', {recurso = '@recurso.' .. k}) end
     tecnologias.iniciar(e, tec)
     return e.atual
+end
+
+function eh_legado(id)
+    local t = tecnologias.obter(id)
+    return t ~= nil and t.legado == true
+end
+
+-- v0.17 (D-55): quem está perto de vencer antes do tempo — mantendo a dominação, rico demais por meses seguidos
+-- ou pesquisando o legado (só se a condição estiver ligada). As IAs exigem menos vantagem para atacá-lo.
+function ameaca_vitoria(S)
+    local E = S.est
+    if not E then return nil end
+    local d, e = E.vitoria.dominacao, E.vitoria.economica
+    if d and d.reino and not derrotado(S, d.reino) then return d.reino end
+    if e and e.reino and (e.meses or 0) >= 2 and not derrotado(S, e.reino) then return e.reino end
+    if not (tecnologias_ativas(S) and regras.condicao(S.regras, 'tecnologica')) then return nil end
+    local melhor, frac = nil, -1
+    for _, r in ipairs(participantes(S)) do
+        local t = E.tec[r]
+        if t and t.atual and eh_legado(t.atual.id) and not derrotado(S, r) then
+            local f = t.atual.progresso / math.max(1, t.atual.total)
+            if f > frac then melhor, frac = r, f end
+        end
+    end
+    return melhor
 end
 
 function especializar(S, reino, ramo)

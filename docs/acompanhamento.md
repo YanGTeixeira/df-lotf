@@ -3,8 +3,8 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-28.
 
 ## Onde estamos
-- **Versão estável:** v0.16 — Multiplayer online real (internet).
-- **Próxima:** v0.17 — Balanceamento e testes completos.
+- **Versão estável:** v0.17 — Balanceamento.
+- **Próxima:** v1.0 — README de instalação e tutorial "Como jogar".
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -25,7 +25,7 @@
 | 13 Vitória | ✅ (v0.11) | tempo, conquista, dominação, econômica e tecnológica; 10 categorias com perfis de peso; feitos; placar com abas |
 | 14 Arte | ✅ (v0.15) | mapa, brasões, moldura, ícones das estruturas (v0.13); insígnia do reino nos 4 povos, sprites dos itens do mod, oficina de cada povo, animações nas telas do mod (v0.15); móveis do DF e cores das roupas seguem o DF (L-19) |
 | 15 Requisitos técnicos | ✅ documentado | 20 limitações (L-19: camadas sem condição por civilização, DF sem animação fora do combate; L-20: o DF usa o primeiro conjunto de camadas) |
-| 16 Testes | 🟡 | 125 testes automáticos (layout de todas as telas em 5 grades × PT/EN, fumaça, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` + `auditar_dfint.py` |
+| 16 Testes | 🟡 | 132 testes automáticos (layout de todas as telas em 5 grades × PT/EN, fumaça, simulações de 10 anos, partida offline acelerada) + jogador falso + `verificar_idiomas.py` + `auditar_dfint.py` + simulador de balanceamento (v0.17) |
 
 ## v0.5 — progresso
 - [x] Ler a especificação e a documentação existente
@@ -313,15 +313,47 @@
 - [ ] Partida entre 2 PCs em redes diferentes (precisa de um segundo PC/jogador); UPnP de verdade no roteador e túnel
       bore de verdade (abrem a porta do PC para a internet — só com autorização do autor)
 
+## v0.17 — progresso
+- [x] Simulador de balanceamento: `balanco.lua` (puro) + `ferramentas/balanceamento.sh` (Lua 5.3 fora do DF; ~1,5 s por
+      partida de 10 anos) + `terra-media/balanceamento` (no DF); relatório com vitórias, motivos do fim, pontos por
+      categoria e trajetória ano a ano de uma partida
+- [x] Paridade: goblins não comem nem bebem também no modelo da IA, nas necessidades e no abastecimento (a IA de
+      Mordor passava fome, não recebia migrantes e ficava com metade da população); painel mostra "não precisa"
+- [x] D-53 Fronteiras: limite de regiões por povo + tecnologias, penalidade por região a mais, revoltas no império
+      sobre-estendido, IA coloniza dentro do limite; regra visível na tela Povo
+- [x] D-54 ritmo das tecnologias (dias × 4, legado de 168 dias sem desconto e depois da árvore inteira, tecnologias
+      do povo com a mesma duração)
+- [x] D-55 reação a quem vai vencer (dominação, riqueza, legado anunciado); dominação por 3 meses
+- [x] D-56 pontuação por capacidade (estoque útil nos índices; colonizar não conta como conquista); orcs "sob o
+      chicote"; Lórien começa com o Vale do Anduin; ajustes de Gondor, Cantaria, Lórien e da IA
+- [x] Testes: 3 novos (regras do balanceamento; IA, coalizão e revoltas; partidas só com IAs equilibradas) e 3
+      ajustados — 132 no DF (fortaleza de Mordor, mundo de teste, nada salvo; saves automáticos conferidos);
+      `verificar-telas` 190 combinações sem problema
+- [x] Resultado (40 partidas por cenário, só IAs, % de vitórias E/G/L/M):
+
+      | cenário | Erebor | Gondor | Lórien | Mordor | fim |
+      |---|---|---|---|---|---|
+      | 5 anos, pacífico | 18 | 48 | 21 | 14 | tempo |
+      | 5 anos, normal | 12 | 32 | 18 | 38 | tempo |
+      | 5 anos, agressivo | 12 | 35 | 38 | 15 | tempo (1 dominação) |
+      | 10 anos, normal | 22 | 45 | 30 | 2 | tecnologia (~5 anos) |
+
+      Antes da v0.17 (20 partidas, 10 anos, normal): Gondor 90%, Lórien 10%, Erebor e Mordor 0%; fim por dominação
+      em 85% das partidas (Gondor colonizava 13 regiões sem lutar)
+- [ ] Partida real entre 2 PCs em redes diferentes (pendente desde a v0.16; precisa de um segundo jogador)
+
 ## Problemas conhecidos
+- Balanceamento (v0.17): no modo agressivo Gondor é favorito e Mordor vira alvo de todos (perde a capital em ~5–8%
+  das partidas só com IAs); em partidas de 10 anos a vitória tecnológica chega por volta do 5º ano e Mordor quase
+  nunca a alcança primeiro. As médias de pontos ficam a ~5 pontos umas das outras, então pequenas diferenças viram
+  % de vitórias grandes; humanos jogam no DF de verdade, e o simulador mede só IA × IA.
 - Internet: a sala confere por coerência com o que cada cliente declara (L-21); o código novo depois de uma migração
   vai pelos jogadores (L-22); tráfego sem criptografia (L-23).
 - Insígnia é por povo: anões de outras civilizações do mundo também usam a de Erebor (L-19). Escudos grandes e
   barbas cobrem parte do emblema no peito; o cinto continua visível.
 - Retratos (tela da unidade) seguem os do DF, sem insígnia.
 - A onda de migrantes forçada pode trazer ninguém (o DF decide) — L-15.
-- Mordor (IA) fica pequeno e com moral baixa em partidas longas só com IAs (agricultura fraca + regras dos orcs) —
-  balanceamento na v0.17.
+- (resolvido na v0.17) Mordor (IA) ficava pequeno: o modelo cobrava comida e bebida de quem não come.
 - Reações do mod (lembas, bálsamo) foram validadas no carregamento, mas não fabricadas numa oficina no roteiro.
 - Gemas não têm qualidade no DF: Silmaril e Palantír chegam como gema lapidada sem "obra-prima".
 - O local de cada reino segue o terreno, não a geografia da Terra-média (Mordor pode cair no "Harad" do mapa

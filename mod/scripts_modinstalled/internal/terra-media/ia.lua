@@ -37,13 +37,15 @@ DIAS_OBJETIVO = 28               -- objetivos de médio prazo reavaliados a cada
 RAZAO_RECUO = 0.8                -- exército da IA recua se a defesa estimada do alvo passar disso da sua força
 FRACAO_REFORCO = 0.5             -- parte dos soldados que vai reforçar um aliado
 MAX_CONVOCADOS = 0.3             -- fração dos adultos que pega em armas numa emergência
+DESCONTO_AMEACA = 0.6            -- v0.17 (D-55): contra quem está perto de vencer, a vantagem exigida cai a isto
+BONUS_OBJETIVO_AMEACA = 1.0      -- ...e o objetivo "atacar" ganha este peso se ele for vizinho
 
 -- Personalidades (IA-10, RAC-08): por povo/cultura. ataque multiplica a vantagem exigida para atacar (menor =
 -- ataca antes); soldados, o recrutamento; paz, a vontade de fazer as pazes; comercio, a disposição para trocar;
 -- expansao, o interesse em ocupar regiões livres; defesa_aliados, o reforço aos aliados; ramos, o peso de cada
 -- ramo de tecnologia; especializacao, a escolhida.
 PERSONALIDADES = {
-    erebor = {tipo = 'mercantil', ataque = 1.15, soldados = 1.0, paz = 1.0, comercio = 1.5, expansao = 0.8,
+    erebor = {tipo = 'mercantil', ataque = 1.15, soldados = 1.0, paz = 1.0, comercio = 1.5, expansao = 1.0,
               defesa_aliados = 1.0, especializacao = 'economica',
               ramos = {economica = 1.5, militar = 1.0, cultural = 0.8, cientifica = 1.0},
               estruturas = {'forja', 'mercado', 'fundicao'}},
@@ -51,7 +53,7 @@ PERSONALIDADES = {
               defesa_aliados = 1.6, especializacao = 'militar',
               ramos = {economica = 1.0, militar = 1.4, cultural = 1.0, cientifica = 0.9},
               estruturas = {'quartel', 'muralha', 'mercado'}},
-    lothlorien = {tipo = 'defensiva', ataque = 1.6, soldados = 0.8, paz = 1.5, comercio = 0.9, expansao = 0.5,
+    lothlorien = {tipo = 'defensiva', ataque = 1.6, soldados = 0.8, paz = 1.5, comercio = 0.9, expansao = 1.0,
                   defesa_aliados = 1.2, especializacao = 'cultural',
                   ramos = {economica = 1.0, militar = 0.9, cultural = 1.5, cientifica = 1.2},
                   estruturas = {'templo', 'biblioteca'}},
@@ -141,6 +143,16 @@ function foco_desejado(m, agr, em_guerra, pers, objetivo)
     local soma = 0
     for _, v in pairs(f) do soma = soma + math.max(0, v) end
     for k, v in pairs(f) do f[k] = math.max(0, v) / soma end
+    -- v0.17: povo que precisa de chefes e guerreiros (orcs, regra "hierarquia") mantém a fração mínima deles
+    local org = (pers or NEUTRA).organizacao
+    if org and f.soldados + f.nobres < org then
+        local falta = org - f.soldados - f.nobres
+        local resto = 1 - f.soldados - f.nobres
+        for k, v in pairs(f) do
+            if k ~= 'soldados' and k ~= 'nobres' then f[k] = v * math.max(0, resto - falta) / math.max(1e-9, resto) end
+        end
+        f.soldados = f.soldados + falta
+    end
     -- equipar (IA-05): forja o que falta para os soldados
     local s = math.max(1, m.pop.soldados)
     if m.rec.armas < s and m.rec.armaduras >= s then f.armas = 0.8
@@ -406,7 +418,7 @@ function escolher_objetivo(visao, mem, pers, params, ameacado)
         if r ~= visao.eu and v > meu * 1.5 and vizinhos_publico(visao, r) then mais_forte = true end
     end
     u.armar = ((em_guerra_alguem(visao) and 1.6 or 0.4) + (ameacado and 1.5 or 0) + (mais_forte and 0.6 or 0)) * pers.soldados
-    u.expandir = (#(visao.ocupaveis or {}) > 0 and 0.9 or 0) * pers.expansao
+    u.expandir = (#(visao.ocupaveis or {}) > 0 and cabe_regiao(visao, pers) and 0.9 or 0) * pers.expansao
     local r_max = 0
     for _, v in pairs(pers.ramos) do r_max = math.max(r_max, v) end
     u.pesquisar = visao.tec and 0.8 * r_max or 0
@@ -424,6 +436,11 @@ function escolher_objetivo(visao, mem, pers, params, ameacado)
     end
     local agr_ataque = (params.agr and params.agr.ataque) or 1.6
     u.atacar = ((alvo_fraco and 1.2 or 0) + (vizinho_fraco and 0.9 * 1.6 / agr_ataque or 0)) / pers.ataque
+    local am = visao.ameaca
+    if am and am ~= visao.eu and vizinhos_publico(visao, am)
+            and not diplo.relacao_publica(visao.diplo, visao.eu, am).alianca then
+        u.atacar = u.atacar + BONUS_OBJETIVO_AMEACA
+    end
     local melhor, valor = 'crescer', -1
     for _, o in ipairs(OBJETIVOS) do
         local v = u[o] * ruido(mem, params.dif.ruido)
@@ -451,6 +468,9 @@ local function utilidade_tec(t, pers, objetivo)
     if PESO_OBJETIVO_RAMO[objetivo] == t.ramo then u = u * 1.5 end
     if t.legado then u = u * 2.5 end
     if t.raca then u = u * 1.2 end
+    -- v0.17: o que acelera a pesquisa vale mais cedo para todos (antes um povo pouco "científico" deixava a
+    -- escrita para o fim e chegava ao legado meses depois só por isso)
+    if t.efeitos and t.efeitos.pesquisa then u = math.max(u, 1.2) * 1.5 end
     local custo = 0
     for k, q in pairs(t.custo or {}) do custo = custo + q * (simulacao.VALOR[k] or 1) end
     return u / (1 + custo / 2000 + t.dias / 84)
@@ -595,10 +615,19 @@ function planejar_recuo(visao, params)
     end
 end
 
+-- v0.17 (D-53): ainda cabe mais uma região sem sobre-extensão? Expansionistas aceitam uma além do limite.
+FOLGA_EXPANSIONISTA = 1.5        -- personalidade com expansao >= isto aceita +1 região
+function cabe_regiao(visao, pers)
+    if not visao.limite_regioes then return true end
+    local folga = (pers and pers.expansao or 1) >= FOLGA_EXPANSIONISTA and 1 or 0
+    return (visao.regioes or 0) + (visao.ocupando or 0) < visao.limite_regioes + folga
+end
+
 -- expansão (IA-07): ocupa a região livre vizinha que mais rende
 function planejar_expansao(visao, mem, pers, params)
     local m = visao.modelo
     if not m or #(visao.ocupaveis or {}) == 0 or (visao.ocupando or 0) > 0 then return nil end
+    if not cabe_regiao(visao, pers) then return nil end
     if mem.objetivo ~= 'expandir' and ruido(mem, 0.5) * pers.expansao < 1.1 then return nil end
     if tecnologias.falta_recurso(visao.custo_ocupar or {}, simulacao.gastavel(m)) then return nil end
     local melhor, valor
@@ -773,7 +802,7 @@ function planejar_ataque(visao, params, pers)
     local n = math.floor(m.pop.soldados * FRACAO_ATAQUE)
     if n < MIN_SOLDADOS_ATAQUE then return nil end
     local meu = n * guerra.forca_media(eu, m.pop, m.rec)
-    local exigencia = ((params.agr and params.agr.ataque) or 1.6) * ((pers or NEUTRA).ataque or 1)
+    local exigencia0 = ((params.agr and params.agr.ataque) or 1.6) * ((pers or NEUTRA).ataque or 1)
     local regioes = {}
     for regiao in pairs(visao.territorios or {}) do regioes[#regioes + 1] = regiao end
     table.sort(regioes)
@@ -784,6 +813,7 @@ function planejar_ataque(visao, params, pers)
                 and (visao.resumos or {})[dono] then
             local def = guerra.defesa_da_regiao(dono, visao.resumos[dono], regiao, nil, (visao.bonus_outros or {})[dono])
             local razao = meu / math.max(1, def.n * def.forca_media * def.mult)
+            local exigencia = dono == visao.ameaca and exigencia0 * DESCONTO_AMEACA or exigencia0
             local sup = guerra.suprimentos_necessarios(eu, n, regiao, visao.diplo, visao.territorios, visao.dia)
             local tem_comida = sup and (m.rec.alimentos >= sup.alimentos * 0.8 and m.rec.bebida >= sup.bebida * 0.8)
             if sup and tem_comida and razao >= exigencia then
@@ -843,7 +873,8 @@ function planejar_ultimato(visao, mem, params, outros, pers)
         if resumo and rel.estado ~= 'guerra' and not rel.alianca and not rel.vassalo
                 and not (visao.reinos[r] or {}).ausente and not proposta_pendente(pub, eu, r)
                 and not recusada_recente(mem, r, 'ultimato', dia)
-                and meu >= exigencia * math.max(1, guerra.poder(r, resumo, (visao.bonus_outros or {})[r])) then
+                and meu >= exigencia * (r == visao.ameaca and DESCONTO_AMEACA or 1)
+                           * math.max(1, guerra.poder(r, resumo, (visao.bonus_outros or {})[r])) then
             for _, f in ipairs(fronteira) do
                 if f.dono == r and f.para ~= mapa.capital(r) then
                     return {tipo = 'propor', alvo = r, dados = {para = r, tipo = 'ultimato', exige = 'regiao', regiao = f.para},

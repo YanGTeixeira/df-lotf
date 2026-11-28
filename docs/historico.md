@@ -324,6 +324,18 @@ deles assume e os outros entram no código novo com o mesmo reino. **Verificador
 "texto sobreposto". **Testado:** 129 testes; roteiro de rede com conexões reais (código, cópia, recusa de carga,
 migração e volta pelo token). Falta a partida entre 2 PCs em redes diferentes.
 
+### v0.17 — Balanceamento ✅
+**Simulador de balanceamento** (`ferramentas/balanceamento.sh`, fora do DF com um Lua 5.3; `terra-media/balanceamento`
+dentro do DF): partidas só com IAs, sementes diferentes, resumo de vitórias, motivos, pontos por categoria e
+trajetória ano a ano. Com ele: **Mordor passava fome** na IA (goblins não comem no DF) e crescia devagar — corrigido
+no modelo, nas necessidades e no painel; **colonizar decidia tudo** (dominação sem batalhas) — nova regra comum
+**Fronteiras** (D-53) e revoltas no império sobre-estendido; **vitória tecnológica** em 3,5 anos em quase toda
+partida — pesquisa mais lenta e legado depois da árvore inteira (D-54); **coalizão** contra quem está perto de vencer,
+com o legado anunciado a todos (D-55); **estoques** inflavam riqueza, economia e militar ao mesmo tempo e colonizar
+contava duas vezes (D-56). Resultado (40 partidas por cenário, 5 anos): cada povo vence de 12% a 48% das partidas em
+pacífico, normal e agressivo, com médias de pontos a ~5 pontos umas das outras. **Testado:** 132 testes no DF,
+`verificar-telas` 190 combinações sem problema.
+
 ### Próximas versões
 Ver `roadmap.md`.
 

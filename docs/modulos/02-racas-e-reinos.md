@@ -60,14 +60,19 @@ não só a aparência.
 Necessidades (0–100): comida e bebida (dias de estoque, 60 = plena), moradia (camas no DF / vagas construídas no
 modelo), saúde (epidemias, fome), organização (nobres; para os orcs, chefes e guerreiros ≥ 20% dos adultos).
 Felicidade = 20 + 60 × média ponderada pelos pesos do povo + regras + efeitos; moral = 0,6 × felicidade + 20 +
-regras + efeitos; produtividade = 0,75 + 0,4 × felicidade/100 (0,5–1,25).
+regras + efeitos; produtividade = 0,75 + 0,4 × felicidade/100 (0,5–1,25); orcs "sob o chicote": 0,82 + 0,33 ×
+felicidade/100 (v0.17).
 
 | Povo | Pesos (comida/bebida/moradia/saúde/organização) | Regras próprias |
 |---|---|---|
 | Anões (Erebor) | 1 / **2** / 1 / 1 / 0,5 | **Bebida essencial**: < 10 dias de bebida = felicidade −20, moral −15, produtividade −15% (+ estresse no DF). **Amor ao ouro**: ouro, gemas e mithril guardados até +15. **Rancor**: atacados, moral +15 e felicidade −5 por 168 dias |
 | Elfos (Lothlórien) | 1 / 0,5 / 0 / 0,5 / 0,5 | **Desmatamento**: > 1 árvore/mês a cada 10 elfos tira até 40 de felicidade e 15% de produtividade; no DF cada árvore derrubada dá pensamento triste e estresse a todos os elfos. **Beleza e música**: artesãos, tecidos, roupas e gemas até +20. **Vida longa**: natalidade 40%, epidemias a 30%. **Talans**: moradia não pesa (e não gasta pedra) |
 | Homens (Gondor) | 1,2 / 0,8 / 1,2 / 1 / 1 | **Adaptáveis**: renda de território +15%. **Comércio**: caravana nos últimos 84 dias = moral +10, felicidade +10. **Expansão**: moral +3 por região além da capital (até +15); natalidade 125% |
-| Orcs (Mordor) | 1,5 / 0 / 0,5 / 0,5 / **2** | **Hierarquia**: sem chefes/guerreiros a moral e a produtividade caem e disputas internas ficam 3× mais prováveis. **Sede de conquista**: vitória nos últimos 84 dias = moral +20; mais de 168 dias de paz = moral −15 e estresse. **Força e armas**: ½ arma por adulto = moral +10, menos = −5; natalidade 150% |
+| Orcs (Mordor) | 0 / 0 / 0,5 / 0,5 / **2** (não comem nem bebem, v0.17) | **Hierarquia**: sem chefes/guerreiros a moral e a produtividade caem e disputas internas ficam 3× mais prováveis. **Sede de conquista**: vitória nos últimos 84 dias = moral +20; mais de 168 dias de paz = moral −15 e estresse. **Força e armas**: ½ arma por adulto = moral +10, menos = −5; natalidade 150% |
+
+**Regra comum — Fronteiras** (v0.17, D-53): todo povo governa bem até 5 regiões (Gondor 6) + 1 por Logística e
+por Arquitetura; cada região a mais dá felicidade −6, moral −4 e produtividade −4% (teto −30/−20/−20%), e as
+regiões conquistadas do reino sobre-estendido continuam sujeitas a revolta.
 
 Efeitos: produtividade multiplica a produção do modelo da IA e a renda de território de todos (ECO-07); moral
 multiplica a força na batalha (0,8–1,2, ataque e defesa); no DF a felicidade vira estresse/alívio diário dos

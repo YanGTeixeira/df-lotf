@@ -24,7 +24,7 @@ v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
 e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II
 (batalha no DF) · v0.13 conteúdo e estruturas · v0.14 interface do DF e resoluções · v0.15 arte das raças · v0.16 online
-pela internet — detalhes em
+pela internet · v0.17 balanceamento — detalhes em
 `historico.md`.
 
 ---
@@ -115,10 +115,17 @@ duplicadas/inválidas são rejeitadas no servidor (testes).
 **Entregas:** `convite.lua` (código), `validacao.lua` (servidor), tela "Conexão" (`terra-media/conexao`), scripts
 `rede/abrir_porta.ps1` (UPnP) e `rede/tunel.ps1` (bore), cópia da sala e "assumir a sala" (D-49..D-52).
 
-## v0.17 — Balanceamento e testes completos → v1.0
+## v0.17 — Balanceamento e testes completos → v1.0 ✅ (2026-11-28)
 Partidas completas offline e online, equilíbrio entre raças, estabilidade, traduções, vitória. v1.0 = release
 pública.
+**Feito:** simulador de balanceamento; correções de paridade (Mordor não come), Fronteiras, ritmo das tecnologias,
+reação a quem vai vencer, pontuação por capacidade (D-53..D-56). **Critério usado:** em 40 partidas só com IAs por
+cenário (5 anos; pacífico, normal e agressivo), nenhum povo abaixo de ~10% nem acima de ~50% de vitórias.
+**Fica para a 1.0 / depois:** partida real entre 2 PCs em redes diferentes (precisa de um segundo jogador); no modo
+agressivo Gondor ainda é favorito e Mordor vira alvo de todos; em partidas de 10 anos Mordor raramente vence pela
+tecnologia (é o povo da conquista).
 
 ## v1.0 - Montagem do Readme do mod e tutoriais
 Criar um readme de baixar e instalar
 Criar um "Como jogar" com explicações do que o mod adicionou e alterou
+Publicar o Mod

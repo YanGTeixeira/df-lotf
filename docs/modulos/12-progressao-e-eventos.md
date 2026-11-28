@@ -42,9 +42,10 @@ aplica efeitos (moral, migrantes, armas, invasões) nos reinos citados.
 - 28 tecnologias: 12 comuns (agricultura avançada, mineração aprimorada, ligas, metalurgia avançada, comércio
   organizado, treinamento militar, fortificações, logística, escrita, medicina, festivais, arquitetura) e 4 por
   povo; a última de cada povo é o **legado** (Legado de Durin, Árvore Branca, Espelho de Galadriel, Olho sem
-  Pálpebra), que exige 14 tecnologias concluídas e dá a vitória tecnológica.
+  Pálpebra), que exige a árvore inteira do povo (17) e dá a vitória tecnológica (v0.17: eram 14; legado de 168
+  dias, sem desconto da especialização; as três do povo duram 42 dias).
 - Uma pesquisa por vez; custo em itens (humano retira da fortaleza; IA tira do modelo); requisitos de
-  tecnologias, estruturas, especialistas e adultos; dias da tabela × 3 (`FATOR_DIAS`), acelerados pelo bônus de
+  tecnologias, estruturas, especialistas e adultos; dias da tabela × 4 (`FATOR_DIAS`; v0.17, eram × 3), acelerados pelo bônus de
   pesquisa e pela produtividade do povo.
 - Efeitos permanentes: bônus estratégicos (mesma conta para humano e IA), receitas do DF liberadas (P-04: aço,
   ligas, papel, sabão), +1 nível de habilidade nos especialistas.

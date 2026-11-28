@@ -68,9 +68,21 @@ end
 
 -- índices estratégicos a partir de população e recursos. Usado pelo censo (humanos) E pela simulação (IA):
 -- a mesma fórmula para todos garante a paridade (ECO-03). bonus (opcional, v0.11) = tecnologias.bonus(...)
+-- v0.17 (D-56): estoque útil — nos índices cada recurso conta só até este tanto por habitante (mínimo de 10
+-- habitantes). Antes, os estoques da IA cresciam sem limite e um povo minerador ganhava riqueza, economia e
+-- militar ao mesmo tempo só por guardar barras; agora os índices medem capacidade (gente + estoque razoável).
+ESTOQUE_UTIL = {minerio = 5, pedra = 20, ferro = 3, ouro = 1, mithril = 0.5, outros_metais = 3, alimentos = 15,
+                madeira = 10, armas = 1, armaduras = 1}
+function estoque_util(rec, pop, k)
+    local q = tonumber(rec[k]) or 0
+    local lim = ESTOQUE_UTIL[k]
+    if not lim then return q end
+    return math.min(q, lim * math.max(10, tonumber(pop.total) or 0))
+end
+
 function calcular_indices(pop, rec, reino, bonus)
     local function m(chave) return reinos.modificador(reino, chave) * tecnologias.fator(bonus, chave) end
-    local function r(k) return rec[k] or 0 end
+    local function r(k) return estoque_util(rec, pop, k) end
     local adultos = (pop.total or 0) - (pop.criancas or 0)
     local indices = {
         mineracao = ((pop.mineiros or 0) * 10 + r('minerio') * 0.5 + r('pedra') * 0.05) * m('mineracao'),
@@ -86,9 +98,12 @@ function calcular_indices(pop, rec, reino, bonus)
     return indices
 end
 
--- dias de comida/bebida (o menor dos dois), ou nil sem população
-function calcular_abastecimento(pop, rec)
+-- dias de comida/bebida (o menor dos dois), ou nil sem população. Povo que não come (reino.nao_come):
+-- DIAS_SEM_FOME (v0.17)
+DIAS_SEM_FOME = 999
+function calcular_abastecimento(pop, rec, reino)
     if (pop.total or 0) <= 0 then return nil end
+    if reinos.nao_come(reino) then return DIAS_SEM_FOME end
     local dias_comida = (rec.alimentos or 0) / (pop.total * CONSUMO_DIARIO.alimentos)
     local dias_bebida = (rec.bebida or 0) / (pop.total * CONSUMO_DIARIO.bebida)
     return math.floor(math.min(dias_comida, dias_bebida))
@@ -112,7 +127,7 @@ function resumir(dados, reino)
     end
 
     local indices = calcular_indices(pop, rec, reino)
-    local abastecimento = calcular_abastecimento(pop, rec)
+    local abastecimento = calcular_abastecimento(pop, rec, reino)
 
     return {
         data = dados.data,

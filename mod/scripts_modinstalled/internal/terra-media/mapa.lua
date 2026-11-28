@@ -65,7 +65,7 @@ FRONTEIRAS = {
 TERRITORIOS_INICIAIS = {
     erebor = {'erebor', 'valle'},
     gondor = {'minas_tirith', 'osgiliath', 'ithilien', 'dol_amroth'},
-    lothlorien = {'lothlorien'},
+    lothlorien = {'lothlorien', 'vales_anduin'},   -- v0.17: o Vale do Anduin (sem renda nenhuma, Lórien ficava em último)
     mordor = {'gorgoroth', 'morannon', 'minas_morgul'},
 }
 

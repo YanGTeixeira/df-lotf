@@ -20,9 +20,12 @@ total ou pelo tempo, e mostra uma tela de encerramento com classificação e est
 - v0.11: 10 categorias (população, riqueza, território, militar, economia, tecnologia, estruturas, conquistas,
   artefatos, estabilidade); perfis de peso equilibrado, conquista, prosperidade e saber (somam 100).
 - Condições (cada uma ligável na Nova partida; tempo ou conquista sempre fica ligada): **tempo**; **conquista**;
-  **dominação** = metade das regiões do mapa por 2 meses; **econômica** = riqueza ≥ 150 mil e 2,5× a do segundo
+  **dominação** = metade das regiões do mapa por 3 meses (v0.17: eram 2); **econômica** = riqueza ≥ 150 mil e 2,5× a do segundo
   por 6 meses seguidos; **tecnológica** = concluir o legado do próprio povo. Todos são avisados quando alguém
-  começa a contagem de dominação ou econômica.
+  começa a contagem de dominação ou econômica e (v0.17) quando alguém começa o legado; a IA passa a mirar quem está
+  perto de vencer (D-55).
+- v0.17 (D-56): os índices militar e economia contam o estoque só até um teto por habitante (capacidade, não
+  acúmulo); "conquistas" conta só o que se ganha lutando (colonizar já conta em território).
 - Feitos (11): primeiro saber, reino de sábios, legado, conquistador, invicto, muralha viva, colonizador,
   construtor, próspero, populoso, lendário. Estatísticas por reino: batalhas, defesas, regiões conquistadas,
   perdidas e colonizadas, tecnologias, estruturas, artefatos, picos de população e riqueza.

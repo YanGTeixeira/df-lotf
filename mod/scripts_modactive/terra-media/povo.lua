@@ -124,7 +124,7 @@ function JanelaPovo:atualizar()
         tk[#tk + 1] = {text = rg.ativa and '* ' or '  ', pen = COLOR_YELLOW}
         tk[#tk + 1] = {text = t(L('raca.regra.' .. rg.id .. '.nome')), pen = rg.ativa and COLOR_WHITE or COLOR_GREY}
         tk[#tk + 1] = NEWLINE
-        for _, l in ipairs(quebrar(L('raca.regra.' .. rg.id .. '.texto', {valor = rg.valor or 0}), LARGURA - 10)) do
+        for _, l in ipairs(quebrar(L('raca.regra.' .. rg.id .. '.texto', {valor = rg.valor or 0, limite = rg.limite or 0}), LARGURA - 10)) do
             tk[#tk + 1] = {text = '    ' .. t(l), pen = COLOR_DARKGREY}
             tk[#tk + 1] = NEWLINE
         end

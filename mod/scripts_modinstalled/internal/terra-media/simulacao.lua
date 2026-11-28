@@ -176,7 +176,7 @@ function riqueza(m)
 end
 
 function abastecimento(m)
-    return censo.calcular_abastecimento(m.pop, m.rec)
+    return censo.calcular_abastecimento(m.pop, m.rec, m.reino)
 end
 
 -- mesmo formato do censo.resumir (o que painel, IA e pontuação esperam)
@@ -190,6 +190,7 @@ end
 
 -- consumo diário de comida e bebida
 function consumo(m)
+    if reinos.nao_come(m.reino) then return {alimentos = 0, bebida = 0} end
     return {alimentos = m.pop.total * censo.CONSUMO_DIARIO.alimentos,
             bebida = m.pop.total * censo.CONSUMO_DIARIO.bebida}
 end

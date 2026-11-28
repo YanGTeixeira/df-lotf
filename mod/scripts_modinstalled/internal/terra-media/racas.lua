@@ -23,6 +23,14 @@ ARVORES_POR_TORA = 1 / 3         -- no modelo: uma árvore rende ~3 toras
 ESTRESSE_CORTE = 6000            -- no DF: estresse de cada elfo quando uma árvore é derrubada
 HUMOR_CORTE = {emocao = 'SADNESS', pensamento = 'ArtDefacement'}   -- pensamento visível (se o DF tiver o token)
 
+-- v0.17 (D-53): fronteiras — todo povo administra bem até LIMITE_REGIOES regiões (capital incluída) mais o extra
+-- do povo (`limite_regioes`) e das tecnologias (efeito `regioes`). Cada região além disso pesa no bem-estar.
+LIMITE_REGIOES = 5
+FRONTEIRA_POR_REGIAO = {felicidade = -6, moral = -4, produtividade = -0.04}
+FRONTEIRA_MAX = {felicidade = -30, moral = -20, produtividade = -0.2}
+REGRAS_COMUNS = {'fronteiras'}
+PRODUTIVIDADE = {base = 0.75, humor = 0.4}   -- produtividade = base + humor × felicidade/100 (+ regras e efeitos)
+
 -- pesos das necessidades (0 = o povo não precisa) e regras próprias de cada reino
 POVOS = {
     erebor = {pesos = {comida = 1, bebida = 2, moradia = 1, saude = 1, organizacao = 0.5}, natalidade = 1.0,
@@ -31,13 +39,20 @@ POVOS = {
                   colheita_gentil = 0.15, resistencia_doenca = 0.3,
                   regras = {'desmatamento', 'beleza', 'vida_longa', 'talans'}},
     gondor = {pesos = {comida = 1.2, bebida = 0.8, moradia = 1.2, saude = 1, organizacao = 1}, natalidade = 1.25,
-              renda = 1.15, regras = {'adaptaveis', 'comercio', 'expansao'}},
-    mordor = {pesos = {comida = 1.5, bebida = 0, moradia = 0.5, saude = 0.5, organizacao = 2}, natalidade = 1.5,
+              renda = 1.15, limite_regioes = 1, regras = {'adaptaveis', 'comercio', 'expansao'}},
+    -- orcs/goblins do DF não comem nem bebem (reinos.nao_come): comida e bebida não pesam (v0.17)
+    mordor = {pesos = {comida = 0, bebida = 0, moradia = 0.5, saude = 0.5, organizacao = 2}, natalidade = 1.5, nao_come = true,
+              -- v0.17: sob o chicote — a produtividade depende menos do humor (base 0,82 + 0,33 × felicidade)
+              produtividade = {base = 0.82, humor = 0.33},
               regras = {'hierarquia', 'sede_de_conquista', 'forca_e_armas'}},
 }
 local NEUTRO = {pesos = {comida = 1, bebida = 1, moradia = 1, saude = 1, organizacao = 1}, natalidade = 1, regras = {}}
 
 function povo(reino) return POVOS[reino] or NEUTRO end
+-- quantas regiões o reino administra sem sobre-extensão. extra = bônus das tecnologias (efeito `regioes`)
+function limite_regioes(reino, extra)
+    return LIMITE_REGIOES + (povo(reino).limite_regioes or 0) + math.floor(tonumber(extra) or 0)
+end
 function natalidade(reino) return povo(reino).natalidade or 1 end
 function multiplicador_renda(reino) return povo(reino).renda or 1 end
 -- fração da madeira do modelo que vem de árvores derrubadas (elfos recolhem madeira caída)
@@ -118,6 +133,19 @@ function REGRAS.expansao(c)
     return {ativa = b > 0, moral = b, felicidade = math.floor(b / 3), valor = extra}
 end
 
+-- Todos: fronteiras — regiões além do limite são difíceis de governar (D-53). valor = regiões, limite = limite
+function REGRAS.fronteiras(c)
+    local excesso = n(c.regioes) - c.limite
+    if excesso > 0 then
+        local F, X = FRONTEIRA_POR_REGIAO, FRONTEIRA_MAX
+        return {ativa = true, felicidade = math.max(X.felicidade, F.felicidade * excesso),
+                moral = math.max(X.moral, F.moral * excesso),
+                produtividade = math.max(X.produtividade, F.produtividade * excesso),
+                valor = math.floor(n(c.regioes)), limite = c.limite}
+    end
+    return {ativa = false, valor = math.floor(n(c.regioes)), limite = c.limite}
+end
+
 -- Orcs: hierarquia — sem chefes e guerreiros suficientes (20% dos adultos) eles brigam entre si (RAC-06)
 function REGRAS.hierarquia(c)
     local s = c.necessidades.organizacao / 100
@@ -154,11 +182,11 @@ local function satisfacao(c, reino)
     local pop = c.pop
     local total = math.max(1, pop.total)
     local s = {}
-    s.comida = lim((c.dias_comida or 0) / DIAS_PLENOS, 0, 1)
-    s.bebida = lim((c.dias_bebida or 0) / DIAS_PLENOS, 0, 1)
+    s.comida = c.nao_come and 1 or lim((c.dias_comida or 0) / DIAS_PLENOS, 0, 1)
+    s.bebida = c.nao_come and 1 or lim((c.dias_bebida or 0) / DIAS_PLENOS, 0, 1)
     s.moradia = lim(n(c.moradia) / total, 0, 1)
     local saude = 1 + (c.efeitos_soma.saude or 0) / 100
-    if (c.fome or 0) > 0 then saude = saude - 0.5 end
+    if (c.fome or 0) > 0 and not c.nao_come then saude = saude - 0.5 end
     s.saude = lim(saude, 0, 1)
     local adultos = math.max(1, total - n(pop.criancas))
     if reino == 'mordor' then
@@ -210,7 +238,8 @@ function avaliar(ctx)
                               nobres = n(pop.nobres), artesaos = n(pop.artesaos)},
         rec = rec, moradia = ctx.moradia, arvores = ctx.arvores, regioes = ctx.regioes,
         dias_comercio = ctx.dias_comercio, fome = ctx.fome, guerra = ctx.guerra or {},
-        efeitos_soma = somar_efeitos(ctx.efeitos, ctx.dia),
+        efeitos_soma = somar_efeitos(ctx.efeitos, ctx.dia), nao_come = P.nao_come,
+        limite = limite_regioes(reino, ctx.limite_extra),
     }
     c.dias_comida = total > 0 and n(rec.alimentos) / (total * CONSUMO.comida) or DIAS_PLENOS
     c.dias_bebida = total > 0 and n(rec.bebida) / (total * CONSUMO.bebida) or DIAS_PLENOS
@@ -226,19 +255,23 @@ function avaliar(ctx)
     local felicidade = 20 + 60 * (pesos > 0 and soma / pesos or 1)
     local moral_extra, prod_extra, disputa, estresse = 0, 0, 1, 0
     local regras = {}
-    for _, id in ipairs(P.regras) do
+    local ids = {}
+    for _, id in ipairs(P.regras) do ids[#ids + 1] = id end
+    for _, id in ipairs(REGRAS_COMUNS) do ids[#ids + 1] = id end
+    for _, id in ipairs(ids) do
         local r = REGRAS[id](c)
         felicidade = felicidade + n(r.felicidade)
         moral_extra = moral_extra + n(r.moral)
         prod_extra = prod_extra + n(r.produtividade)
         if r.disputa then disputa = disputa * r.disputa end
         estresse = estresse + n(r.estresse)
-        regras[#regras + 1] = {id = id, ativa = r.ativa and true or false, valor = r.valor}
+        regras[#regras + 1] = {id = id, ativa = r.ativa and true or false, valor = r.valor, limite = r.limite}
     end
     local ef = c.efeitos_soma
     felicidade = lim(felicidade + ef.felicidade, 0, 100)
     local moral = lim(0.6 * felicidade + 20 + moral_extra + ef.moral, 0, 100)
-    local produtividade = lim(0.75 + 0.4 * felicidade / 100 + prod_extra + ef.produtividade, 0.5, 1.25)
+    local pp = P.produtividade or PRODUTIVIDADE
+    local produtividade = lim(pp.base + pp.humor * felicidade / 100 + prod_extra + ef.produtividade, 0.5, 1.25)
     if moral < 40 then disputa = disputa * 2 end
     return {necessidades = necessidades, felicidade = math.floor(felicidade + 0.5), moral = math.floor(moral + 0.5),
             produtividade = math.floor(produtividade * 100 + 0.5) / 100, natalidade = natalidade(reino),

@@ -15,6 +15,7 @@ local reinos = reqscript('internal/terra-media/reinos')
 local estado_mod = reqscript('internal/terra-media/estado')
 local tema = reqscript('internal/terra-media/tema')
 local idioma = reqscript('internal/terra-media/idioma')
+local censo = reqscript('internal/terra-media/censo')
 
 local t, num = texto.t, texto.numero
 local L = idioma.L
@@ -230,9 +231,11 @@ function PainelReino:atualizar()
     for _, p in ipairs(ROTULOS_IND) do linha(tk, p[2], c.indices[p[1]], nil, W) end
     self.subviews.ind:setText(tk)
     local dias = c.abastecimento_dias
+    local sem_fome = dias and dias >= censo.DIAS_SEM_FOME     -- v0.17: povo que não come (Mordor)
     self.subviews.abast:setText({
         {text = t(L('painel.comida_para') .. ' '), pen = COLOR_GREY},
-        {text = t(dias and L('geral.dias', {n = num(dias)}) or '-'), pen = (dias or 0) < 30 and COLOR_RED or COLOR_LIGHTGREEN},
+        {text = t(sem_fome and L('painel.sem_fome') or (dias and L('geral.dias', {n = num(dias)}) or '-')),
+         pen = (dias or 0) < 30 and COLOR_RED or COLOR_LIGHTGREEN},
         {text = t(dias and dias < 30 and ('  ' .. L('painel.estoque_baixo')) or ''), pen = COLOR_RED},
         NEWLINE,
         -- onde a fortaleza fica no mundo do DF e a região do mapa estratégico (MUN-06)

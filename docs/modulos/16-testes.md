@@ -24,6 +24,15 @@
 - Guerra: marcha (tempo por terreno), eventos com semente fixa, resolução determinística com semente.
 - Vitória: pontuação com casos de empate, conquista total.
 
+## Situação (v0.17)
+- 132 testes no DF (3 novos: regras do balanceamento; IA, coalizão e revoltas; partidas só com IAs com pontos
+  médios próximos). `verificar-telas`: 190 combinações sem problema.
+- **Simulador de balanceamento**: `ferramentas/balanceamento.sh [partidas] [anos] [agressividade|todas] [todas|tempo]`
+  roda partidas só com IAs num Lua 5.3 fora do DF (~1,5 s por partida de 10 anos) e imprime % de vitórias, motivo
+  do fim, médias por povo e pontos por categoria; `balanceamento.sh trajetoria <semente>` mostra uma partida ano a
+  ano. Dentro do DF: `terra-media/balanceamento`. Para comparar mudanças use 40 partidas por cenário (com 16 o
+  ruído é de ±11 pontos percentuais).
+
 ## Situação (v0.15)
 - **125 testes automáticos** com a fortaleza carregada (120 na tela de título). A v0.15 acrescentou: quadros das
   animações, marcadores animados no atlas, gráficos dos povos/itens/oficinas conferidos nos arquivos do mod

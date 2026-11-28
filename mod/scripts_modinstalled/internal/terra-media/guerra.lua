@@ -69,6 +69,8 @@ REP_CAPITAL = -5
 MESES_REVOLTA = 3
 CHANCE_REVOLTA = 0.05
 REPUTACAO_ABANDONO = 20          -- abaixo disso os aliados abandonam
+REVOLTA_POR_EXCESSO = 0.04       -- v0.17 (D-53): cada região além do limite do conquistador soma isto à chance, e a
+                                 -- região conquistada continua arriscada enquanto ele estiver sobre-estendido
 
 local function copiar(t)
     local c = {}
@@ -831,16 +833,22 @@ end
 -------------------------------------------------------------------------------
 
 -- uma vez por mês: revoltas em regiões conquistadas há pouco. sorte = função () -> [0,1)
+-- excesso (opcional) = função (reino) -> regiões além do limite dele (sobre-extensão)
 -- retorna lista de {regiao, de (conquistador), volta_para}
-function revoltas(Gu, D, territorios, dia, sorte)
+function revoltas(Gu, D, territorios, dia, sorte, excesso)
     local res = {}
-    for regiao, c in pairs(Gu.conquistas) do
+    local ids = {}
+    for regiao in pairs(Gu.conquistas) do ids[#ids + 1] = regiao end
+    table.sort(ids)                  -- ordem fixa: o mesmo resultado no host depois de um save
+    for _, regiao in ipairs(ids) do
+        local c = Gu.conquistas[regiao]
         local dono = territorios[regiao]
-        if dono ~= c.por or dia - c.dia > MESES_REVOLTA * 28 or regiao == mapa.capital(dono) then
+        local ex = (excesso and dono == c.por) and math.max(0, excesso(c.por) or 0) or 0
+        if dono ~= c.por or (dia - c.dia > MESES_REVOLTA * 28 and ex <= 0) or regiao == mapa.capital(dono) then
             Gu.conquistas[regiao] = nil
         else
             local rep = diplo.reputacao(D, c.por)
-            local chance = CHANCE_REVOLTA + math.max(0, (50 - rep)) / 200
+            local chance = CHANCE_REVOLTA + math.max(0, (50 - rep)) / 200 + REVOLTA_POR_EXCESSO * ex
             if sorte() < chance then
                 local volta = (not Gu.derrotados[c.de]) and c.de or nil
                 territorios[regiao] = volta

@@ -43,6 +43,10 @@ local RECEITAS_LIGAS = {'BRONZE_MAKING', 'BRONZE_MAKING2', 'BRASS_MAKING', 'BRAS
     'STERLING_SILVER_MAKING', 'ROSE_GOLD_MAKING', 'NICKEL_SILVER_MAKING', 'PEWTER_FINE_MAKING', 'PEWTER_FINE_MAKING2',
     'PEWTER_TRIFLE_MAKING', 'PEWTER_TRIFLE_MAKING2', 'PEWTER_LAY_MAKING'}
 
+-- v0.17 (D-54): as três tecnologias de cada povo duram o mesmo (42 dias) e todo legado dura DIAS_LEGADO, sem
+-- desconto da especialização — nenhum povo chega antes à vitória tecnológica só pela tabela
+DIAS_LEGADO = 168
+
 -- raca = nil: ramo comum; legado = vitória tecnológica
 TECNOLOGIAS = {
     -- comum ------------------------------------------------------------------------------------------------
@@ -64,7 +68,7 @@ TECNOLOGIAS = {
     {id = 'fortificacoes', ramo = 'militar', custo = {pedra = 60}, dias = 42, estruturas = {'oficina'},
      efeitos = {defesa = 0.15}},
     {id = 'logistica', ramo = 'militar', requer = {'treinamento_militar'}, custo = {alimentos = 40, madeira = 20},
-     dias = 28, efeitos = {marcha = 0.15}},
+     dias = 28, efeitos = {marcha = 0.15, regioes = 1}},
     {id = 'escrita', ramo = 'cientifica', custo = {madeira = 10, tecido = 5}, dias = 28, adultos = 10,
      efeitos = {pesquisa = 0.15},
      receitas = {'MAKE_PARCHMENT', 'MAKE_SCROLL', 'MAKE_QUIRE', 'BIND_BOOK', 'MAKE_SHEET_FROM_PLANT',
@@ -78,31 +82,31 @@ TECNOLOGIAS = {
      efeitos = {marcha = 0.05, agricultura = 0.05}, receitas_mod = {'TM_LEMBAS'}},
     {id = 'festivais', ramo = 'cultural', custo = {bebida = 40, alimentos = 30}, dias = 28, efeitos = {felicidade = 5}},
     {id = 'arquitetura', ramo = 'cultural', requer = {'fortificacoes'}, custo = {pedra = 60, madeira = 20}, dias = 42,
-     estruturas = {'templo'}, efeitos = {felicidade = 4, moral = 4}},
+     estruturas = {'templo'}, efeitos = {felicidade = 4, moral = 4, regioes = 1}},
     -- Erebor -----------------------------------------------------------------------------------------------
     {id = 'mineracao_profunda', raca = 'erebor', ramo = 'economica', requer = {'mineracao_aprimorada'},
      custo = {madeira = 20, ferro = 8}, dias = 42, especialistas = {mineiros = 4}, efeitos = {mineracao = 0.20},
      habilidade = {grupo = 'mineiros', niveis = 1}},
     {id = 'forja_ana', raca = 'erebor', ramo = 'militar', requer = {'metalurgia_avancada'}, custo = {ferro = 20, ouro = 2},
-     dias = 56, estruturas = {'forja'}, especialistas = {metalurgicos = 3}, efeitos = {equipamento = 0.20, forca = 0.10},
+     dias = 42, estruturas = {'forja'}, especialistas = {metalurgicos = 3}, efeitos = {equipamento = 0.20, forca = 0.10},
      habilidade = {grupo = 'metalurgicos', niveis = 1}},
     {id = 'grandes_saloes', raca = 'erebor', ramo = 'cultural', requer = {'fortificacoes'}, custo = {pedra = 100},
-     dias = 56, efeitos = {felicidade = 6, defesa = 0.10}},
+     dias = 42, efeitos = {felicidade = 6, defesa = 0.10}},
     {id = 'legado_de_durin', raca = 'erebor', ramo = 'cientifica', legado = true,
      requer = {'mineracao_profunda', 'forja_ana', 'grandes_saloes', 'escrita'},
-     custo = {ouro = 15, gemas = 15, ferro = 40, pedra = 100}, dias = 112, estruturas = {'biblioteca', 'forja'},
+     custo = {ouro = 15, gemas = 15, ferro = 40, pedra = 100}, dias = DIAS_LEGADO, estruturas = {'biblioteca', 'forja'},
      efeitos = {felicidade = 10, moral = 10}},
     -- Gondor -----------------------------------------------------------------------------------------------
     {id = 'agricultura_de_rio', raca = 'gondor', ramo = 'economica', requer = {'agricultura_avancada'},
      custo = {madeira = 20, pedra = 20}, dias = 42, especialistas = {trabalhadores = 6}, efeitos = {agricultura = 0.20}},
-    {id = 'cantaria', raca = 'gondor', ramo = 'militar', requer = {'fortificacoes'}, custo = {pedra = 120}, dias = 56,
-     estruturas = {'muralha'}, efeitos = {defesa = 0.25}},
+    {id = 'cantaria', raca = 'gondor', ramo = 'militar', requer = {'fortificacoes'}, custo = {pedra = 120}, dias = 42,
+     estruturas = {'muralha'}, efeitos = {defesa = 0.15}},   -- v0.17: era 0.25
     {id = 'guarda_da_cidadela', raca = 'gondor', ramo = 'militar', requer = {'treinamento_militar'},
      custo = {armas = 4, armaduras = 4}, dias = 42, especialistas = {soldados = 4}, efeitos = {forca = 0.15, moral = 5},
      habilidade = {grupo = 'soldados', niveis = 1}},
     {id = 'arvore_branca', raca = 'gondor', ramo = 'cultural', legado = true,
      requer = {'agricultura_de_rio', 'cantaria', 'guarda_da_cidadela', 'escrita'},
-     custo = {ouro = 10, gemas = 10, pedra = 150, madeira = 60}, dias = 112, estruturas = {'biblioteca', 'templo'},
+     custo = {ouro = 10, gemas = 10, pedra = 150, madeira = 60}, dias = DIAS_LEGADO, estruturas = {'biblioteca', 'templo'},
      efeitos = {felicidade = 10, moral = 10}},
     -- Lothlórien -------------------------------------------------------------------------------------------
     {id = 'arcos_elficos', raca = 'lothlorien', ramo = 'militar', requer = {'treinamento_militar'},
@@ -114,11 +118,11 @@ TECNOLOGIAS = {
      custo = {bebida = 20, tecido = 10, gemas = 2}, dias = 42, efeitos = {felicidade = 8, moral = 5}},
     {id = 'espelho_de_galadriel', raca = 'lothlorien', ramo = 'cientifica', legado = true,
      requer = {'arcos_elficos', 'cordas_de_lorien', 'cancoes_de_lorien', 'escrita'},
-     custo = {gemas = 15, ouro = 8, tecido = 40, madeira = 80}, dias = 112, estruturas = {'biblioteca'},
+     custo = {gemas = 15, ouro = 8, tecido = 40, madeira = 80}, dias = DIAS_LEGADO, estruturas = {'biblioteca'},
      efeitos = {felicidade = 10, moral = 10}},
     -- Mordor -----------------------------------------------------------------------------------------------
     {id = 'forja_negra', raca = 'mordor', ramo = 'militar', requer = {'metalurgia_avancada'},
-     custo = {ferro = 20, madeira = 40}, dias = 56, estruturas = {'forja'}, especialistas = {metalurgicos = 2},
+     custo = {ferro = 20, madeira = 40}, dias = 42, estruturas = {'forja'}, especialistas = {metalurgicos = 2},
      efeitos = {equipamento = 0.20, forca = 0.10}, habilidade = {grupo = 'metalurgicos', niveis = 1},
      receitas_mod = {'TM_FERRO_NEGRO'}},
     {id = 'tuneis', raca = 'mordor', ramo = 'economica', requer = {'mineracao_aprimorada'}, custo = {madeira = 30},
@@ -127,14 +131,15 @@ TECNOLOGIAS = {
      custo = {armas = 6, alimentos = 20}, dias = 42, efeitos = {moral = 10, producao = 0.05}},
     {id = 'olho_sem_palpebra', raca = 'mordor', ramo = 'militar', legado = true,
      requer = {'forja_negra', 'tuneis', 'disciplina_de_ferro', 'fortificacoes'},
-     custo = {ferro = 60, gemas = 10, ouro = 10, pedra = 100}, dias = 112, estruturas = {'forja', 'quartel'},
+     custo = {ferro = 60, gemas = 10, ouro = 10, pedra = 100}, dias = DIAS_LEGADO, estruturas = {'forja', 'quartel'},
      efeitos = {forca = 0.10, moral = 10}},
 }
 
 -- balanceamento (simulação de 10 anos): com os dias da tabela, a IA chegava ao legado em ~15 meses.
 -- Os dias de pesquisa valem o triplo e o legado ainda exige um reino que já domina boa parte da árvore.
-FATOR_DIAS = 3
-LEGADO_MINIMO = 14             -- tecnologias concluídas antes de poder pesquisar o legado
+-- v0.17: com 14 a vitória tecnológica encerrava ~90% das partidas em 3,5 anos; agora a árvore inteira (17)
+FATOR_DIAS = 4                 -- v0.17: era 3 (legado em ~4 anos); agora ~5 anos para a IA
+LEGADO_MINIMO = 17             -- tecnologias concluídas antes de poder pesquisar o legado (a árvore inteira do povo)
 
 POR_ID, ESTRUTURA = {}, {}
 for i, t in ipairs(TECNOLOGIAS) do
@@ -222,7 +227,7 @@ end
 function custo(id, esp)
     local t = POR_ID[id]
     if not t then return {} end
-    local f = (esp and esp == t.ramo) and ESPECIALIZACAO.custo or 1
+    local f = (esp and esp == t.ramo and not t.legado) and ESPECIALIZACAO.custo or 1
     local c = {}
     for k, v in pairs(t.custo or {}) do c[k] = math.max(1, math.ceil(v * f)) end
     return c
@@ -231,7 +236,7 @@ end
 function dias(id, esp)
     local t = POR_ID[id]
     if not t then return 0 end
-    local f = (esp and esp == t.ramo) and ESPECIALIZACAO.dias or 1
+    local f = (esp and esp == t.ramo and not t.legado) and ESPECIALIZACAO.dias or 1
     return math.max(1, math.ceil(t.dias * f))
 end
 
