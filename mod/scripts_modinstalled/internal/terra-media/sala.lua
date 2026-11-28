@@ -612,6 +612,7 @@ function H.formar_exercito(S, con, d, agora, saidas, j)
         end
         return saidas, e
     end
+    partida.classificar_tropas(S, ex)          -- v0.12: tropas próprias do reino (RAC-10)
     ex.moral = partida.moral(S, j.reino)       -- v0.10: o bem-estar do reino pesa na batalha
     ex.tec = 1 + (tonumber(partida.bonus_de(S, j.reino).forca) or 0)   -- v0.11: tecnologias militares
     if j.ia and type(d.equip) == 'table' then ex.equip = {armas = tonumber(d.equip.armas) or 0,
@@ -715,6 +716,21 @@ function H.saque_entregue(S, con, d, agora, saidas, j)
             diplo.novo_evento(S.diplo, {tipo = 'saque_chegou', de = j.reino, para = dono, chegada_tick = 0, itens = itens})
         end
     end
+end
+
+-- o defensor humano terminou a batalha dentro do DF dele (v0.12, GUE-07): resultado medido lá
+function H.resultado_batalha(S, con, d, agora, saidas, j)
+    local e = exige_jogo(S, con, j)
+    if e then return saidas, e end
+    local avisos, err = partida.resultado_batalha_df(S, j.reino, d)
+    -- resposta para o cliente parar de reenviar (mesmo se o exército já não esperava: resultado repetido)
+    saidas[#saidas + 1] = {para = con, tipo = 'resultado_ok', dados = {exercito = d.exercito}}
+    if not avisos then return saidas end
+    for _, a in ipairs(avisos) do
+        if a.para then avisar_reino(S, saidas, a.para, a.msg) else aviso(saidas, a) end
+    end
+    S.territorios_mudaram = nil
+    difusao_sala(S, saidas)
 end
 
 function H.pedir_relatorios(S, con, d, agora, saidas, j)

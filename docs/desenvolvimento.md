@@ -47,6 +47,10 @@ scripts_modinstalled/                      disponível sempre (tela de título e
     eventos.lua                            eventos aleatórios (9 tipos) e históricos da Terceira Era (puro)
     tecnologias.lua                        árvore de tecnologias, especialização, estruturas, bônus e receitas
                                            controladas (puro)
+    tropas.lua                             tropas de cada reino (linha + elite por tecnologia), kit e habilidade
+                                           no DF (puro, RAC-10)
+    batalha_df.lua                         batalha dentro do DF: monta a invasão, avalia o andamento, valida o
+                                           resultado (puro, GUE-07)
     mapa_arte.lua                          GERADO: tamanhos do mapa, máscara de regiões por célula, nomes das artes
     tema.lua                               visual: texturas, moldura, cores, Secao/Botao/Brasao/Estandarte/CartaoReino,
                                            diálogos (mensagem/confirmar/escolher)
@@ -152,6 +156,18 @@ estiver aberto (senão botões/indicadores novos só aparecem ao recarregar o mu
   O tempo do DF anda ~2,5 dias por minuto mesmo com `fps = 1000`.
 - Balanceamento: `tecnologias.FATOR_DIAS` e `LEGADO_MINIMO`; `ia.FOLGA_AMBICAO` e `DESCONTO_AMBICAO`; limites das
   vitórias no topo de `partida.lua`. O teste "10 anos com tecnologias" imprime quando cada coisa acontece.
+
+## Batalha dentro do DF (v0.12)
+- Fluxo: exército chega à capital de um humano conectado → fase `batalha_df` (guerra.lua) → evento `invasao` →
+  `multiplayer.EVENTO_GUERRA.invasao` cria os invasores (`df_adaptador.criar_invasores`) e guarda o estado no save
+  (`terra-media/invasoes`) → `invasao_passo` a cada meio dia guia os invasores e mede (`batalha_df.avaliar`) →
+  ação `resultado_batalha` (reenviada até `resultado_ok`) → `partida.resultado_batalha_df` aplica as baixas do
+  atacante e segue o objetivo. Sem resultado em `batalha_df.espera_max` dias: `guerra.plano_b`.
+- Receita do invasor e o que não funciona: `pesquisa.md` (P-02). Sem `agitated_wilderness_creature` não há combate.
+- Testar no jogo: criar a sala offline com Gondor (ver v0.11), declarar guerra pela IA
+  (`diplo.declarar_guerra(S.diplo, 'mordor', 'gondor')`) e mandar um exército com
+  `sala.acao_ia(S, 'mordor', 'formar_exercito', {alvo = 'gondor', destino = mapa.capital('gondor'), ...}, 0, {})`.
+  Os pop-ups do DF (chegada, caravana) seguram o tempo: apague `df.global.world.status.popups` e despause.
 
 ## Testar o multiplayer sem um segundo DF
 1. No DF: botão **Sala** → criar sala (porta 27016). Ou via WSL:

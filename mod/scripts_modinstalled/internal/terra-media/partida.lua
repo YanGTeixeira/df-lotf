@@ -23,6 +23,8 @@ local eventos = reqscript('internal/terra-media/eventos')
 local tecnologias = reqscript('internal/terra-media/tecnologias')
 local censo = reqscript('internal/terra-media/censo')
 local reinos_mod = reqscript('internal/terra-media/reinos')
+local batalha_df = reqscript('internal/terra-media/batalha_df')
+local tropas_mod = reqscript('internal/terra-media/tropas')
 
 local function M(k, p) return {k = k, p = p} end
 local function R(id) return '@reino.' .. tostring(id) end
@@ -458,6 +460,8 @@ local function jogador_mercado(S, reino)
     return j and j.mercado or {}
 end
 
+ESTRUTURAS_DESTRUIDAS = 3        -- prédios destruídos no DF quando a capital de um humano é devastada (GUE-10)
+
 -- baixas num reino humano: o censo guardado já reflete a perda (até o próximo censo da fortaleza)
 local function baixas_no_censo(S, reino, n)
     local c = S.est.censos[reino]
@@ -482,6 +486,48 @@ function defesa_com_reforcos(S, reino, regiao)
     end
     d.forca_media = d.n > 0 and total / d.n or 0
     return d
+end
+
+-- v0.12 (GUE-07): a batalha acontece dentro do DF do defensor quando ele é humano, está conectado e o exército
+-- ataca a CAPITAL (a fortaleza). Regra da partida `batalha_df` (ligada por padrão)
+function batalha_no_df(S, ex)
+    if S.regras and S.regras.batalha_df == false then return false end
+    if ex.objetivo == 'defender' or ex.destino ~= mapa.capital(ex.alvo) then return false end
+    if S.est.modelos[ex.alvo] then return false end
+    local j = jogador_do_reino(S, ex.alvo)
+    return j ~= nil and j.conectado == true
+end
+
+-- só os aliados que guarnecem a capital (lutam diante dos muros antes da batalha no DF)
+function defesa_reforcos(S, regiao)
+    local rf = guerra.reforcos(S.est.guerra, regiao)
+    local d = {n = 0, forca_media = 0, mult = 1, reforcos = {}}
+    local total = 0
+    for _, ex in ipairs(rf) do
+        total = total + guerra.forca_exercito(ex) * (tonumber(ex.tec) or 1)
+        d.n = d.n + #ex.tropas
+        d.reforcos[#d.reforcos + 1] = {id = ex.id, n = #ex.tropas}
+    end
+    d.forca_media = d.n > 0 and total / d.n or 0
+    return d
+end
+
+-- tecnologias feitas por um reino ({id = dia})
+function feitas_de(S, reino)
+    local t = S.est and S.est.tec and S.est.tec[reino]
+    return (tecnologias_ativas(S) and t and t.feitas) or {}
+end
+
+-- tropas próprias do reino (RAC-10): tipo de cada soldado e força da elite
+function classificar_tropas(S, ex)
+    ex.tropas = tropas_mod.classificar(ex.reino, ex.tropas, feitas_de(S, ex.reino))
+end
+
+local function contexto_guerra(S)
+    return {diplo = S.diplo, territorios = S.territorios, dia = S.est.dia,
+            defesa = function(reino, regiao) return defesa_com_reforcos(S, reino, regiao) end,
+            batalha_df = function(ex) return batalha_no_df(S, ex) end,
+            reforcos_df = function(ex) return defesa_reforcos(S, ex.destino) end}
 end
 
 -- volta do exército: sobreviventes, saque e sobras de suprimento chegam ao dono
@@ -555,15 +601,31 @@ local function aplicar_guerra(S, a, avisos)
         if kd > 0 then
             if m then
                 simulacao.baixas(m, kd)
+            elseif a.no_df then
+                baixas_no_censo(S, a.defensor, kd)     -- no DF as baixas já aconteceram de verdade
             else
                 baixas_no_censo(S, a.defensor, kd)
                 diplo.novo_evento(S.diplo, {tipo = 'baixas', de = a.ex.reino, para = a.defensor, chegada_tick = 0,
                                             n = kd, exercito = a.ex.id})
             end
         end
-        guerra.guardar_relatorio(Gu, a.defensor, {defesa = true, atacante = a.ex.reino, regiao = a.regiao,
-            vitoria = not a.res.vitoria, perdas = kd, perdas_inimigo = a.res.perdas_a, defensores = a.defesa.n,
-            dia = S.est.dia, objetivo = a.ex.objetivo})
+        if not a.previa then
+            guerra.guardar_relatorio(Gu, a.defensor, {defesa = true, atacante = a.ex.reino, regiao = a.regiao,
+                vitoria = not a.res.vitoria, perdas = kd, perdas_inimigo = a.res.perdas_a, defensores = a.defesa.n,
+                dia = S.est.dia, objetivo = a.ex.objetivo, no_df = a.no_df or nil, motivo = a.res.motivo})
+        end
+    elseif a.tipo == 'invasao' then
+        -- v0.12: o exército chegou à fortaleza do humano; o cliente dele cria os invasores (GUE-07)
+        local inv = batalha_df.montar(a.ex, tropas_mod)
+        diplo.novo_evento(S.diplo, {tipo = 'invasao', de = a.ex.reino, para = a.defensor, chegada_tick = 0,
+                                    exercito = a.ex.id, invasao = inv})
+        avisos[#avisos + 1] = {para = a.defensor, msg = M('guerra.aviso.invasao', {de = R(a.ex.reino),
+                                                                                  n = #inv.tropas})}
+        avisos[#avisos + 1] = {para = a.ex.reino, msg = M('guerra.aviso.invasao_atacante',
+                                                          {reino = R(a.defensor), n = #inv.tropas})}
+    elseif a.tipo == 'fim_invasao' then
+        diplo.novo_evento(S.diplo, {tipo = 'fim_invasao', de = a.ex.reino, para = a.defensor, chegada_tick = 0,
+                                    exercito = a.ex.id})
     elseif a.tipo == 'saquear' then
         saquear(S, a.ex, a.defensor, a.capacidade)
     elseif a.tipo == 'conquista' or a.tipo == 'eliminado' or a.tipo == 'devastada' then
@@ -576,9 +638,39 @@ local function aplicar_guerra(S, a, avisos)
         if a.tipo == 'eliminado' then
             registrar(S, {reino = a.reino, acao = 'eliminado', alvo = a.por, motivo = a.msg})
         end
+        -- GUE-10 no DF: a capital de um humano devastada perde oficinas e prédios de verdade
+        if a.tipo == 'devastada' and a.regiao == mapa.capital(a.ex.alvo) and not S.est.modelos[a.ex.alvo]
+                and jogador_do_reino(S, a.ex.alvo) then
+            diplo.novo_evento(S.diplo, {tipo = 'destruicao', de = a.ex.reino, para = a.ex.alvo, chegada_tick = 0,
+                                        n = ESTRUTURAS_DESTRUIDAS})
+        end
     elseif a.tipo == 'voltou' then
         exercito_voltou(S, a.ex, avisos)
     end
+end
+
+-- resultado da batalha no DF que o cliente do defensor manda (v0.12). d = {exercito, vitoria, motivo, mortos,
+-- perdas_d, defensores, n, dias} ou {exercito, falhou = true}. Retorna os avisos (como avancar) ou nil, erro
+function resultado_batalha_df(S, reino, d)
+    if not (S.est and type(d) == 'table') then return nil, M('erro.so_partida') end
+    local Gu = S.est.guerra
+    local ex = Gu.exercitos[tonumber(d.exercito) or -1]
+    if not (ex and ex.alvo == reino and ex.fase == 'batalha_df') then return nil, M('erro.guerra.sem_batalha') end
+    local ctx = contexto_guerra(S)
+    local saida
+    if d.falhou then
+        saida = guerra.plano_b(Gu, ex, ctx)
+    else
+        local r = batalha_df.validar_resultado(ex, d)
+        if not r then return nil, M('erro.guerra.sem_batalha') end
+        saida = guerra.resultado_df(Gu, ex, ctx, r)
+    end
+    local avisos = {}
+    for _, a in ipairs(saida or {}) do
+        if not (a.tipo == 'fim_invasao' and not d.falhou) then aplicar_guerra(S, a, avisos) end
+    end
+    if ex.fase == 'fim' then Gu.exercitos[ex.id] = nil end
+    return avisos
 end
 
 -- cessão de região por tratado ou ultimato (DIP-05/06)
@@ -607,8 +699,7 @@ end
 function guerra_dia(S, avisos)
     local E = S.est
     local Gu = E.guerra
-    local ctx = {diplo = S.diplo, territorios = S.territorios, dia = E.dia,
-                 defesa = function(reino, regiao) return defesa_com_reforcos(S, reino, regiao) end}
+    local ctx = contexto_guerra(S)
     local ids = {}
     for id in pairs(Gu.exercitos) do ids[#ids + 1] = id end
     table.sort(ids)

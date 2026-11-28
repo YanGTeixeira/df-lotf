@@ -22,6 +22,7 @@ local regras_mod = reqscript('internal/terra-media/regras')
 local guerra = reqscript('internal/terra-media/guerra')
 local simulacao = reqscript('internal/terra-media/simulacao')
 local tecnologias = reqscript('internal/terra-media/tecnologias')
+local batalha_df = reqscript('internal/terra-media/batalha_df')
 
 -- mensagens (chave + parâmetros); `M` neste arquivo é o estado do multiplayer
 local Msg = idioma.M
@@ -39,6 +40,9 @@ INTERVALO_PROGRESSO = 1.0
 INTERVALO_MERCADO = 60.0        -- envia o resumo de mercadorias desta fortaleza
 CHAVE_EVENTOS = 'terra-media/eventos-aplicados'   -- no save da fortaleza: ids de eventos já aplicados
 CHAVE_FORA = 'terra-media/soldados-fora'           -- no save da fortaleza: unidades que estão num exército
+CHAVE_INVASOES = 'terra-media/invasoes'            -- no save da fortaleza: batalhas no DF em curso (v0.12)
+INTERVALO_INVASAO = 600         -- ticks do DF entre medições da batalha (meio dia)
+INTERVALO_REENVIO = 10.0        -- segundos entre reenvios de um resultado ainda não confirmado
 MAX_EVENTOS_LEMBRADOS = 300
 LACUNA_SEGUNDOS = 3.0           -- intervalo entre quadros acima disso = o DF ficou travado (carregando)
 MAX_LOG = 60
@@ -342,12 +346,16 @@ end
 EVENTO_GUERRA = {}
 function EVENTO_GUERRA.retorno(ev)
     local vivos = adaptador.devolver_unidades(ev.vivos or {})
-    local mortos = {}
-    for _, m in ipairs(ev.mortos or {}) do mortos[#mortos + 1] = m.uid end
-    local corpos = adaptador.devolver_unidades(mortos, true)
+    local mortos, no_df = {}, {}
+    for _, m in ipairs(ev.mortos or {}) do
+        -- v0.12: quem caiu na batalha dentro do DF do inimigo volta sem o equipamento (ficou no campo de lá)
+        table.insert(m.motivo == 'batalha_df' and no_df or mortos, m.uid)
+    end
+    local corpos = adaptador.devolver_unidades(mortos, true) + adaptador.devolver_unidades(no_df, true, true)
     local todos = {}
     for _, id in ipairs(ev.vivos or {}) do todos[#todos + 1] = id end
     for _, id in ipairs(mortos) do todos[#todos + 1] = id end
+    for _, id in ipairs(no_df) do todos[#todos + 1] = id end
     marcar_fora(todos, false)
     local n = adaptador.criar_itens(ev.itens or {})
     devolver_suprimentos(ev.sobras or {})
@@ -400,6 +408,139 @@ function EVENTO_GUERRA.tecnologia(ev)
     local treinados = t.habilidade and adaptador.treinar(t.habilidade.grupo, t.habilidade.niveis) or 0
     anunciar(Msg('tec.aviso.concluida', {tec = '@tec.' .. t.id .. '.nome', receitas = #(t.receitas or {}),
                                          treinados = treinados}), COLOR_LIGHTGREEN)
+end
+
+-- Guerra II (v0.12): batalha dentro do DF ----------------------------------------
+-- O exército inimigo chegou à nossa fortaleza: os soldados dele viram invasores no mapa (GUE-07). A cada meio dia
+-- os invasores fora de combate marcham até a fortaleza e a batalha é medida (batalha_df.avaliar). No fim, os
+-- sobreviventes deixam o mapa e o resultado vai para a sala (reenviado até ela confirmar).
+
+local function invasoes()
+    local r = adaptador.ler_dados(CHAVE_INVASOES, nil) or {}
+    r.lista, r.pendentes = r.lista or {}, r.pendentes or {}
+    return r
+end
+
+local function uids_de(inv)
+    local l = {}
+    for _, u in ipairs(inv.unidades or {}) do l[#l + 1] = u.uid end
+    return l
+end
+
+local function enviar_resultado(reg, resultado)
+    reg.pendentes[#reg.pendentes + 1] = resultado
+    RT.reenvio = nil
+end
+
+function EVENTO_GUERRA.invasao(ev)
+    local inv = type(ev.invasao) == 'table' and ev.invasao or {}
+    local reg = invasoes()
+    for _, i in ipairs(reg.lista) do if i.exercito == ev.exercito then return end end
+    for _, s in ipairs(inv.tropas or {}) do
+        if s.tipo then s.titulo = texto.t(idioma.L('tropa.' .. s.tipo .. '.nome')) end
+    end
+    local unidades = adaptador.jogo_carregado() and adaptador.criar_invasores(inv) or {}
+    if #unidades == 0 then
+        -- não deu para criar ninguém (sem borda alcançável, raça ausente): a sala resolve como batalha estratégica
+        enviar_resultado(reg, {exercito = ev.exercito, falhou = true})
+        adaptador.salvar_dados(CHAVE_INVASOES, reg)
+        anunciar(Msg('evento.invasao_falhou', {de = R(ev.de)}), COLOR_YELLOW)
+        return
+    end
+    local def = adaptador.defensores_no_mapa()
+    reg.lista[#reg.lista + 1] = {exercito = ev.exercito, de = ev.de, objetivo = inv.objetivo, recuo = inv.recuo,
+        limite = inv.limite, tick0 = adaptador.tick_absoluto(), unidades = unidades, defensores = def}
+    adaptador.salvar_dados(CHAVE_INVASOES, reg)
+    adaptador.guiar_invasores(uids_de(reg.lista[#reg.lista]))
+    anunciar(Msg(inv.objetivo == 'sitiar' and 'evento.cerco_df' or 'evento.invasao_df',
+                 {de = R(ev.de), n = #unidades, dias = inv.limite or batalha_df.LIMITE_DIAS}), COLOR_LIGHTRED)
+    adaptador.pausar()
+end
+
+-- a sala encerrou a batalha antes (paz, alvo perdido, plano B): os invasores que restam vão embora
+function EVENTO_GUERRA.fim_invasao(ev)
+    local reg = invasoes()
+    for i = #reg.lista, 1, -1 do
+        local inv = reg.lista[i]
+        if inv.exercito == ev.exercito then
+            local n = adaptador.retirar_invasores(uids_de(inv))
+            table.remove(reg.lista, i)
+            anunciar(Msg('evento.invasao_encerrada', {de = R(ev.de), n = n}), COLOR_YELLOW)
+        end
+    end
+    adaptador.salvar_dados(CHAVE_INVASOES, reg)
+end
+
+-- GUE-10 no DF: a capital foi devastada
+function EVENTO_GUERRA.destruicao(ev)
+    local k = adaptador.destruir_estruturas(tonumber(ev.n) or 0)
+    anunciar(Msg('evento.destruicao', {de = R(ev.de), n = k}), COLOR_LIGHTRED)
+end
+
+-- mede as batalhas em curso; termina as que acabaram
+local function invasao_passo(agora)
+    if not adaptador.jogo_carregado() then return end
+    if RT.ultima_invasao and agora - RT.ultima_invasao < 1 then return end
+    RT.ultima_invasao = agora
+    local reg = invasoes()
+    if #reg.lista == 0 and #reg.pendentes == 0 then return end
+    local mudou = false
+    local tick = adaptador.tick_absoluto()
+    for i = #reg.lista, 1, -1 do
+        local inv = reg.lista[i]
+        if tick - (inv.ultimo or 0) >= INTERVALO_INVASAO then
+            inv.ultimo, mudou = tick, true
+            local uids = uids_de(inv)
+            adaptador.guiar_invasores(uids)
+            local est = adaptador.estado_invasores(uids)
+            local dias = math.max(0, (tick - (inv.tick0 or tick)) / adaptador.TICKS_POR_DIA)
+            local dm = adaptador.contar_mortos(inv.defensores)
+            local r = batalha_df.avaliar({n = #uids, vivos = #est.vivos, dias = dias, defensores = #inv.defensores,
+                                          defensores_mortos = dm, recuo = inv.recuo, limite = inv.limite})
+            if r then
+                local k_de = {}
+                for _, u in ipairs(inv.unidades) do k_de[u.uid] = u.k end
+                local mortos = {}
+                for _, uid in ipairs(est.mortos) do mortos[#mortos + 1] = k_de[uid] end
+                local sairam = adaptador.retirar_invasores(uids)
+                enviar_resultado(reg, {exercito = inv.exercito, vitoria = r.vitoria, motivo = r.motivo, mortos = mortos,
+                                       perdas_d = dm, defensores = #inv.defensores, n = #uids, dias = math.floor(dias)})
+                table.remove(reg.lista, i)
+                anunciar(Msg(r.vitoria and 'evento.invasao_perdida' or 'evento.invasao_vencida',
+                             {de = R(inv.de), mortos = #mortos, perdas = dm, sairam = sairam,
+                              motivo = '@batalha_df.motivo.' .. r.motivo}),
+                         r.vitoria and COLOR_LIGHTRED or COLOR_LIGHTGREEN)
+            end
+        end
+    end
+    if #reg.pendentes > 0 and (not RT.reenvio or agora - RT.reenvio >= INTERVALO_REENVIO) then
+        RT.reenvio = agora
+        for _, res in ipairs(reg.pendentes) do cliente_enviar('resultado_batalha', res) end
+    end
+    if mudou then adaptador.salvar_dados(CHAVE_INVASOES, reg) end
+end
+
+-- a sala recebeu o resultado: para de reenviar
+function confirmar_resultado(d)
+    if not adaptador.jogo_carregado() then return end
+    local reg = invasoes()
+    for i = #reg.pendentes, 1, -1 do
+        if reg.pendentes[i].exercito == d.exercito then table.remove(reg.pendentes, i) end
+    end
+    adaptador.salvar_dados(CHAVE_INVASOES, reg)
+end
+
+-- batalhas em curso nesta fortaleza (para o painel): {{de, vivos, total, dias, limite}}
+function batalhas_em_curso()
+    if not adaptador.jogo_carregado() then return {} end
+    local l = {}
+    local tick = adaptador.tick_absoluto()
+    for _, inv in ipairs(invasoes().lista) do
+        local uids = uids_de(inv)
+        l[#l + 1] = {de = inv.de, vivos = #adaptador.estado_invasores(uids).vivos, total = #uids,
+                     dias = math.floor((tick - (inv.tick0 or tick)) / adaptador.TICKS_POR_DIA), limite = inv.limite}
+    end
+    return l
 end
 
 -- receitas do DF que dependem de tecnologia (P-04): bloqueadas enquanto o reino não as pesquisou, numa partida
@@ -560,6 +701,7 @@ function TRATAR.relatorios(d) M.relatorios = d.lista or {} end
 function TRATAR.exercito_formado(d)
     anunciar(Msg('evento.exercito_partiu', {n = d.dias or 0}), COLOR_LIGHTCYAN)
 end
+function TRATAR.resultado_ok(d) confirmar_resultado(d) end
 function TRATAR.aviso(d) anunciar(d.msg or tostring(d.texto), COLOR_LIGHTCYAN) end
 function TRATAR.conversa(d) registrar(('%s: %s'):format(tostring(d.de), tostring(d.texto)), COLOR_WHITE) end
 function TRATAR.erro(d)
@@ -638,6 +780,7 @@ local function cliente_passo(agora)
     verificar_mundo_da_sala()
     download_passo(agora)
     mercado_passo(agora)
+    invasao_passo(agora)
     if agora - M.ultimo_relogio >= INTERVALO_RELOGIO then
         M.ultimo_relogio = agora
         cliente_enviar('relogio', {tick = adaptador.tick_absoluto(), pausado = adaptador.pausado(),
@@ -807,7 +950,8 @@ function formar_exercito(o)
     local tropas = {}
     for _, id in ipairs(sairam) do
         local d = por_id[id]
-        tropas[#tropas + 1] = {uid = id, forca = guerra.forca_soldado(d), nome = texto.para_utf8(d.nome)}
+        tropas[#tropas + 1] = {uid = id, forca = guerra.forca_soldado(d), nome = texto.para_utf8(d.nome),
+                               kit = d.kit, hab = d.hab}
     end
     local ok = cliente_enviar('formar_exercito', {alvo = o.alvo, destino = o.destino, objetivo = o.objetivo,
         postura = o.postura, recuo = o.recuo, tropas = tropas, suprimentos = sup})

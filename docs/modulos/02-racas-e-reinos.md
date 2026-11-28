@@ -27,7 +27,7 @@ não só a aparência.
 | RAC-07 | Necessidades ajustadas por raça: comida, bebida, moradia, felicidade, moral, saúde, produtividade, organização social | ✅ 5 necessidades com peso por povo → felicidade, moral, produtividade | 0.10 |
 | RAC-08 | As diferenças pesam nas decisões da IA (personalidade por raça/cultura) | ✅ (v0.11) | 0.11 |
 | RAC-09 | Novos reinos (Rohan, Valfenda, Isengard, Condado, Dale…) sem mudar código, só dados — a 1.0 fica com os 4 atuais (D-22) | ⏳ | pós-1.0 |
-| RAC-10 | Unidades próprias por reino (ex.: arqueiros de Lórien, Guarda da Cidadela, uruk-hai) | ⏳ | 0.12 |
+| RAC-10 | Unidades próprias por reino (ex.: arqueiros de Lórien, Guarda da Cidadela, uruk-hai) | ✅ linha + elite por tecnologia (`tropas.lua`, D-37) | 0.12 |
 
 ## Regras de negócio
 - Um reino por jogador; um jogador por reino. Reinos sem humano são da IA.

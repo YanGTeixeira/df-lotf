@@ -22,7 +22,8 @@
 ## Versões concluídas
 v0.1 núcleo · v0.2 multiplayer · v0.3 mapa · v0.3.1 mundo compartilhado · v0.4 diplomacia e comércio ·
 v0.4.1 tema e UX · v0.5 fundação (docs + PT/EN) · v0.6 pesquisa técnica II · v0.7 reino estratégico, offline
-e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória — detalhes em
+e LAN · v0.8 início direto · v0.9 guerra I · v0.10 raças e eventos · v0.11 tecnologias, IA e vitória · v0.12 guerra II
+(batalha no DF) — detalhes em
 `historico.md`.
 
 ---
@@ -83,7 +84,7 @@ desmatar); eventos aleatórios afetam humano (no DF) e IA (no modelo).
 **Critérios:** árvore jogável por raça; IA pesquisa, constrói, arma e guerreia com personalidade e dificuldade;
 todas as condições de vitória e a tela de encerramento completa.
 
-## v0.12 — Guerra II: batalha dentro do DF
+## v0.12 — Guerra II: batalha dentro do DF ✅ (2026-11-27)
 **Escopo:** GUE-07, GUE-08, GUE-10 (no DF), RAC-10. **Depende de:** P-02.
 **Critérios:** exército de um humano aparece como cerco no DF do outro; resultado volta ao atacante.
 

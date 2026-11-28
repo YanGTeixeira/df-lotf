@@ -3,8 +3,8 @@
 > Atualizado a cada etapa. Última atualização: 2026-11-27.
 
 ## Onde estamos
-- **Versão estável:** v0.11 — Tecnologias, IA completa e vitória completa.
-- **Próxima:** v0.12 — Guerra II: batalha dentro do DF.
+- **Versão estável:** v0.12 — Guerra II: batalha dentro do DF.
+- **Próxima:** v0.13 — Conteúdo e estruturas do mapa.
 - **Ordem (D-23):** offline + rede local primeiro; internet real na v0.16.
 
 ## Estado dos módulos
@@ -16,7 +16,7 @@
 | 04 Economia | 🟡 | modelo estratégico comum, economia da IA, comércio, recipientes, renda de território; saque e abastecimento dos exércitos (v0.9); bem-estar muda produtividade e moral (ECO-07, v0.10) |
 | 05 IA | ✅ (v0.11) | economia, diplomacia, guerra (v0.9); personalidade, objetivos, obras, pesquisa, reação a ameaças, reforço, recuo, colonização e ambição de conquista (v0.11) |
 | 06 Diplomacia | ✅ base (v0.4) + acordos (v0.7) + tratados de guerra (v0.9) | ultimato, tributo, vassalagem, cessão, chamado |
-| 07 Guerras | 🟡 | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); reforço de aliados e recuo (v0.11); batalha no DF na v0.12 |
+| 07 Guerras | ✅ (v0.12) | exércitos, marcha, batalha estratégica, conquista, saque (v0.9); reforço e recuo (v0.11); batalha e cerco dentro do DF do defensor humano, oficinas destruídas (v0.12) |
 | 08 Multiplayer / offline | 🟡 | offline (sem rede) e LAN com regras e IAs (v0.7); internet real na v0.16 |
 | 09 Interface | 🟡 | tema completo no mod, seletor de idioma; telas do DF não revisadas |
 | 10 Localização | ✅ (v0.5) | PT/EN, 1278 chaves; falta só LOC-09 (itens do mod, v0.13) |
@@ -184,6 +184,22 @@
 - [x] Correções do roteiro: título "Estruturas do reino" desenhado no topo da tela; linha de pesos cortada com 10
       categorias (agora quebra em 2 linhas); acentos virando "?" no placar (texto convertido duas vezes); botões
       "Chamar de volta" e "Fechar" sobrepostos no Exército.
+
+## v0.12 — progresso
+- [x] P-02 refeita: `dfhack.units.create` + flags de invasor e de criatura agitada + destino de caminho (pesquisa.md)
+- [x] `batalha_df.lua` (montar, avaliar, validar), `tropas.lua` (RAC-10), fase `batalha_df` na guerra com plano B,
+      cerco no DF e luta prévia dos reforços; `partida.resultado_batalha_df`; ação `resultado_batalha` na sala
+- [x] DF: criar, armar, guiar, medir e retirar invasores; kit e habilidade reais dos soldados que marcham; mortos
+      no DF voltam sem equipamento; destruição de oficinas
+- [x] Telas: regra na Nova partida, batalha em curso no painel, tropas e relatório no Exército
+- [x] Testes: 111 automáticos (com fortaleza)
+- [x] Roteiro no DF (2026-11-27, `terra-media/inicio gondor region3`, nada salvo): sala offline com Gondor; Mordor
+      (IA, com Forja Negra) declara guerra e manda 6 soldados contra Minas Tirith; 14 dias de marcha; a invasão
+      aparece no mapa ("6 agitated animals", alerta do DF) como 5 "Orc de Mordor" e 1 "Uruk-hai" com cimitarras e
+      armadura; matam 6 dos 7 cidadãos (a fortaleza recém-chegada não tem militares) → "defesa quebrada"; o
+      resultado volta à sala, Mordor saqueia 28 itens de verdade, relatório da defesa "no DF", invasores saem do
+      mapa e o exército volta. Correção do roteiro: linha da tropa bloqueada cortada no Exército.
+- Cuidado: durante o roteiro o DF gravou o autosave no slot `autosave 1` (restaurado do backup feito antes).
 
 ## Problemas conhecidos
 - A onda de migrantes forçada pode trazer ninguém (o DF decide) — L-15.

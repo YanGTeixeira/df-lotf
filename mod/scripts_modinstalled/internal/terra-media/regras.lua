@@ -73,6 +73,7 @@ function padrao(modo)
         eventos = 'normais',                               -- frequência dos eventos aleatórios (v0.10)
         historicos = true,                                 -- eventos históricos da Terceira Era (PRO-08)
         tecnologias = true,                                -- árvore de tecnologias (v0.11); desligada: nada bloqueado
+        batalha_df = true,                                 -- v0.12: ataque à capital de humano vira batalha no DF dele
         perfil = 'equilibrado',                            -- perfil dos pesos (VIT-04); 'personalizado' = pesos próprios
         pesos = pesos,
     }
@@ -89,6 +90,7 @@ function normalizar(r, reinos_validos)
     if contem(EVENTOS, r.eventos) then n.eventos = r.eventos end
     if type(r.historicos) == 'boolean' then n.historicos = r.historicos end
     if type(r.tecnologias) == 'boolean' then n.tecnologias = r.tecnologias end
+    if type(r.batalha_df) == 'boolean' then n.batalha_df = r.batalha_df end
     if type(r.reinos) == 'table' then
         local lista, visto = {}, {}
         for _, id in ipairs(reinos_validos) do      -- mantém a ordem oficial
@@ -165,6 +167,8 @@ function descricao(r)
                                      agressividade = '@regras.agressividade.' .. r.agressividade}},
         {k = 'regras.linha_eventos', p = {eventos = '@regras.eventos.' .. r.eventos,
                                           historicos = r.historicos and '@regras.historicos_sim' or '@regras.historicos_nao'}},
+        {k = 'regras.linha_batalha', p = {batalha = r.batalha_df == false and '@regras.batalha_estrategica'
+                                                                      or '@regras.batalha_no_df'}},
         {k = 'regras.linha_vitoria', p = {lista = lista_condicoes(r), perfil = '@regras.perfil.' .. r.perfil}},
     }
 end

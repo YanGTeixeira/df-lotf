@@ -132,7 +132,7 @@ function PainelReino:init()
                 tema.Secao{frame = {t = 15, l = 0, w = 34}, texto = L('painel.indices')},
                 widgets.Label{view_id = 'ind', frame = {t = 16, l = 0, w = 34, h = 7}, auto_height = false},
                 tema.Secao{frame = {t = 23, l = 0, r = 0}, texto = L('painel.abastecimento')},
-                widgets.Label{view_id = 'abast', frame = {t = 24, l = 0, r = 0, h = 2}, auto_height = false},
+                widgets.Label{view_id = 'abast', frame = {t = 24, l = 0, r = 0, h = 4}, auto_height = false},
                 widgets.Label{view_id = 'vazio', frame = {t = 6, l = 0, r = 0, h = 2}, auto_height = false},
                 widgets.Panel{frame = {b = 0, l = 0, r = 0, h = 1}, subviews = botoes},
             },
@@ -238,6 +238,21 @@ function PainelReino:atualizar()
         {text = t(e.local_df and L('painel.local_df', {x = e.local_df.x, y = e.local_df.y,
                   regiao = e.local_df.regiao and L('regiao.' .. e.local_df.regiao) or '-'}) or ''), pen = COLOR_GREY},
     })
+    -- v0.12: batalha dentro da fortaleza em curso
+    local ok, bat = pcall(function() return reqscript('internal/terra-media/multiplayer').batalhas_em_curso() end)
+    if ok and #bat > 0 then
+        local linhas = {}
+        for _, b in ipairs(bat) do
+            linhas[#linhas + 1] = {text = t(L('painel.batalha', {reino = L('reino.' .. b.de), vivos = b.vivos,
+                total = b.total, dias = b.dias, limite = b.limite or 0})), pen = COLOR_LIGHTRED}
+            linhas[#linhas + 1] = NEWLINE
+        end
+        local atual = {}
+        for _, x in ipairs(self.subviews.abast.text) do atual[#atual + 1] = x end
+        atual[#atual + 1] = NEWLINE
+        for _, x in ipairs(linhas) do atual[#atual + 1] = x end
+        self.subviews.abast:setText(atual)
+    end
 end
 
 -------------------------------------------------------------------------------

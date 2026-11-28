@@ -205,7 +205,25 @@ Testado em 2026-11-27 na fortaleza de teste (`region77`, sem salvar).
 - Abrir a ficha de um edifício escrevendo `view_sheets` direto não monta os botões; o clique simulado no mapa
   funciona.
 
-## P-02 — Criador de unidades / saída de soldados — **não (por ora)**
+## P-02 — Criador de unidades / saída de soldados — **sim (v0.12)**
+**Atualização da v0.12 (2026-11-27), testada no DF 53.10 + DFHack 53.10-r2 numa fortaleza nova de Gondor:**
+o DFHack ganhou `dfhack.units.create(raça, casta)`, que cria a unidade com nome, alma, corpo e mente, mas sem
+posição, grupo nem papel. Receita que funciona (`df_adaptador.criar_invasores`):
+1. `civ_id` = civilização do reino atacante (`TM_*`); `flags1.active_invader`, `invader_origin` e `marauder`;
+   idade; flags de recálculo do corpo (como o `create-unit`);
+2. inserir em `world.units.active`, escrever `pos` e `dfhack.units.teleport` (borda do mapa no mesmo grupo de
+   caminho dos cidadãos);
+3. habilidade em `status.current_soul.skills` e equipamento com `dfhack.items.createItem` +
+   `dfhack.items.moveToInventory` (arma/escudo na mão, armadura no corpo, munição numa aljava);
+4. **`flags4.agitated_wilderness_creature = true`**: sem ela os invasores aparecem ("3 invaders" no DF), andam,
+   recebem objetivos, mas **nunca atacam** — nem com guerra declarada entre as civilizações, `opponent`,
+   `invasion_info` própria ou `flags1.invades`. Com ela o combate do DF começa (goblins mataram 6 de 7 cidadãos);
+5. um destino de caminho (`dfhack.units.setPathGoal(..., SeekStation)`) até um cidadão a cada meio dia — senão
+   ficam parados na borda.
+Também: um `Siege` forçado em `timed_events` com a civ `TM_MORDOR` (em guerra) **não** cria ninguém (a civ não
+tem exércitos no mundo). Os pop-ups do DF (chegada, caravana) seguram o tempo: o roteiro de teste os fecha.
+
+Texto original (v0.6):
 - `modtools/create-unit` continua quebrado no 53.10: usa `world.arena_spawn` e o modo de cursor da interface
   antiga (`plotinfo.main.mode = LookAround`), que não existem mais; a estrutura nova (`world.arena`) é outra.
   Adaptar exige refazer o truque da arena para a interface nova (e o próprio script avisa de risco de corromper o

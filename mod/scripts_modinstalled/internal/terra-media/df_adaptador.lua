@@ -761,16 +761,41 @@ local function na_lista_ativa(u)
     return false
 end
 
+-- peça de equipamento como dado ({tipo, sub, mat, modo, pilha, qualidade}): o soldado aparece igual no DF do
+-- defensor (v0.12)
+local function peca_kit(it, modo)
+    local def = dfhack.items.getSubtypeDef(it:getType(), it:getSubtype())
+    local mi = dfhack.matinfo.decode(it)
+    if not mi then return nil end
+    return {tipo = df.item_type[it:getType()], sub = def and def.id or nil, mat = mi:getToken(), modo = modo,
+            pilha = it:getStackSize(), qualidade = it:getQuality()}
+end
+
 -- dados de combate de um cidadão (para guerra.forca_soldado)
 local function dados_combate(u)
-    local hab = 0
+    local hab, hab_token = 0, nil
     for _, nome_hab in ipairs(HABILIDADES_COMBATE) do
         local s = df.job_skill[nome_hab]
-        if s then hab = math.max(hab, dfhack.units.getEffectiveSkill(u, s) or 0) end
+        if s then
+            local v = dfhack.units.getEffectiveSkill(u, s) or 0
+            if v > hab then hab, hab_token = v, nome_hab end
+        end
     end
     local arma, armadura = false, 0
+    local kit = {}
     for _, inv in ipairs(u.inventory) do
         local tipo = df.item_type[inv.item:getType()]
+        local modo = (inv.mode == df.inv_item_role_type.Weapon and (tipo == 'WEAPON' or tipo == 'SHIELD')) and 'arma'
+                     or (inv.mode == df.inv_item_role_type.Worn and PECAS_ARMADURA[tipo]) and 'veste' or nil
+        if modo and #kit < 10 then kit[#kit + 1] = peca_kit(inv.item, modo) end
+        if tipo == 'QUIVER' then
+            for _, ref in ipairs(inv.item.general_refs) do
+                local dentro = df.general_ref_contains_itemst:is_instance(ref) and df.item.find(ref.item_id)
+                if dentro and df.item_type[dentro:getType()] == 'AMMO' and #kit < 10 then
+                    kit[#kit + 1] = peca_kit(dentro, 'municao')
+                end
+            end
+        end
         if inv.mode == df.inv_item_role_type.Weapon and tipo == 'WEAPON' then arma = true end
         if inv.mode == df.inv_item_role_type.Worn and PECAS_ARMADURA[tipo] then
             local def = dfhack.items.getSubtypeDef(inv.item:getType(), inv.item:getSubtype())
@@ -778,7 +803,8 @@ local function dados_combate(u)
         end
         if inv.mode == df.inv_item_role_type.Weapon and tipo == 'SHIELD' then armadura = armadura + 1 end
     end
-    return {habilidade = hab, arma = arma, armadura = armadura, ferido = #u.body.wounds > 0}
+    return {habilidade = hab, arma = arma, armadura = armadura, ferido = #u.body.wounds > 0, kit = kit,
+            hab = hab_token and {token = hab_token, nivel = hab} or nil}
 end
 
 -- adultos no mapa (a fortaleza não pode ficar vazia: sem ninguém no mapa o DF para o tempo)
@@ -852,7 +878,7 @@ function tirar_unidades(ids)
 end
 
 -- devolve unidades que estavam fora do mapa; morto = true: voltam como corpo (baixa real no DF)
-function devolver_unidades(ids, morto)
+function devolver_unidades(ids, morto, sem_itens)
     local pos = ponto_retorno()
     local n = 0
     if not pos then return 0 end
@@ -867,6 +893,12 @@ function devolver_unidades(ids, morto)
             u.path.dest.x = -30000
             u.path.path.x:resize(0); u.path.path.y:resize(0); u.path.path.z:resize(0)
             dfhack.units.teleport(u, pos)
+            if sem_itens then
+                -- v0.12: caiu na batalha dentro do DF do inimigo — o equipamento ficou lá
+                local itens = {}
+                for _, inv in ipairs(u.inventory) do itens[#itens + 1] = inv.item end
+                for _, it in ipairs(itens) do pcall(dfhack.items.remove, it) end
+            end
             if morto then u.body.blood_count = 0 end
             n = n + 1
         end
@@ -1270,4 +1302,235 @@ function treinar(grupo, niveis)
         end
     end
     return n
+end
+
+-------------------------------------------------------------------------------
+-- Guerra II (v0.12): batalha dentro do DF — invasores criados pelo mod (P-02 resolvida)
+-- Receita testada no DF 53.10 / DFHack 53.10-r2: dfhack.units.create + active_invader/invader_origin/marauder +
+-- agitated_wilderness_creature (sem essa flag eles andam mas não atacam) + destino de caminho até a fortaleza.
+-------------------------------------------------------------------------------
+
+local function raca_por_token(lista)
+    for _, token in ipairs(lista or {}) do
+        for i, c in ipairs(df.global.world.raws.creatures.all) do
+            if c.creature_id == token then return i end
+        end
+    end
+end
+
+-- civilização do reino neste mundo (entidade TM_<REINO>), ou -1
+local function civ_do_reino(reino)
+    local code = 'TM_' .. tostring(reino):upper()
+    for _, e in ipairs(df.global.world.entities.all) do
+        if e.type == df.historical_entity_type.Civilization and e.entity_raw and e.entity_raw.code == code then
+            return e.id
+        end
+    end
+    return -1
+end
+
+local function adulto_vivo_no_mapa(u)
+    return u and not dfhack.units.isDead(u) and dfhack.units.isAdult(u) and na_lista_ativa(u) and u.pos.x >= 0
+end
+
+-- cidadãos adultos vivos no mapa (ids): quem defende
+function defensores_no_mapa()
+    local l = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if adulto_vivo_no_mapa(u) then l[#l + 1] = u.id end
+    end
+    return l
+end
+
+-- quantos destes ids morreram
+function contar_mortos(ids)
+    local n = 0
+    for _, id in ipairs(ids or {}) do
+        local u = df.unit.find(id)
+        if not u or dfhack.units.isDead(u) then n = n + 1 end
+    end
+    return n
+end
+
+-- quadrados de chão na borda do mapa de onde se chega a pé até a fortaleza (mesmo grupo de caminho de um cidadão)
+local function bordas_de_entrada()
+    local alvo
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if adulto_vivo_no_mapa(u) then alvo = dfhack.maps.getWalkableGroup(u.pos) break end
+    end
+    local mx, my, mz = dfhack.maps.getTileSize()
+    local res = {}
+    local function testar(x, y)
+        for z = mz - 1, 0, -1 do
+            local tt = dfhack.maps.getTileType(x, y, z)
+            if tt then
+                local forma = df.tiletype_shape.attrs[df.tiletype.attrs[tt].shape].basic_shape
+                if forma == df.tiletype_shape_basic.Floor or forma == df.tiletype_shape_basic.Ramp then
+                    local p = xyz2pos(x, y, z)
+                    local g = dfhack.maps.getWalkableGroup(p)
+                    if g ~= 0 and (not alvo or g == alvo) then res[#res + 1] = p end
+                    return
+                elseif forma ~= df.tiletype_shape_basic.Open then
+                    return
+                end
+            end
+        end
+    end
+    for x = 1, mx - 2, 2 do testar(x, 1); testar(x, my - 2) end
+    for y = 1, my - 2, 2 do testar(1, y); testar(mx - 2, y) end
+    return res
+end
+
+local function partes_do_corpo(u, flag)
+    local l = {}
+    for i, bp in ipairs(u.body.body_plan.body_parts) do
+        if bp.flags[flag] then l[#l + 1] = i end
+    end
+    return l
+end
+
+local PARTE_VESTE = {ARMOR = 'UPPERBODY', HELM = 'HEAD', PANTS = 'LOWERBODY', GLOVES = 'GRASP', SHOES = 'STANCE'}
+
+local function criar_peca(u, p)
+    local t = df.item_type[p.tipo]
+    local sub = p.sub and dfhack.items.findSubtype(p.tipo .. ':' .. p.sub) or -1
+    local mi = achar_material(p.mat) or dfhack.matinfo.find('INORGANIC:IRON')
+    if not t or not mi or (p.sub and sub < 0) then return nil end
+    local it = (dfhack.items.createItem(u, t, sub, mi.type, mi.index) or {})[1]
+    if not it then return nil end
+    if (p.pilha or 1) > 1 then it.stack_size = p.pilha end
+    if (p.qualidade or 0) > 0 then pcall(function() it.quality = p.qualidade end) end
+    return it
+end
+
+-- veste e arma a unidade com o kit ({tipo, sub, mat, modo})
+local function equipar(u, kit)
+    local maos = partes_do_corpo(u, 'GRASP')
+    local mao = 1
+    local aljava
+    for _, p in ipairs(kit or {}) do
+        local ok, it = pcall(criar_peca, u, p)
+        if ok and it then
+            if p.modo == 'arma' then
+                dfhack.items.moveToInventory(it, u, df.inv_item_role_type.Weapon, maos[mao] or -1)
+                mao = mao + 1
+            elseif p.modo == 'municao' then
+                if not aljava then
+                    local couro = dfhack.matinfo.find('CREATURE:COW:LEATHER') or dfhack.matinfo.find('INORGANIC:IRON')
+                    aljava = (dfhack.items.createItem(u, df.item_type.QUIVER, -1, couro.type, couro.index) or {})[1]
+                    if aljava then
+                        dfhack.items.moveToInventory(aljava, u, df.inv_item_role_type.Worn,
+                                                     partes_do_corpo(u, 'UPPERBODY')[1] or -1)
+                    end
+                end
+                if aljava then dfhack.items.moveToContainer(it, aljava) else dfhack.items.remove(it) end
+            else
+                local parte = partes_do_corpo(u, PARTE_VESTE[p.tipo] or 'UPPERBODY')[1] or -1
+                dfhack.items.moveToInventory(it, u, df.inv_item_role_type.Worn, parte)
+            end
+        end
+    end
+end
+
+-- cria UM invasor. s = {k, habilidade = {token, nivel}, kit, titulo (texto do DF)}. Retorna a unidade
+local function criar_invasor(race, civ, pos, s)
+    local castas = df.global.world.raws.creatures.all[race].caste
+    local casta = (#castas > 1) and math.random(0, math.min(1, #castas - 1)) or 0
+    local u = dfhack.units.create(race, casta)
+    if not u then return nil end
+    u.civ_id = civ
+    u.flags1.active_invader = true
+    u.flags1.invader_origin = true
+    u.flags1.marauder = true
+    u.flags4.agitated_wilderness_creature = true
+    u.birth_year = df.global.cur_year - math.random(20, 40)
+    if u.old_year ~= -1 then u.old_year = u.birth_year + 100 end
+    u.flags2.calculated_nerves = false
+    u.flags2.calculated_bodyparts = false
+    u.flags3.body_part_relsize_computed = false
+    u.flags3.size_modifier_computed = false
+    u.flags3.weight_computed = false
+    if s.titulo then u.custom_profession = s.titulo end
+    df.global.world.units.active:insert('#', u)
+    u.pos.x, u.pos.y, u.pos.z = pos.x, pos.y, pos.z
+    dfhack.units.teleport(u, pos)
+    local h = s.habilidade or {}
+    local sk = h.token and df.job_skill[h.token]
+    if sk and u.status.current_soul then
+        local novo = df.unit_skill:new()
+        novo.id = sk
+        novo.rating = math.max(0, math.min(20, tonumber(h.nivel) or 0))
+        require('utils').insert_sorted(u.status.current_soul.skills, novo, 'id')
+    end
+    equipar(u, s.kit)
+    return u
+end
+
+-- cria os invasores de uma invasão (batalha_df.montar) num trecho da borda. Retorna {{k, uid}}
+function criar_invasores(inv)
+    local race = raca_por_token(inv.racas)
+    if not race then return {} end
+    local bordas = bordas_de_entrada()
+    if #bordas == 0 then return {} end
+    local civ = civ_do_reino(inv.reino)
+    local centro = bordas[math.random(#bordas)]
+    -- todos entram pelo mesmo lado (os quadrados de borda mais perto do sorteado)
+    table.sort(bordas, function(a, b)
+        return (math.abs(a.x - centro.x) + math.abs(a.y - centro.y)) < (math.abs(b.x - centro.x) + math.abs(b.y - centro.y))
+    end)
+    local res = {}
+    for i, s in ipairs(inv.tropas or {}) do
+        local pos = bordas[((i - 1) % math.min(#bordas, 8)) + 1]
+        local ok, u = pcall(criar_invasor, race, civ, pos, s)
+        if ok and u then res[#res + 1] = {k = s.k, uid = u.id}
+        else dfhack.printerr('terra-media: falha ao criar invasor ' .. tostring(u)) end
+    end
+    return res
+end
+
+-- invasores fora de combate marcham até um cidadão (o DF assume o combate quando eles se encontram)
+function guiar_invasores(uids)
+    local alvos = defensores_no_mapa()
+    if #alvos == 0 then return end
+    for _, id in ipairs(uids or {}) do
+        local u = df.unit.find(id)
+        if u and not dfhack.units.isDead(u) and na_lista_ativa(u) and #u.activities == 0 then
+            local c = df.unit.find(alvos[math.random(#alvos)])
+            if c then dfhack.units.setPathGoal(u, xyz2pos(c.pos.x, c.pos.y, c.pos.z), df.unit_path_goal.SeekStation) end
+        end
+    end
+end
+
+-- situação dos invasores: {vivos = {uid...}, mortos = {uid...}}
+function estado_invasores(uids)
+    local vivos, mortos = {}, {}
+    for _, id in ipairs(uids or {}) do
+        local u = df.unit.find(id)
+        if u and not dfhack.units.isDead(u) and na_lista_ativa(u) then vivos[#vivos + 1] = id
+        else mortos[#mortos + 1] = id end
+    end
+    return {vivos = vivos, mortos = mortos}
+end
+
+-- os sobreviventes deixam o mapa (voltam para o exército). Retorna quantos saíram
+function retirar_invasores(uids)
+    local vivos = estado_invasores(uids).vivos
+    return #tirar_unidades(vivos)
+end
+
+-- GUE-10 no DF: o inimigo destrói `n` oficinas/fornalhas construídas. Retorna quantas
+function destruir_estruturas(n)
+    local lista = {}
+    for _, b in ipairs(df.global.world.buildings.all) do
+        local tipo = b:getType()
+        if (tipo == df.building_type.Workshop or tipo == df.building_type.Furnace) and construido(b) then
+            lista[#lista + 1] = b
+        end
+    end
+    local k = 0
+    while k < (n or 0) and #lista > 0 do
+        local b = table.remove(lista, math.random(#lista))
+        if pcall(dfhack.buildings.deconstruct, b) then k = k + 1 end
+    end
+    return k
 end

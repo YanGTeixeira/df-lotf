@@ -48,7 +48,7 @@ Lista consolidada (detalhes no módulo indicado):
 | L-02 | Elfos/homens do DF não são jogáveis em fortaleza | ✅ P-03: civ de outra raça vira origem do embarque (fortaleza de elfos criada); a entidade vem incompleta (sem reações, picaretas, comida) → entidades RAW próprias por reino + complemento em tempo de jogo. v0.8: feito (`TM_*`, 4 raças jogáveis) | 02 |
 | L-03 | Um DF = uma fortaleza; reinos da IA não têm fortaleza | simulação estratégica com as mesmas regras, calibrada por dados reais | 04, 05 |
 | L-04 | Geografia da Terra-média no gerador | world painter (pós-1.0); hoje mapa estratégico abstrato | 03 |
-| L-05 | `create-unit` quebrado no DF 53 (confirmado de novo na P-02) | plano B (D-19) até a v0.12: batalha estratégica com baixas reais; criador próprio pesquisado no começo da v0.12 | 07 |
+| L-05 | `create-unit` quebrado no DF 53 (confirmado de novo na P-02) | ✅ v0.12: criador próprio sobre `dfhack.units.create` (DFHack 53.10-r2); plano B estratégico quando a criação falha | 07 |
 | L-06 | Sem UDP/TLS; NAT bloqueia conexão direta | sala no PC do host + UPnP / túnel TCP gratuito / porta manual; migração de host (D-20) | 08 |
 | L-07 | Telas do DF são traduzidas pelo dfint, não pelo mod | dicionário complementar opcional + overlays | 09 |
 | L-08 | RAW tem um idioma só | RAW em EN + dicionário dfint + descrições do mod | 10 |
@@ -57,6 +57,7 @@ Lista consolidada (detalhes no módulo indicado):
 | L-11 | `connect()` bloqueante (2–21 s) | espera crescente; contribuir connect não bloqueante ao DFHack | 08 |
 | L-12 | Mudança em RAW só vale em mundo novo | mundo da partida sempre gerado com o mod ativo | 03 |
 | L-13 | O Lua do DFHack não descobre o IP local da máquina (sem `popen`; o luasocket não expõe as interfaces) | a sala mostra a dica de rodar `ipconfig` e usar o "Endereço IPv4"; pesquisar um jeito automático (ex.: `getsockname` de uma conexão UDP/TCP de saída) na v0.16 | 08 |
+| L-17 | Unidades criadas só atacam com a flag de criatura agitada (nome "agitado(a)") e não seguem plano de cerco nativo | o mod guia os invasores até a fortaleza a cada meio dia; o combate é o do DF | 07 |
 | L-14 | Sem nenhum cidadão no mapa o DF para o tempo e encerra a fortaleza | guarnição mínima: pelo menos um adulto fica (D-27) | 07 |
 | L-15 | Onda de migrantes forçada (`timed_events` Migrants, igual ao `force Migrants` do DFHack) é aceita, mas o DF decide quantos vêm e pode mandar **ninguém** (testado numa fortaleza nova de elfos, 2026-11-27) | evento "migração" no humano avisa e tenta; o número real fica com o DF. Criar unidades depende do criador próprio (P-02, v0.12) | 12 |
 | L-16 | O DF 53 não tem pensamento de "árvore derrubada" | desmatamento élfico usa o pensamento `ArtDefacement` (tristeza) + estresse; tokens conferidos pelo adaptador (o que não existir vira só estresse) | 02 |

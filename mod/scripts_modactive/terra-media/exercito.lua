@@ -19,6 +19,7 @@ local guerra = reqscript('internal/terra-media/guerra')
 local adaptador = reqscript('internal/terra-media/df_adaptador')
 local tema = reqscript('internal/terra-media/tema')
 local idioma = reqscript('internal/terra-media/idioma')
+local tropas_mod = reqscript('internal/terra-media/tropas')
 
 local t, num = texto.t, texto.numero
 local L, ler = idioma.L, idioma.ler
@@ -322,8 +323,23 @@ function JanelaExercito:atualizar()
     end
     self.subviews.resumo:setText(tk)
 
-    -- exércitos em campo
+    -- exércitos em campo (e, no topo, as tropas do reino: RAC-10)
     local campo = {}
+    local feitas = ((((s.partida or {}).tec or {})[eu]) or {}).feitas or {}
+    for _, sit in ipairs(tropas_mod.situacao(eu, feitas)) do
+        local tp = sit.tipo
+        campo[#campo + 1] = {text = t(L('exercito.tropa', {nome = L('tropa.' .. tp.id .. '.nome')})),
+                             pen = sit.liberada and COLOR_WHITE or COLOR_DARKGREY}
+        campo[#campo + 1] = {text = t(' ' .. L(sit.liberada and 'exercito.tropa_liberada' or 'exercito.tropa_bloqueada')),
+                             pen = sit.liberada and COLOR_LIGHTGREEN or COLOR_DARKGREY}
+        campo[#campo + 1] = NEWLINE
+        if not sit.liberada then
+            campo[#campo + 1] = {text = t('  ' .. L('exercito.tropa_requer', {tec = L('tec.' .. tp.tecnologia .. '.nome')})),
+                                 pen = COLOR_DARKGREY}
+            campo[#campo + 1] = NEWLINE
+        end
+    end
+    local n_tropas = #campo
     for _, ex in ipairs(((s.partida or {}).guerra or {}).exercitos or {}) do
         if ex.reino == eu or ex.alvo == eu then
             campo[#campo + 1] = {text = t(nome_reino(ex.reino)), pen = tema.cor_reino(ex.reino)}
@@ -333,7 +349,7 @@ function JanelaExercito:atualizar()
             campo[#campo + 1] = NEWLINE
         end
     end
-    if #campo == 0 then campo[1] = {text = t(L('exercito.nenhum_em_campo')), pen = COLOR_DARKGREY} end
+    if #campo == n_tropas then campo[#campo + 1] = {text = t(L('exercito.nenhum_em_campo')), pen = COLOR_DARKGREY} end
     self.subviews.campo:setText(campo)
 end
 
@@ -407,6 +423,7 @@ function JanelaRelatorios:mostrar(r)
         linha(L('relatorio.defesa', {reino = nome_reino(r.atacante), regiao = nome_regiao(r.regiao)}))
         linha(L(r.vitoria and 'relatorio.repelimos' or 'relatorio.perdemos'), r.vitoria and COLOR_LIGHTGREEN or COLOR_LIGHTRED)
         linha(L('relatorio.baixas_defesa', {nossas = r.perdas, deles = r.perdas_inimigo, n = r.defensores}), COLOR_GREY)
+        if r.no_df then linha(L('relatorio.no_df', {motivo = L('batalha_df.motivo.' .. tostring(r.motivo))}), COLOR_GREY) end
     else
         linha(L('relatorio.ataque', {reino = nome_reino(r.alvo), regiao = nome_regiao(r.destino),
                                      objetivo = L('guerra.objetivo.' .. r.objetivo)}))
@@ -415,6 +432,7 @@ function JanelaRelatorios:mostrar(r)
             linha(L(b.vitoria and 'relatorio.vencemos' or 'relatorio.recuamos', {rodadas = b.rodadas}),
                   b.vitoria and COLOR_LIGHTGREEN or COLOR_LIGHTRED)
             linha(L('relatorio.baixas', {nossas = b.perdas_a, deles = b.perdas_d, n = b.defensores}), COLOR_GREY)
+            if b.no_df then linha(L('relatorio.no_df', {motivo = L('batalha_df.motivo.' .. tostring(b.motivo))}), COLOR_GREY) end
         else
             linha(L('relatorio.sem_batalha'), COLOR_GREY)
         end

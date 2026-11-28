@@ -258,6 +258,19 @@ objetivo defender no Exército; regras novas na Nova partida. **Testado:** 106 t
 a IA nunca começava guerras (ultimato exigia vantagem que reinos equilibrados não têm, e vinha depois do
 comércio).
 
+### v0.12 — Guerra II: batalha dentro do DF ✅
+**P-02 resolvida:** o DFHack 53.10-r2 tem `dfhack.units.create`; o mod cria invasores com raça, tropa,
+habilidade e equipamento e os torna hostis (a flag de criatura agitada é o que faz o DF iniciar o combate).
+**Batalha no DF** (GUE-07/08, D-36): exército humano ou da IA que chega à capital de um humano conectado vira
+invasão (até 7 dias) ou cerco (até 28; resistir até o fim derruba a capital) no mapa dele; o cliente guia os
+invasores até a fortaleza e mede a batalha a cada meio dia (`batalha_df.lua`); o resultado volta à sala e as baixas
+do atacante caem nas unidades reais dele (voltam como cadáveres sem o equipamento, que fica com o defensor). Plano
+B estratégico sem resultado no prazo ou sem caminho; aliados que guarnecem a capital lutam antes, diante dos
+muros. **GUE-10 no DF:** capital devastada perde 3 oficinas. **Tropas próprias** (RAC-10, D-37, `tropas.lua`):
+linha + elite por tecnologia (Guarda de Ferro, Guarda da Cidadela, Arqueiros de Lórien, Uruk-hai). Regra
+"Ataque à fortaleza de um jogador" na Nova partida; linha da batalha no painel; tropas e relatório "no DF" no
+Exército. **Testado:** 111 testes; partida offline no DF (Mordor contra Gondor, abaixo).
+
 ### Próximas versões
 Ver `roadmap.md`.
 

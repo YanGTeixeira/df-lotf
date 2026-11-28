@@ -24,6 +24,12 @@
 - Guerra: marcha (tempo por terreno), eventos com semente fixa, resolução determinística com semente.
 - Vitória: pontuação com casos de empate, conquista total.
 
+## Situação (v0.12)
+- **111 testes automáticos** com a fortaleza carregada. A v0.12 acrescentou: tropas por reino e elite pela
+  tecnologia; montar/avaliar/validar a batalha no DF; exército na capital de um humano espera o resultado, aplica
+  as baixas pelas chaves, cerco no DF, plano B e reforços diante dos muros; sala com exército da IA virando invasão
+  e o resultado voltando (repetido ignorado, regra desligada); no DF, invasores criados armados, hostis e retirados.
+
 ## Situação (v0.11)
 - **106 testes automáticos** com a fortaleza carregada (102 sem fortaleza). A v0.11 acrescentou: árvore por povo,
   requisitos, custo, especialização, receitas e estruturas; obras da IA; pesquisa do humano paga com itens e

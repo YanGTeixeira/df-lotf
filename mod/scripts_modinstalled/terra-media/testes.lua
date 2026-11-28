@@ -1416,6 +1416,195 @@ teste('sala: conquista total encerra a partida (VIT-02) e o save guarda a guerra
     igual(S.est.resultado.motivo, 'conquista'); igual(S.est.resultado.vencedores[1], 'gondor')
 end)
 
+-- Guerra II (v0.12): batalha dentro do DF e tropas próprias --------------------------
+local tropas_mod = reqscript('internal/terra-media/tropas')
+local batalha_df = reqscript('internal/terra-media/batalha_df')
+local tecs_mod = reqscript('internal/terra-media/tecnologias')
+
+teste('tropas: linha e elite por reino, liberada pela tecnologia (RAC-10)', function()
+    for _, r in ipairs({'erebor', 'gondor', 'lothlorien', 'mordor'}) do
+        local lin = tropas_mod.linha(r)
+        assert(lin and not lin.elite and #lin.kit > 0, r .. ': tropa de linha com kit')
+        local el
+        for _, t in ipairs(tropas_mod.tipos(r)) do if t.elite then el = t end end
+        assert(el and el.tecnologia, r .. ': tem elite')
+        local tec = tecs_mod.obter(el.tecnologia)
+        assert(tec and tec.raca == r, r .. ': a elite depende de uma tecnologia do próprio povo')
+        assert(#tropas_mod.RACAS[r] > 0)
+    end
+    local t = {}
+    for i = 1, 10 do t[i] = {uid = i, forca = 10 + i} end
+    local sem = tropas_mod.classificar('gondor', t, {})
+    for _, s in ipairs(sem) do igual(s.tipo, 'soldado', 'sem tecnologia: todos de linha') end
+    local com = tropas_mod.classificar('gondor', t, {guarda_da_cidadela = 30})
+    local n_elite = 0
+    for i, s in ipairs(com) do
+        if s.tipo == 'guarda_da_cidadela' then
+            n_elite = n_elite + 1
+            assert(t[i].forca >= 18, 'os mais fortes viram elite')
+            assert(math.abs(s.forca - t[i].forca * 1.15) < 0.11, 'bônus de força da elite')
+        end
+    end
+    igual(n_elite, 3, '30% viram elite')
+    igual(t[10].tipo, nil, 'classificar não mexe na lista original')
+    -- kit: o real ganha do kit do tipo; habilidade da IA cresce com a força
+    local real = {{tipo = 'WEAPON', sub = 'ITEM_WEAPON_MACE', mat = 'INORGANIC:COPPER', modo = 'arma'}}
+    igual(tropas_mod.kit('gondor', {kit = real}), real)
+    igual(tropas_mod.kit('gondor', {tipo = 'soldado'})[1].sub, 'ITEM_WEAPON_SPEAR')
+    igual(tropas_mod.habilidade('erebor', {hab = {token = 'AXE', nivel = 25}}).nivel, 20)
+    assert(tropas_mod.habilidade('mordor', {tipo = 'orc', forca = 30}).nivel >
+           tropas_mod.habilidade('mordor', {tipo = 'orc', forca = 10}).nivel)
+end)
+
+teste('batalha no DF: montar, avaliar e validar o resultado (GUE-07)', function()
+    local ex = {id = 4, reino = 'mordor', alvo = 'gondor', objetivo = 'saquear', recuo = 0.5, tropas = {}}
+    for i = 1, batalha_df.MAX_INVASORES + 5 do ex.tropas[i] = {uid = i, forca = 12, tipo = 'orc'} end
+    local inv = batalha_df.montar(ex, tropas_mod)
+    igual(#inv.tropas, batalha_df.MAX_INVASORES, 'teto de unidades no DF'); igual(inv.acampamento, 5)
+    igual(inv.limite, batalha_df.LIMITE_DIAS); igual(inv.racas[1], 'ORC')
+    local ks = {}
+    for _, s in ipairs(inv.tropas) do assert(not ks[s.k], 'chave única') ks[s.k] = true; assert(#s.kit > 0) end
+    ex.objetivo = 'sitiar'
+    igual(batalha_df.montar(ex, tropas_mod).limite, batalha_df.DIAS_CERCO_DF, 'o cerco dura mais')
+    -- avaliar
+    local base = {n = 10, vivos = 10, dias = 1, defensores = 10, defensores_mortos = 0, recuo = 0.5, limite = 7}
+    igual(batalha_df.avaliar(base), nil, 'continua')
+    local function com(mud) local e = {} for k, v in pairs(base) do e[k] = v end for k, v in pairs(mud) do e[k] = v end return e end
+    igual(batalha_df.avaliar(com({vivos = 0})).motivo, 'aniquilados')
+    local r = batalha_df.avaliar(com({vivos = 5}))
+    assert(r and not r.vitoria and r.motivo == 'recuo', 'recua ao perder metade')
+    r = batalha_df.avaliar(com({defensores_mortos = 7}))
+    assert(r and r.vitoria and r.motivo == 'defesa_quebrada')
+    r = batalha_df.avaliar(com({dias = 7}))
+    assert(r and r.vitoria and r.motivo == 'tempo', 'segurou o campo até o fim')
+    igual(batalha_df.avaliar(com({n = 0})).motivo, 'sem_invasores')
+    -- validar: chaves desconhecidas e repetidas saem; motivo inválido recusa
+    local v = batalha_df.validar_resultado(ex, {motivo = 'recuo', mortos = {1, 1, 2, 999}, perdas_d = 3})
+    igual(#v.mortos, 2); igual(v.vitoria, false); igual(v.perdas_d, 3)
+    igual(batalha_df.validar_resultado(ex, {motivo = 'x'}), nil)
+end)
+
+local function ate_fase(Gu, ex, ctx, fase, max)
+    local todos = {}
+    for _ = 1, max or 200 do
+        ctx.dia = ctx.dia + 1
+        for _, a in ipairs(guerra.passo_dia(Gu, ex, ctx)) do todos[#todos + 1] = a end
+        if ex.fase == fase or ex.fase == 'fim' then break end
+    end
+    return todos
+end
+
+teste('guerra: na capital de um humano a batalha é no DF; resultado e plano B (GUE-07, GUE-08)', function()
+    local Gu, D = guerra.nova(), diplo.nova()
+    diplo.declarar_guerra(D, 'mordor', 'gondor')
+    local cap = mapa.capital('gondor')
+    local T = {[cap] = 'gondor', gorgoroth = 'mordor', osgiliath = 'gondor'}
+    local no_df = true
+    local ctx = {diplo = D, territorios = T, dia = 0, defesa = defesa_fixa(5, 10),
+                 batalha_df = function() return no_df end}
+    local ex = guerra.formar(Gu, ctx, 'mordor', {alvo = 'gondor', destino = cap, objetivo = 'conquistar',
+        tropas = tropas(10, 20)})
+    local a = ate_fase(Gu, ex, ctx, 'batalha_df')
+    igual(ex.fase, 'batalha_df', 'espera a batalha no DF')
+    assert(achar(a, 'invasao'), 'manda a invasão ao defensor')
+    igual(achar(a, 'batalha'), nil, 'sem batalha estratégica')
+    igual(guerra.posicao(ex), cap)
+    for _ = 1, 3 do igual(#guerra.passo_dia(Gu, ex, ctx), 0, 'espera sem fazer nada') end
+    local mortos = {ex.tropas[1].k, ex.tropas[2].k, ex.tropas[3].k}
+    local r = batalha_df.validar_resultado(ex, {vitoria = true, motivo = 'defesa_quebrada', mortos = mortos,
+                                                perdas_d = 6, defensores = 8, dias = 3})
+    local s = guerra.resultado_df(Gu, ex, ctx, r)
+    local b = achar(s, 'batalha')
+    assert(b and b.no_df and b.res.vitoria and b.res.perdas_a == 3 and b.res.perdas_d == 6, 'baixas medidas no DF')
+    igual(#ex.tropas, 7)
+    for _, m in ipairs(ex.mortos) do igual(m.motivo, 'batalha_df') end
+    assert(achar(s, 'conquista') and achar(s, 'eliminado'), 'a capital caiu')
+    igual(ex.fase, 'volta')
+    igual(guerra.resultado_df(Gu, ex, ctx, r), nil, 'resultado repetido é ignorado')
+    -- plano B: sem resultado no prazo, batalha estratégica
+    local Gu2, T2 = guerra.nova(), {[cap] = 'gondor', gorgoroth = 'mordor'}
+    local ctx2 = {diplo = D, territorios = T2, dia = 0, defesa = defesa_fixa(2, 10), batalha_df = function() return true end}
+    local ex2 = guerra.formar(Gu2, ctx2, 'mordor', {alvo = 'gondor', destino = cap, objetivo = 'saquear', tropas = tropas(10, 20)})
+    ate_fase(Gu2, ex2, ctx2, 'batalha_df')
+    local todos = ate_fase(Gu2, ex2, ctx2, 'volta', batalha_df.espera_max('saquear') + 2)
+    assert(achar(todos, 'fim_invasao'), 'os invasores saem do mapa do defensor')
+    local bb = achar(todos, 'batalha')
+    assert(bb and not bb.no_df, 'decidida no mapa estratégico')
+    -- cerco no DF: resistir até o fim derruba a capital sem a fase de cerco estratégico
+    local Gu3, T3 = guerra.nova(), {[cap] = 'gondor', gorgoroth = 'mordor'}
+    local ctx3 = {diplo = D, territorios = T3, dia = 0, defesa = defesa_fixa(2, 10), batalha_df = function() return true end}
+    local ex3 = guerra.formar(Gu3, ctx3, 'mordor', {alvo = 'gondor', destino = cap, objetivo = 'sitiar', tropas = tropas(10, 20)})
+    ate_fase(Gu3, ex3, ctx3, 'batalha_df')
+    local s3 = guerra.resultado_df(Gu3, ex3, ctx3, batalha_df.validar_resultado(ex3, {vitoria = true, motivo = 'tempo'}))
+    assert(achar(s3, 'conquista'), 'cerco resistiu: capital tomada'); igual(T3[cap], 'mordor')
+    -- aliados guarnecendo a capital lutam antes, diante dos muros
+    local Gu4, T4 = guerra.nova(), {[cap] = 'gondor', gorgoroth = 'mordor'}
+    local ctx4 = {diplo = D, territorios = T4, dia = 0, defesa = defesa_fixa(2, 10), batalha_df = function() return true end,
+                  reforcos_df = function() return {n = 60, forca_media = 40, mult = 1, reforcos = {}} end}
+    local ex4 = guerra.formar(Gu4, ctx4, 'mordor', {alvo = 'gondor', destino = cap, objetivo = 'saquear', tropas = tropas(10, 20)})
+    local a4 = ate_fase(Gu4, ex4, ctx4, 'batalha_df')
+    local p = achar(a4, 'batalha')
+    assert(p and p.previa and not p.res.vitoria, 'os reforços venceram')
+    igual(achar(a4, 'invasao'), nil, 'o inimigo nem chega à fortaleza')
+    no_df = false
+end)
+
+teste('sala: exército da IA vira invasão no DF do humano e o resultado volta (GUE-07)', function()
+    local S = sala_offline({reinos = {'gondor', 'mordor'}})
+    sala.processar(S, 1, msg('iniciar'), 0)
+    local dia = P.TICKS_POR_DIA
+    local tick = 100 * dia
+    sala.processar(S, 1, msg('relogio', {tick = tick}), 0)
+    sala.processar(S, 1, msg('censo', {populacao = {total = 20, soldados = 6}, recursos = {}, indices = {}}), 0)
+    sala.processar(S, 1, msg('declarar_guerra', {reino = 'mordor'}), 0)
+    S.est.tec.mordor.feitas.forja_negra = 1
+    local cap = mapa.capital('gondor')
+    local t = {}
+    for i = 1, 10 do t[i] = {forca = 10 + i} end
+    local saidas = {}
+    sala.acao_ia(S, 'mordor', 'formar_exercito', {alvo = 'gondor', destino = cap, objetivo = 'saquear', tropas = t}, 0, saidas)
+    local ex
+    for _, e in pairs(S.est.guerra.exercitos) do ex = e end
+    assert(ex, 'exército da IA formado')
+    local elite = 0
+    for _, s in ipairs(ex.tropas) do if s.tipo == 'uruk_hai' then elite = elite + 1 end end
+    igual(elite, 3, 'Mordor com Forja Negra leva uruk-hai')
+    local inv
+    for _ = 1, 80 do
+        tick = tick + dia
+        for _, x in ipairs(sala.processar(S, 1, msg('relogio', {tick = tick}), 0)) do
+            if x.tipo == 'eventos' then
+                for _, ev in ipairs(x.dados.lista) do
+                    if ev.tipo == 'invasao' then inv = ev end
+                    igual(ev.tipo == 'baixas', false, 'sem baixas estratégicas')
+                    sala.processar(S, 1, msg('evento_ok', {id = ev.id}), 0)
+                end
+            end
+        end
+        if inv then break end
+    end
+    assert(inv, 'o humano recebeu a invasão'); igual(ex.fase, 'batalha_df')
+    igual(#inv.invasao.tropas, 10); igual(inv.invasao.reino, 'mordor')
+    local k1 = inv.invasao.tropas[1].k
+    -- outro reino não pode mandar o resultado
+    local r = sala.processar(S, 1, msg('resultado_batalha', {exercito = ex.id, vitoria = false, motivo = 'aniquilados',
+        mortos = {k1}, perdas_d = 2, defensores = 14}), 0)
+    assert(tem(r, 'resultado_ok'), 'confirmação para parar de reenviar')
+    local fim = false
+    for _, x in ipairs(r) do if x.tipo == 'aviso' and x.dados.msg.k == 'guerra.noticia.derrota_df' then fim = true end end
+    assert(fim, 'notícia da derrota no DF')
+    igual(ex.fase, 'volta'); igual(#ex.mortos, 1)
+    igual(S.est.censos.gondor.populacao.total, 18, 'o censo já conta os mortos de lá')
+    local rel = guerra.relatorios_de(S.est.guerra, 'gondor')
+    assert(rel[#rel].defesa and rel[#rel].no_df and rel[#rel].vitoria, 'relatório da defesa no DF')
+    -- repetido: confirmado de novo, sem efeito
+    local r2 = sala.processar(S, 1, msg('resultado_batalha', {exercito = ex.id, vitoria = true, motivo = 'tempo'}), 0)
+    assert(tem(r2, 'resultado_ok')); igual(ex.fase, 'volta')
+    -- regra desligada: só estratégica
+    S.regras.batalha_df = false
+    igual(partida.batalha_no_df(S, {objetivo = 'saquear', destino = cap, alvo = 'gondor'}), false)
+end)
+
 -- localização ------------------------------------------------------------------
 local idioma = reqscript('internal/terra-media/idioma')
 teste('diplomacia: ultimato, tributo, vassalagem, cessão e chamado (DIP-05..07)', function()
@@ -1874,7 +2063,32 @@ teste('regras: eventos e Terceira Era', function()
     igual(n.eventos, 'raros'); igual(n.historicos, false)
     igual(regras.normalizar({eventos = 'x'}).eventos, 'normais')
     for _, e in ipairs(regras.EVENTOS) do assert(eventos.FREQUENCIA[e], e) end
-    igual(#regras.descricao(r), 5, 'v0.11: + condições de vitória e perfil')
+    igual(#regras.descricao(r), 6, 'v0.11: + condições de vitória e perfil; v0.12: + batalha no DF')
+    igual(r.batalha_df, true); igual(regras.normalizar({batalha_df = false}).batalha_df, false)
+end)
+
+-- no DF (só com uma fortaleza carregada): invasores criados pelo mod (v0.12, P-02)
+teste('DF: invasores criados, armados, hostis e retirados (adaptador v0.12)', function()
+    local adaptador = reqscript('internal/terra-media/df_adaptador')
+    if not adaptador.jogo_carregado() or #adaptador.defensores_no_mapa() == 0 then return end
+    local ex = {id = 999, reino = 'gondor', alvo = 'x', objetivo = 'saquear', recuo = 0.5,
+                tropas = {{uid = 1, forca = 20, tipo = 'guarda_da_cidadela'}, {uid = 2, forca = 12, tipo = 'soldado'}}}
+    local inv = batalha_df.montar(ex, tropas_mod)
+    local criados = adaptador.criar_invasores(inv)
+    igual(#criados, 2, 'dois invasores no mapa')
+    local uids = {}
+    for _, c in ipairs(criados) do
+        uids[#uids + 1] = c.uid
+        local u = df.unit.find(c.uid)
+        assert(u and u.pos.x >= 0, 'no mapa')
+        assert(dfhack.units.isInvader(u) and u.flags4.agitated_wilderness_creature, 'hostil')
+        assert(#u.inventory >= 3, 'armado e vestido')
+        igual(df.creature_raw.find(u.race).creature_id, 'HUMAN')
+    end
+    igual(#adaptador.estado_invasores(uids).vivos, 2)
+    adaptador.guiar_invasores(uids)
+    igual(adaptador.retirar_invasores(uids), 2, 'saem do mapa')
+    igual(#adaptador.estado_invasores(uids).vivos, 0)
 end)
 
 -- no DF (só com uma fortaleza carregada): humor, camas, perdas — sem deixar marcas

@@ -17,6 +17,7 @@ local reinos = reqscript('internal/terra-media/reinos')
 local censo = reqscript('internal/terra-media/censo')
 local racas = reqscript('internal/terra-media/racas')
 local idioma = reqscript('internal/terra-media/idioma')
+local batalha_df = reqscript('internal/terra-media/batalha_df')
 
 local M = idioma.M
 local function R(id) return '@reino.' .. tostring(id) end
@@ -202,7 +203,9 @@ end
 -- região em que o exército está agora (para o mapa)
 function posicao(ex)
     local caminho = ex.fase == 'volta' and ex.rota_volta or ex.rota
-    if ex.fase == 'cerco' or ex.fase == 'batalha' or ex.fase == 'guarnicao' then return ex.destino end
+    if ex.fase == 'cerco' or ex.fase == 'batalha' or ex.fase == 'guarnicao' or ex.fase == 'batalha_df' then
+        return ex.destino
+    end
     if ex.inicio_volta and ex.fase == 'volta' and #(caminho or {}) == 0 then return ex.inicio_volta end
     if not caminho or #caminho == 0 then return ex.origem end
     local total = ex.fase == 'volta' and ex.dias_volta or ex.dias_ida
@@ -213,6 +216,27 @@ end
 -------------------------------------------------------------------------------
 -- Formar exército (GUE-01, GUE-05)
 -------------------------------------------------------------------------------
+
+-- equipamento e habilidade de um soldado humano (v0.12: ele aparece assim no DF do defensor). Vem da rede.
+local function texto_curto(v, n) return type(v) == 'string' and v:sub(1, n or 60) or nil end
+MODOS_KIT = {arma = true, veste = true, municao = true}
+function limpar_kit(kit)
+    if type(kit) ~= 'table' then return nil end
+    local l = {}
+    for _, it in ipairs(kit) do
+        if #l >= 10 then break end
+        if type(it) == 'table' and texto_curto(it.tipo) and texto_curto(it.mat) and MODOS_KIT[it.modo] then
+            l[#l + 1] = {tipo = texto_curto(it.tipo), sub = texto_curto(it.sub), mat = texto_curto(it.mat), modo = it.modo,
+                         pilha = math.max(1, math.min(100, math.floor(tonumber(it.pilha) or 1))),
+                         qualidade = math.max(0, math.min(5, math.floor(tonumber(it.qualidade) or 0)))}
+        end
+    end
+    return #l > 0 and l or nil
+end
+function limpar_hab(h)
+    if type(h) ~= 'table' or not texto_curto(h.token, 30) then return nil end
+    return {token = texto_curto(h.token, 30), nivel = math.max(0, math.min(20, math.floor(tonumber(h.nivel) or 0)))}
+end
 
 -- ctx = {diplo, territorios, dia, tick}
 -- dados = {alvo, destino, objetivo, postura, recuo, tropas = {{uid?, forca, nome?}}, suprimentos = {alimentos, bebida}}
@@ -250,10 +274,13 @@ function formar(Gu, ctx, reino, dados, humano)
         local f = tonumber(s.forca)
         if f and f > 0 then
             tropas[#tropas + 1] = {uid = tonumber(s.uid), forca = math.min(200, f),
-                                   nome = type(s.nome) == 'string' and s.nome:sub(1, 60) or nil}
+                                   nome = type(s.nome) == 'string' and s.nome:sub(1, 60) or nil,
+                                   tipo = type(s.tipo) == 'string' and s.tipo:sub(1, 40) or nil,
+                                   kit = limpar_kit(s.kit), hab = limpar_hab(s.hab)}
         end
     end
     if #tropas == 0 then return nil, M('erro.guerra.sem_tropas') end
+    batalha_df.numerar(tropas)
     local origem = mapa.capital(reino)
     local _, caminho = mapa.rota(origem, destino, proibidas(ctx.diplo, ctx.territorios, reino))
     if not caminho then return nil, M('erro.guerra.sem_rota') end
@@ -567,23 +594,59 @@ local function chegar(Gu, ex, ctx, saida)
         iniciar_volta(ex, ctx)
         return
     end
+    if ctx.batalha_df and ctx.batalha_df(ex) then
+        -- v0.12: a capital de um humano conectado — a batalha acontece dentro do DF dele (GUE-07)
+        local rf = ctx.reforcos_df and ctx.reforcos_df(ex)
+        if rf and (rf.n or 0) > 0 then
+            -- aliados que guarnecem a capital enfrentam o inimigo diante dos muros (estratégico)
+            local res = batalha(ex, rf)
+            perder(ex, res.perdas_a, 'batalha')
+            local msg = M(res.vitoria and 'guerra.noticia.reforcos_vencidos' or 'guerra.noticia.reforcos_venceram',
+                          {a = R(ex.reino), b = R(ex.alvo), regiao = G(ex.destino), pa = res.perdas_a, pd = res.perdas_d})
+            registrar(ex, ctx.dia, msg)
+            saida[#saida + 1] = {tipo = 'batalha', ex = ex, res = res, defensor = ex.alvo, regiao = ex.destino,
+                                 defesa = rf, msg = msg, previa = true}
+            if not res.vitoria or #ex.tropas == 0 then
+                iniciar_volta(ex, ctx)
+                return
+            end
+        end
+        ex.fase, ex.espera = 'batalha_df', 0
+        registrar(ex, ctx.dia, M('guerra.evento.invasao_df', {regiao = G(ex.destino), reino = R(ex.alvo)}))
+        saida[#saida + 1] = {tipo = 'invasao', ex = ex, defensor = ex.alvo, regiao = ex.destino}
+        return
+    end
     local defesa = ctx.defesa(ex.alvo, ex.destino)
     local res = batalha(ex, defesa)
     perder(ex, res.perdas_a, 'batalha')
+    depois_da_batalha(Gu, ex, ctx, saida, res, defesa)
+end
+
+-- registra a batalha (estratégica ou no DF) e segue com o objetivo. no_df: o cerco já aconteceu no DF
+function depois_da_batalha(Gu, ex, ctx, saida, res, defesa, no_df)
     ex.batalha = {vitoria = res.vitoria, perdas_a = res.perdas_a, perdas_d = res.perdas_d, rodadas = res.rodadas,
-                  defensores = defesa.n, regiao = ex.destino, dia = ctx.dia}
-    local msg = M(res.vitoria and 'guerra.noticia.vitoria' or 'guerra.noticia.derrota',
+                  defensores = defesa.n, regiao = ex.destino, dia = ctx.dia, no_df = no_df or nil,
+                  motivo = res.motivo}
+    local msg = M(res.vitoria and (no_df and 'guerra.noticia.vitoria_df' or 'guerra.noticia.vitoria')
+                              or (no_df and 'guerra.noticia.derrota_df' or 'guerra.noticia.derrota'),
                   {a = R(ex.reino), b = R(ex.alvo), regiao = G(ex.destino), pa = res.perdas_a, pd = res.perdas_d})
     registrar(ex, ctx.dia, msg)
     saida[#saida + 1] = {tipo = 'batalha', ex = ex, res = res, defensor = ex.alvo, regiao = ex.destino,
-                         defesa = defesa, msg = msg}
+                         defesa = defesa, msg = msg, no_df = no_df}
     if not res.vitoria or #ex.tropas == 0 then
         iniciar_volta(ex, ctx)
         return
     end
-    if ex.objetivo == 'sitiar' then
+    if ex.objetivo == 'sitiar' and not no_df then
         ex.fase = 'cerco'
         ex.dias_cerco = 0
+        return
+    end
+    if ex.objetivo == 'sitiar' then
+        -- o cerco resistiu até o fim dentro do DF: a capital cai
+        saida[#saida + 1] = {tipo = 'saquear', ex = ex, defensor = ex.alvo, capacidade = capacidade_saque(ex)}
+        conquistar(Gu, ex, ctx, saida)
+        iniciar_volta(ex, ctx)
         return
     end
     if ex.objetivo == 'saquear' or ex.objetivo == 'destruir' or ex.objetivo == 'conquistar' then
@@ -599,6 +662,44 @@ local function chegar(Gu, ex, ctx, saida)
         conquistar(Gu, ex, ctx, saida)
     end
     iniciar_volta(ex, ctx)
+end
+
+-- a batalha no DF não aconteceu (sem resultado no prazo, ou o DF do defensor não conseguiu criar os invasores):
+-- resolve como batalha estratégica. Retorna a saída (acontecimentos)
+function plano_b(Gu, ex, ctx, saida)
+    saida = saida or {}
+    if not (ex and ex.fase == 'batalha_df') then return saida end
+    saida[#saida + 1] = {tipo = 'fim_invasao', ex = ex, defensor = ex.alvo}
+    registrar(ex, ctx.dia, M('guerra.evento.sem_resultado_df', {regiao = G(ex.destino)}))
+    local defesa = ctx.defesa(ex.alvo, ex.destino)
+    local res = batalha(ex, defesa)
+    perder(ex, res.perdas_a, 'batalha')
+    depois_da_batalha(Gu, ex, ctx, saida, res, defesa)
+    return saida
+end
+
+-- resultado da batalha dentro do DF (v0.12). r = batalha_df.validar_resultado(...).
+-- Os soldados mortos (pela chave k) morrem de verdade; as baixas do defensor já aconteceram no DF.
+-- Retorna a lista de acontecimentos (como passo_dia) ou nil se o exército não esperava resultado
+function resultado_df(Gu, ex, ctx, r)
+    if not (ex and ex.fase == 'batalha_df' and r) then return nil end
+    local saida = {}
+    local mortos = {}
+    for _, k in ipairs(r.mortos or {}) do mortos[k] = true end
+    local pa = 0
+    for i = #ex.tropas, 1, -1 do
+        if mortos[ex.tropas[i].k] then
+            local s = table.remove(ex.tropas, i)
+            s.motivo = 'batalha_df'
+            ex.mortos[#ex.mortos + 1] = s
+            pa = pa + 1
+        end
+    end
+    local res = {vitoria = r.vitoria and #ex.tropas > 0, perdas_a = pa, perdas_d = r.perdas_d or 0,
+                 rodadas = r.dias or 0, motivo = r.motivo}
+    local defesa = {n = r.defensores or 0}
+    depois_da_batalha(Gu, ex, ctx, saida, res, defesa, true)
+    return saida
 end
 
 function passo_dia(Gu, ex, ctx)
@@ -623,6 +724,22 @@ function passo_dia(Gu, ex, ctx)
         -- ninguém sobrou: o exército acabou
         ex.fase = 'fim'
         saida[#saida + 1] = {tipo = 'voltou', ex = ex}
+        return saida
+    end
+    if ex.fase == 'batalha_df' then
+        ex.espera = (ex.espera or 0) + 1
+        if ctx.territorios[ex.destino] ~= ex.alvo or Gu.derrotados[ex.alvo] then
+            saida[#saida + 1] = {tipo = 'fim_invasao', ex = ex, defensor = ex.alvo}
+            registrar(ex, ctx.dia, M('guerra.evento.alvo_perdido', {regiao = G(ex.destino)}))
+            iniciar_volta(ex, ctx)
+        elseif not diplo.em_guerra(ctx.diplo, ex.reino, ex.alvo) then
+            saida[#saida + 1] = {tipo = 'fim_invasao', ex = ex, defensor = ex.alvo}
+            registrar(ex, ctx.dia, M('guerra.evento.paz_feita', {reino = R(ex.alvo)}))
+            iniciar_volta(ex, ctx)
+        elseif ex.espera >= batalha_df.espera_max(ex.objetivo) then
+            -- o resultado não veio (defensor fora, DF fechado): plano B, batalha estratégica
+            plano_b(Gu, ex, ctx, saida)
+        end
         return saida
     end
     if ex.fase == 'cerco' then
@@ -716,6 +833,7 @@ function publico(Gu)
                          fase = ex.fase, n = #ex.tropas, posicao = posicao(ex),
                          dias_restantes = ex.fase == 'cerco' and (DIAS_CERCO - ex.dias_cerco)
                              or ex.fase == 'guarnicao' and (DIAS_REFORCO - (ex.dias_guarnicao or 0))
+                             or ex.fase == 'batalha_df' and math.max(0, batalha_df.limite(ex.objetivo) - (ex.espera or 0))
                              or math.max(0, total - ex.andado)}
         end
     end
