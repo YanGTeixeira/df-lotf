@@ -1,7 +1,7 @@
 <!--meta {"titulo": "Terra-média: Reinos — mod de estratégia para Dwarf Fortress", "descricao": "Sua fortaleza é o seu reino. Um mod gratuito para Dwarf Fortress em que Erebor, Gondor, Lothlórien e Mordor disputam a Terra-média — sozinho contra a IA, na rede local ou pela internet."}-->
-<section class="heroi">
-  <div>
-    <h1>Terra-média: Reinos</h1>
+<section class="heroi" aria-labelledby="titulo-mod">
+  <div class="heroi-texto">
+    <h1 id="titulo-mod">Terra-média: Reinos</h1>
     <p class="lema">Sua fortaleza é o seu reino.</p>
     <p class="lead">Um mod de estratégia para Dwarf Fortress. Quatro reinos da Terceira Era disputam território,
       riqueza e saber. Cada um é governado a partir de uma fortaleza de verdade do DF.</p>
@@ -14,72 +14,92 @@
     <p class="requisitos">Requer Dwarf Fortress 53 (Steam, itch.io ou clássico) e o DFHack da mesma versão.
       É grátis e sem fins lucrativos. Em português e inglês.</p>
   </div>
-  <figure>
-    <img src="img/mapa-pt.jpg" width="1280" height="1152" alt="Mapa em pergaminho da Terra-média com Erebor, a Floresta das Trevas, Lothlórien, Gondor e Mordor">
+  <figure class="lamina">
+    <div class="lamina-moldura">
+      <img src="img/mapa-pt.jpg" width="1280" height="1152" alt="Mapa em pergaminho da Terra-média com Erebor, a Floresta das Trevas, Lothlórien, Gondor e Mordor">
+    </div>
     <figcaption>O mapa estratégico do mod, desenhado por código (não é um mapa oficial).</figcaption>
   </figure>
 </section>
 
-<section class="secao">
-  <h2>Quatro reinos, quatro jeitos de jogar</h2>
-  <p class="sub">Cada povo joga com a própria raça no DF e tem regras, necessidades e tecnologias próprias. A
-    IA segue as mesmas regras.</p>
-  <div class="reinos">
-    <article class="reino reino-erebor">
-      <header><img src="img/brasao-erebor.png" alt="" width="48" height="51"><div><h3>Erebor</h3><p class="povo">Anões · Reino sob a Montanha</p></div></header>
+<hr class="ornamento">
+
+<section class="secao" aria-labelledby="reinos">
+  <header class="secao-cabeca">
+    <h2 id="reinos">Quatro reinos, quatro jeitos de jogar</h2>
+    <p class="sub">Cada povo joga com a própria raça no DF e tem regras, necessidades e tecnologias próprias. A
+      IA segue as mesmas regras.</p>
+  </header>
+  <ul class="reinos">
+    <li class="reino reino-erebor"><article>
+      <img src="img/brasao-erebor.png" alt="" width="52" height="55">
+      <h3>Erebor</h3>
+      <p class="povo">Anões · Reino sob a Montanha</p>
       <p>Mestres da mineração e da forja.</p>
       <p class="mais">Minério e carvão extras, salões seguros, amor ao ouro.</p>
       <p class="menos">Sem bebida o humor desaba; a agricultura é fraca.</p>
-    </article>
-    <article class="reino reino-gondor">
-      <header><img src="img/brasao-gondor.png" alt="" width="48" height="51"><div><h3>Gondor</h3><p class="povo">Homens · Reino do Sul</p></div></header>
+    </article></li>
+    <li class="reino reino-gondor"><article>
+      <img src="img/brasao-gondor.png" alt="" width="52" height="55">
+      <h3>Gondor</h3>
+      <p class="povo">Homens · Reino do Sul</p>
       <p>O exército mais organizado dos Povos Livres.</p>
       <p class="mais">Agricultura, comércio, expansão; +15% de renda das terras.</p>
       <p class="menos">Terra aberta, difícil de defender.</p>
-    </article>
-    <article class="reino reino-lothlorien">
-      <header><img src="img/brasao-lothlorien.png" alt="" width="48" height="51"><div><h3>Lothlórien</h3><p class="povo">Elfos · Floresta Dourada</p></div></header>
+    </article></li>
+    <li class="reino reino-lothlorien"><article>
+      <img src="img/brasao-lothlorien.png" alt="" width="52" height="55">
+      <h3>Lothlórien</h3>
+      <p class="povo">Elfos · Floresta Dourada</p>
       <p>Senhores da floresta e do saber antigo.</p>
       <p class="mais">Arcos, artesanato, comércio; vida longa.</p>
       <p class="menos">Cada árvore derrubada entristece o povo.</p>
-    </article>
-    <article class="reino reino-mordor">
-      <header><img src="img/brasao-mordor.png" alt="" width="48" height="51"><div><h3>Mordor</h3><p class="povo">Orcs · Terra Negra</p></div></header>
+    </article></li>
+    <li class="reino reino-mordor"><article>
+      <img src="img/brasao-mordor.png" alt="" width="52" height="55">
+      <h3>Mordor</h3>
+      <p class="povo">Orcs · Terra Negra</p>
       <p>Uma máquina de guerra.</p>
       <p class="mais">Não come nem bebe, recruta em massa e trabalha mesmo infeliz.</p>
       <p class="menos">Precisa de chefes, de armas e de guerra.</p>
-    </article>
-  </div>
+    </article></li>
+  </ul>
 </section>
 
-<section class="secao">
-  <h2>O que o mod acrescenta ao DF</h2>
-  <p class="sub">O DF continua inteiro: construção, simulação, combate. O mod acrescenta uma camada de
-    estratégia entre reinos.</p>
-  <div class="recursos">
-    <div class="recurso"><h3>Início direto</h3><p>Você escolhe o reino e o mod gera o mundo, escolhe o local e
-      embarca a expedição sozinho. Não há telas de embarque.</p></div>
-    <div class="recurso"><h3>Mapa estratégico</h3><p>São 26 regiões da Terceira Era, cada uma com terreno, renda
-      e tempo de marcha. Há ruínas, tesouros e lugares históricos para explorar.</p></div>
-    <div class="recurso"><h3>Diplomacia e comércio</h3><p>Alianças, passagem, trocas e acordos mensais.
-      Também há ultimatos, tributo e vassalagem. As caravanas levam itens reais da sua fortaleza.</p></div>
-    <div class="recurso"><h3>Guerra de verdade</h3><p>Seus soldados saem da fortaleza e marcham pelo mapa. Se
-      atacarem a capital de outro jogador, aparecem como invasores no DF dele.</p></div>
-    <div class="recurso"><h3>Tecnologias</h3><p>São 30 tecnologias, pagas com itens da fortaleza. Elas liberam
-      receitas, estruturas e bônus. O legado de cada povo dá a vitória.</p></div>
-    <div class="recurso"><h3>Eventos</h3><p>Minas raras, epidemias, revoltas, migrações. Os grandes momentos da
-      Terceira Era também chegam: o retorno a Mordor, o Conselho de Elrond, o cerco de Gondor.</p></div>
-    <div class="recurso"><h3>Mithril e artefatos</h3><p>O mod traz materiais novos, armas e armaduras de cada povo,
-      e uma oficina própria para cada um. Seis artefatos lendários estão em disputa.</p></div>
-    <div class="recurso"><h3>IA completa</h3><p>Os reinos sem jogador são da IA: ela constrói, pesquisa, negocia,
-      declara guerra e reage a quem está perto de vencer.</p></div>
-    <div class="recurso"><h3>Multiplayer sem servidor</h3><p>De 2 a 4 jogadores. A sala roda no PC de quem cria a
-      partida e os amigos entram com um código de convite.</p></div>
-  </div>
+<hr class="ornamento">
+
+<section class="secao" aria-labelledby="acrescenta">
+  <header class="secao-cabeca">
+    <h2 id="acrescenta">O que o mod acrescenta ao DF</h2>
+    <p class="sub">O DF continua inteiro: construção, simulação, combate. O mod acrescenta uma camada de
+      estratégia entre reinos.</p>
+  </header>
+  <dl class="cronica">
+    <div><dt>Início direto</dt><dd>Você escolhe o reino e o mod gera o mundo, escolhe o local e embarca a expedição
+      sozinho. Não há telas de embarque.</dd></div>
+    <div><dt>Mapa estratégico</dt><dd>São 26 regiões da Terceira Era, cada uma com terreno, renda e tempo de
+      marcha. Há ruínas, tesouros e lugares históricos para explorar.</dd></div>
+    <div><dt>Diplomacia e comércio</dt><dd>Alianças, passagem, trocas e acordos mensais. Também há ultimatos,
+      tributo e vassalagem. As caravanas levam itens reais da sua fortaleza.</dd></div>
+    <div><dt>Guerra de verdade</dt><dd>Seus soldados saem da fortaleza e marcham pelo mapa. Se atacarem a capital
+      de outro jogador, aparecem como invasores no DF dele.</dd></div>
+    <div><dt>Tecnologias</dt><dd>São 30 tecnologias, pagas com itens da fortaleza. Elas liberam receitas,
+      estruturas e bônus. O legado de cada povo dá a vitória.</dd></div>
+    <div><dt>Eventos</dt><dd>Minas raras, epidemias, revoltas, migrações. Os grandes momentos da Terceira Era
+      também chegam: o retorno a Mordor, o Conselho de Elrond, o cerco de Gondor.</dd></div>
+    <div><dt>Mithril e artefatos</dt><dd>O mod traz materiais novos, armas e armaduras de cada povo, e uma oficina
+      própria para cada um. Seis artefatos lendários estão em disputa.</dd></div>
+    <div><dt>IA completa</dt><dd>Os reinos sem jogador são da IA: ela constrói, pesquisa, negocia, declara guerra e
+      reage a quem está perto de vencer.</dd></div>
+    <div><dt>Multiplayer sem servidor</dt><dd>De 2 a 4 jogadores. A sala roda no PC de quem cria a partida e os
+      amigos entram com um código de convite.</dd></div>
+  </dl>
 </section>
 
-<section class="secao chamada">
-  <h2>Pronto para governar?</h2>
+<hr class="ornamento">
+
+<section class="colofao" aria-labelledby="governar">
+  <h2 id="governar">Pronto para governar?</h2>
   <p>A instalação leva cinco minutos: instale o DFHack, copie uma pasta e abra o jogo.</p>
   <div class="acoes">
     <a class="botao" href="{{baixar}}">Baixar terra-media.zip</a>
